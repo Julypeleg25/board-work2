@@ -1,0 +1,200 @@
+@if (board(); as board) {
+  <header class="board-header">
+    <div class="title">
+      <button
+        type="button"
+        class="eye"
+        [class.open]="isFolderShown('')"
+        (click)="toggleFolder('')"
+        [attr.aria-pressed]="isFolderShown('')"
+        [attr.aria-label]="'Show ' + board.rootLabel + ' on the map'"
+      >
+        ◉
+      </button>
+      <strong>{{ board.rootLabel }}</strong>
+      <button type="button" class="close" (click)="close()" [attr.aria-label]="'Close ' + board.rootLabel">
+        ×
+      </button>
+    </div>
+    <div class="controls" aria-label="Board layout">
+      <button type="button" (click)="mode.set('cards')" [attr.aria-pressed]="mode() === 'cards'">
+        Cards
+      </button>
+      <button type="button" (click)="mode.set('table')" [attr.aria-pressed]="mode() === 'table'">
+        Table
+      </button>
+      <button type="button" (click)="toggleOptions()" [attr.aria-expanded]="filterOpen()">
+        Filter options
+      </button>
+    </div>
+    <div class="controls grouping">
+      @for (level of levels(); track level) {
+        <select
+          [attr.aria-label]="level === 0 ? 'Group by' : 'Grouping level ' + (level + 1)"
+          [disabled]="level > 0 && !groupAt(level - 1)"
+          (change)="groupingChanged(level, $event)"
+        >
+          <option value="" [selected]="!groupAt(level)">
+            {{ level === 0 ? 'No grouping' : 'End grouping' }}
+          </option>
+          @for (option of groupOptions; track option) {
+            <option [value]="option" [selected]="option === groupAt(level)">{{ groupLabels[option] }}</option>
+          }
+        </select>
+      }
+    </div>
+    @if (filterOpen()) {
+      <div class="options" role="status" [attr.data-state]="options()?.state ?? 'LOADING'">
+        {{ options()?.state ?? 'LOADING' }}
+        @if (options()?.reason; as reason) {
+          · {{ reason }}
+        }
+      </div>
+      <div class="option-lists">
+        @for (group of namedOptionGroups(); track group.label) {
+          <details>
+            <summary>{{ group.label }} ({{ group.values.length }})</summary>
+            @if (group.values.length === 0) {
+              <p>No options</p>
+            } @else {
+              <ul>
+                @for (option of group.values; track option.id) {
+                  <li>{{ option.name ?? option.id }}</li>
+                }
+              </ul>
+            }
+          </details>
+        }
+        @for (group of scalarOptionGroups(); track group.label) {
+          <details>
+            <summary>{{ group.label }} ({{ group.values.length }})</summary>
+            @if (group.values.length === 0) {
+              <p>No options</p>
+            } @else {
+              <ul>
+                @for (option of group.values; track option) {
+                  <li>{{ option }}</li>
+                }
+              </ul>
+            }
+          </details>
+        }
+      </div>
+    }
+  </header>
+}
+@if (contextId(); as id) {
+  <div class="context" role="menu" aria-label="Eagle actions" (keydown)="menuKeydown($event)">
+    <strong>{{ id }}</strong>
+    <button type="button" role="menuitem" (click)="detailRequested.emit(id); closeContext()">
+      Open details
+    </button>
+    <button type="button" role="menuitem" (click)="toggleEagle(id); closeContext()">
+      {{ isShown(id) ? 'Hide from map' : 'Show on map' }}
+    </button>
+    <button type="button" role="menuitem" (click)="saveContext()">Save to map</button>
+    <button type="button" role="menuitem" (click)="closeContext()">Close menu</button>
+  </div>
+}
+<cdk-virtual-scroll-viewport
+  class="viewport"
+  role="grid"
+  tabindex="0"
+  aria-multiselectable="true"
+  [attr.aria-label]="board()?.rootLabel"
+  [attr.aria-rowcount]="rows().length"
+  [attr.aria-colcount]="mode() === 'cards' ? columns() : 1"
+  (keydown)="keydown($event)"
+>
+  <div
+    *cdkVirtualFor="let row of rows(); let index = index; trackBy: trackRow"
+    class="row"
+    role="row"
+    [class.card-row]="row.kind === 'eagles'"
+    [attr.data-row-index]="index"
+    [attr.data-row-id]="row.rowId"
+    [attr.aria-rowindex]="index + 1"
+    [style.height.px]="height(row)"
+    [style.--columns]="columns()"
+  >
+    @if (row.kind === 'group') {
+      <div
+        class="group-cell"
+        role="gridcell"
+        [attr.aria-colspan]="mode() === 'cards' ? columns() : 1"
+        [style.padding-left.px]="8 + row.depth * 12"
+      >
+        <button
+          type="button"
+          class="eye"
+          [class.open]="isFolderShown(row.groupId)"
+          (click)="toggleFolder(row.groupId)"
+          [attr.aria-pressed]="isFolderShown(row.groupId)"
+          [attr.aria-label]="'Show group ' + (row.label ?? '(none)') + ' on the map'"
+        >
+          ◉
+        </button>
+        <button
+          type="button"
+          class="group"
+          (click)="toggleGroup(row.groupId)"
+          [attr.aria-expanded]="row.expanded"
+          [attr.aria-label]="
+            (row.label ?? '(none)') +
+            ', ' +
+            row.eagleCount +
+            ' included of ' +
+            row.fullEagleCount +
+            ' matching eagles'
+          "
+        >
+          <span aria-hidden="true">{{ row.expanded ? '▾' : '▸' }}</span><span class="label">{{
+            row.label ?? '(none)'
+          }}</span>
+          <span class="count">{{ row.eagleCount }}/{{ row.fullEagleCount }}</span>
+        </button>
+      </div>
+    } @else if (row.kind === 'eagle') {
+      <herd-board-item
+        [eagleId]="row.eagleId"
+        aria-colindex="1"
+        mode="table"
+        [data]="view(row.eagleId)"
+        [selected]="selected().has(row.eagleId)"
+        [shown]="isShown(row.eagleId)"
+        [missing]="missing(row.eagleId)"
+        (picked)="selectEagle(row.eagleId, $event)"
+        (opened)="detailRequested.emit(row.eagleId)"
+        (eyeToggled)="toggleEagle(row.eagleId)"
+        (contextRequested)="openContext(row.eagleId)"
+      />
+    } @else {
+      @for (id of row.eagleIds; track id; let column = $index) {
+        <herd-board-item
+          [eagleId]="id"
+          [attr.aria-colindex]="column + 1"
+          mode="cards"
+          [data]="view(id)"
+          [selected]="selected().has(id)"
+          [shown]="isShown(id)"
+          [missing]="missing(id)"
+          (picked)="selectEagle(id, $event)"
+          (opened)="detailRequested.emit(id)"
+          (eyeToggled)="toggleEagle(id)"
+          (contextRequested)="openContext(id)"
+        />
+      }
+    }
+  </div>
+</cdk-virtual-scroll-viewport>
+@if (board(); as currentBoard) {
+  @if (currentBoard.requestPending && !currentBoard.result && !currentBoard.error) {
+    <p class="empty" role="status">Loading board…</p>
+  }
+  @if (currentBoard.error; as error) {
+    <p role="alert">{{ error }}</p>
+  }
+}
+@if (board()?.result?.total === 0) {
+  <p class="empty" role="status">No matching eagles.</p>
+}

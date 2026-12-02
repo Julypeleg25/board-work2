@@ -1,0 +1,39 @@
+{
+  "name": "herd-board",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Refactored herd board: shared board computation, dependency-aware refresh, normalized client state, Angular board app.",
+  "workspaces": [
+    "packages/contract",
+    "packages/service",
+    "packages/client",
+    "packages/web"
+  ],
+  "scripts": {
+    "build": "tsc -b packages/contract packages/service packages/client && npm run check:query-metadata && node scripts/copy-assets.mjs && npm run build -w @herd/web",
+    "typecheck": "tsc -b packages/contract packages/service packages/client --pretty && npm run check:query-metadata",
+    "check:query-metadata": "node tools/sql/verify-board-query-metadata.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "start:service": "node packages/service/dist/main.js",
+    "format": "prettier --write .",
+    "db:test:up": "bash scripts/test-db.sh up",
+    "db:test:down": "bash scripts/test-db.sh down",
+    "build:web": "npm run build -w @herd/web",
+    "start:web": "npm run start -w @herd/web",
+    "cluster:up": "bash scripts/test-cluster.sh up",
+    "cluster:down": "bash scripts/test-cluster.sh down",
+    "test:cluster": "vitest run --config vitest.cluster.config.ts",
+    "test:web": "npm run test -w @herd/web -- --watch=false"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "prettier": "^3.4.0",
+    "typescript": "~5.8.0",
+    "vitest": "^3.2.7"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

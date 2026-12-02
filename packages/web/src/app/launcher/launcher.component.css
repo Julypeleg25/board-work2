@@ -1,0 +1,15 @@
+.launcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+input {
+  min-width: 160px;
+  flex: 1;
+}
+
+.error {
+  color: var(--warn);
+  font-size: 12px;
+}

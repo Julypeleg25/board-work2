@@ -1,0 +1,3 @@
+{
+  "/graphql": { "target": "http://127.0.0.1:3999", "ws": true, "changeOrigin": true }
+}

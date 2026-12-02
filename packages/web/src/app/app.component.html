@@ -1,0 +1,91 @@
+<header class="app-header">
+  <h1>Herd Board</h1>
+  <herd-launcher />
+  <button type="button" (click)="mapOpen.set(!mapOpen())" [attr.aria-pressed]="mapOpen()">
+    {{ mapOpen() ? 'Hide map' : 'Show map' }}
+  </button>
+</header>
+@if (closedBoards().length) {
+  <section class="saved-boards" aria-label="Saved boards">
+    <strong>Saved boards</strong>
+    @for (board of closedBoards(); track board.boardId) {
+      <div class="saved-board">
+        <button
+          type="button"
+          (click)="reopen(board)"
+          [disabled]="atBoardLimit()"
+          [attr.data-badge]="hasBadge(board)"
+          [attr.aria-label]="'Reopen ' + board.rootLabel + (hasBadge(board) ? ', count changed' : '')"
+        >
+          {{ board.rootLabel }} ·
+          {{ board.latestTotal ?? board.acknowledgedTotal ?? (board.countRequestPending ? '…' : '—') }}
+          @if (hasBadge(board)) {
+            <span class="badge">Count changed</span>
+          }
+        </button>
+        @if (
+          board.countRequestPending &&
+          board.latestTotal === undefined &&
+          board.acknowledgedTotal === undefined &&
+          !board.countError
+        ) {
+          <span role="status">Loading count…</span>
+        }
+        @if (board.countError; as error) {
+          <span role="alert">{{ error }}</span>
+        }
+        <button
+          type="button"
+          (click)="deleteBoard(board.boardId)"
+          [attr.aria-label]="'Delete saved ' + board.rootLabel"
+        >
+          ×
+        </button>
+      </div>
+    }
+  </section>
+}
+@if (connection() !== 'connected') {
+  <div class="banner" role="status">
+    {{
+      connection() === 'connecting' ? 'Connecting to the board service…' : 'Connection lost — reconnecting…'
+    }}
+  </div>
+} @else if (lastError(); as error) {
+  <div class="banner subtle" role="status">Some items could not be refreshed: {{ error.message }}</div>
+}
+<main class="workspace">
+  <section class="boards">
+    @for (board of boardList(); track board.boardId) {
+      <herd-board
+        [boardId]="board.boardId"
+        [selectedIds]="selectedEagleIds()"
+        (selectionChanged)="selectedEagleIds.set($event)"
+        (detailRequested)="detailId.set($event)"
+      />
+    } @empty {
+      <p class="empty">Open a board or reopen a saved board.</p>
+    }
+  </section>
+  @if (mapOpen() || detailId()) {
+    <aside class="side">
+      @if (mapOpen()) {
+        <!-- MapLibre is most of the bundle: load it in its own chunk. -->
+        @defer {
+          <herd-map
+            class="map"
+            [selectedIds]="selectedEagleIds()"
+            (selectionChanged)="mapSelection($event)"
+          />
+        } @placeholder {
+          <div class="map map-placeholder">Loading map…</div>
+        } @error {
+          <div class="map map-placeholder" role="alert">The map could not be loaded.</div>
+        }
+      }
+      @if (detailId(); as eagleId) {
+        <herd-card class="card" [eagleId]="eagleId" (closed)="detailId.set(null)" />
+      }
+    </aside>
+  }
+</main>

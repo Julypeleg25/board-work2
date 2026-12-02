@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+.git
+.env
+.env.*
+**/dist
+**/*.log
+packages/web
+.angular
+docs
+loadtest/results
+coverage
+*.tsbuildinfo
+!packages/web/package.json

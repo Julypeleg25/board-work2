@@ -1,0 +1,32 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.toolbar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.count {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.canvas {
+  flex: 1;
+  min-height: 0;
+}
+
+.error {
+  margin: 0;
+  padding: 4px 10px;
+  color: var(--warn);
+  font-size: 12px;
+}

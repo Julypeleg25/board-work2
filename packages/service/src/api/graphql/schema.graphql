@@ -1,0 +1,239 @@
+scalar JSON
+
+enum HerdEnvironment {
+  ACTIVE
+  FLIGHT_PRACTICE
+  GROUND_PRACTICE
+  RANGING
+  LEARNING
+  LIVE
+  PRACTICE
+  SANDBOX
+  LOCAL
+}
+
+enum HerdMode {
+  ACTIVE
+  FLIGHT_PRACTICE
+  GROUND_PRACTICE
+  RANGING
+  LEARNING
+}
+
+enum GroupOption {
+  TRAIL_STEP
+  GROVE_RANK_FILTER
+  TANGLE
+  TANGLE_REASON
+  CLAN
+  TETHER_STATUS
+  CHOSEN_WOLVES_STATUS
+  HORNET
+  FANG
+  OWL_CALL
+  FOX_NAME
+  MOOSE_MEADOW
+  OTTER_NAME
+  BITE_CAUSE
+  HUNT_STATUS
+  HAWK
+  ELEPHANT_IDS
+  BOAR
+  WOLF
+}
+
+"`EAGLE_ID` is the Herd board's order when a board sets none. Ties are always broken by the eagle id."
+enum SortOption {
+  EAGLE_ID
+  TRAIL_STEP
+  GROVE_RANK
+  MOOSE_CODE
+  RESERVE_RANK
+  LATEST_EVENT_AT
+}
+
+enum BlockedState {
+  NOT_BLOCKED
+  BLOCKED
+  EMPTY
+}
+
+enum SortDirection {
+  ASC
+  DESC
+}
+
+input SelectionInput {
+  foxIds: [ID!]
+  owlIds: [ID!]
+  boarIds: [ID!]
+  presetIds: [ID!]
+  wolfIds: [ID!]
+  hawkIds: [ID!]
+  eagleIds: [ID!]
+  elephantIds: [ID!]
+  campaignId: Int
+}
+
+input EagleBankInput {
+  herdMode: HerdMode!
+  owlIds: [String!]
+  foxIds: [String!]
+  boarIds: [String!]
+  presetIds: [String!]
+  hawkIds: [String!]
+  wolfIds: [String!]
+  elephantIds: [String!]
+}
+
+input PolygonPointInput {
+  x: Float!
+  y: Float!
+  serialNumber: Int
+}
+
+"The Herd board's board filters, AND-ed, with the Herd board's semantics."
+input FiltersInput {
+  roleAndStep: [String!]
+  groveRankOptions: [Int!]
+  isGrazingOptions: [Boolean!]
+  tetherStatus: [String!]
+  chosenWolvesStatus: [String!]
+  otterId: [ID!]
+  reserveRank: [Int!]
+  fang: [String!]
+  tangle: [String!]
+  tangleReason: [String!]
+  isAlternative: Boolean
+  isTimeCritical: Boolean
+  "['true']: has a value; ['false']: has none; [from, to]: between"
+  latestEventAt: [String!]
+  "LIKE '%text%', the text as given"
+  remark: String
+  clan: String
+  policy: Boolean
+  hornet: [ID!]
+  "IN the values; a null in the list also keeps eagles without a value"
+  approvalA: [String]
+  approvalB: [String]
+  approvalC: [String]
+  method: [String]
+  coordinationStatus: [String]
+  huntStatus: [String]
+  polygons: [[PolygonPointInput!]!]
+  onlyExistingSites: Boolean
+  "Moose code contains any of the texts (the board's search box)"
+  mooseCode: [String!]
+  mooseCodes: [String!]
+  hasPartner: Boolean
+  isBlocked: [BlockedState!]
+  wolfFilter: [ID!]
+  hawkFilter: [ID!]
+  boarFilter: [ID!]
+}
+
+input SortInput {
+  field: SortOption!
+  direction: SortDirection!
+}
+
+input BoardQueryInput {
+  herdEnvironment: HerdEnvironment!
+  selection: SelectionInput!
+  filters: FiltersInput
+  groupBy: [GroupOption!]!
+  "Defaults to EAGLE_ID ascending, as the source."
+  sort: SortInput
+}
+
+"What a closed (saved) board watches: its exact total."
+input BoardCountQueryInput {
+  herdEnvironment: HerdEnvironment!
+  selection: SelectionInput!
+  filters: FiltersInput
+}
+
+"One message of a board stream: the complete result (group ids are relative to the board root)."
+type BoardSnapshotEvent {
+  "Always snapshot"
+  kind: String!
+  boardId: ID!
+  result: JSON!
+}
+
+"A closed board's exact total: sent on subscribe and only when the total changes."
+type BoardCountEvent {
+  "Always count"
+  kind: String!
+  boardId: ID!
+  total: Int!
+}
+
+input FilterOptionsQueryInput {
+  herdEnvironment: HerdEnvironment!
+  selection: SelectionInput!
+}
+
+type EagleEntity {
+  id: ID!
+  version: String!
+  updatedAt: String!
+  pelt: JSON!
+  connectedPlans: JSON
+  moose: JSON!
+  mooseEssence: String
+  otterName: String
+  fox: JSON!
+  owl: JSON!
+  boar: JSON!
+  badgers: [JSON]!
+  reducedEntity: JSON!
+  priorityFields: JSON!
+  mooseLocation: JSON!
+}
+input EntityVersionSubscriptionInput {
+  id: ID!
+  version: String
+}
+type EntityVersionChange {
+  id: ID!
+  version: String
+}
+
+type EntityVersionSubscriptionAck {
+  "How many distinct entity IDs this socket subscribes to after the mutation."
+  subscribedEntityCount: Int!
+}
+
+type EaglePlanningNames {
+  wolfNames: [String!]!
+  hawkNames: [String!]!
+  campaignNames: [String!]!
+}
+type Query {
+  eagleIdsForBank(input: EagleBankInput!): [String!]!
+  "Literal case-sensitive substring search within supplied IDs; keyboard conversion is not established."
+  searchEagleIds(ids: [ID!]!, text: String!): [ID!]!
+  "Sorted distinct linked names; missing and unlinked entities both return empty arrays."
+  eaglePlanningNames(eagleId: ID!): EaglePlanningNames!
+  "Missing entities are omitted."
+  eaglesByIds(ids: [ID!]!): [EagleEntity!]!
+}
+
+type Mutation {
+  "Requires an active entityVersionChanges stream on this same WebSocket; applies entity subscriptions and removals atomically."
+  updateEntityVersionSubscriptions(
+    entitiesToWatch: [EntityVersionSubscriptionInput!]
+    entityIdsToUnwatch: [ID!]
+  ): EntityVersionSubscriptionAck!
+}
+
+type Subscription {
+  board(boardId: ID!, query: BoardQueryInput!): BoardSnapshotEvent!
+  "A closed board's exact total: a count event on subscribe and whenever the total changes."
+  boardCount(boardId: ID!, query: BoardCountQueryInput!): BoardCountEvent!
+  "An open filter panel's complete options: on subscribe and whenever they change. Equal selections share one query."
+  boardFilterOptions(query: FilterOptionsQueryInput!): JSON!
+  "One stream per socket: content versions of entities subscribed through updateEntityVersionSubscriptions."
+  entityVersionChanges: [EntityVersionChange!]!
+}

@@ -1,0 +1,14 @@
+<header>
+  <strong>{{ eagleId() }}</strong>
+  @if (card()?.stale) {
+    <span class="muted">updating…</span>
+  }
+  <button type="button" (click)="closed.emit()" [attr.aria-label]="'Close card ' + eagleId()">×</button>
+</header>
+@if (card(); as card) {
+  <pre>{{ card.data | json }}</pre>
+} @else if (missing()) {
+  <p class="muted" role="status">This eagle no longer exists.</p>
+} @else {
+  <p class="muted" role="status">Loading…</p>
+}

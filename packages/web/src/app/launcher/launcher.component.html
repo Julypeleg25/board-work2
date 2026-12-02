@@ -1,0 +1,38 @@
+<form class="launcher" [formGroup]="form" (ngSubmit)="open()">
+  <select formControlName="herdEnvironment" aria-label="Herd environment">
+    @for (herdEnvironment of herdEnvironments; track herdEnvironment) {
+      <option [value]="herdEnvironment">{{ herdEnvironment }}</option>
+    }
+  </select>
+  <select formControlName="kind" aria-label="Selection">
+    @for (kind of kinds; track kind) {
+      <option [value]="kind">{{ selectionLabels[kind] }}</option>
+    }
+  </select>
+  <input
+    formControlName="ids"
+    placeholder="ids, comma separated"
+    aria-label="Selected ids"
+    [attr.aria-invalid]="form.controls.ids.invalid && form.controls.ids.touched"
+    aria-describedby="ids-error"
+  />
+  <select formControlName="groupBy" aria-label="Group by">
+    <option value="">No grouping</option>
+    @for (option of groupOptions; track option) {
+      <option [value]="option">{{ groupLabels[option] }}</option>
+    }
+  </select>
+  <select formControlName="sort" aria-label="Sort">
+    @for (option of sortOptions; track option) {
+      <option [value]="option">{{ sortLabels[option] }}</option>
+    }
+  </select>
+  <select formControlName="direction" aria-label="Direction">
+    <option value="ASC">ASC</option>
+    <option value="DESC">DESC</option>
+  </select>
+  <button type="submit" [disabled]="form.invalid">Open board</button>
+  @if (form.controls.ids.invalid && form.controls.ids.touched) {
+    <span id="ids-error" class="error" role="alert">Enter at least one id.</span>
+  }
+</form>

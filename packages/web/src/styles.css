@@ -1,0 +1,46 @@
+@import 'maplibre-gl/dist/maplibre-gl.css';
+
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --text: #1c2024;
+  --muted: #687076;
+  --border: #d7dbdf;
+  --row-border: #eceef0;
+  --selected: #e6f0ff;
+  --warn: #b54708;
+  --accent: #2f6fdb;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  font-size: 14px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111315;
+    --surface: #1a1d1f;
+    --text: #eceef0;
+    --muted: #9ba1a6;
+    --border: #2e3235;
+    --row-border: #232628;
+    --selected: #1f2d44;
+    --warn: #f79009;
+    --accent: #6ea1ff;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+select,
+input,
+button {
+  font: inherit;
+}
