@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { compareCatalog } from './catalog.mjs';
 
 export const root = fileURLToPath(new URL('../', import.meta.url));
 export const sequence = JSON.parse(
@@ -90,6 +91,7 @@ export function install(section) {
 export function check(catalogOnly = false) {
   const triggers = runFile('db/checks/board-expected-triggers.sql');
   if (triggers) throw new Error('Trigger manifest mismatch:\n' + triggers);
+  verifyCatalog();
   if (!catalogOnly) {
     const checks = JSON.parse(runFile('db/checks/board-deployment-gate.sql'));
     console.log(JSON.stringify(checks));
@@ -98,6 +100,19 @@ export function check(catalogOnly = false) {
   console.log(
     'Board ' + (catalogOnly ? 'installation' : 'readiness') + ' checks passed; external fidelity unverified',
   );
+}
+
+export function verifyCatalog() {
+  const manifest = JSON.parse(
+    readFileSync(new URL('../db/checks/local-expected.json', import.meta.url), 'utf8'),
+  );
+  const comparison = compareCatalog(runFile('db/checks/catalog-manifest.sql').split('\n'), manifest);
+  if (comparison.missing.length || comparison.unexpected.length) {
+    console.error(JSON.stringify(comparison));
+    throw new Error('Local schema differs from the expected Herd catalog');
+  }
+  console.log('Local expected catalog matches; external fidelity EVIDENCE_MISSING');
+  return comparison;
 }
 
 export async function main(args = process.argv.slice(2)) {
@@ -155,6 +170,28 @@ export async function main(args = process.argv.slice(2)) {
       break;
     case 'check':
       check(flags.includes('--catalog-only'));
+      break;
+    case 'schema-check':
+      verifyCatalog();
+      break;
+    case 'source-fidelity':
+      verifyCatalog();
+      console.error(
+        JSON.stringify({
+          status: 'PARTIAL',
+          independentExternalDefinitions: 'EVIDENCE_MISSING',
+          localCatalog: 'LOCAL_CONSISTENT',
+          catalogRelation: {
+            local: 'ordinary table',
+            reported: 'materialized view',
+            status: 'DECISION_REQUIRED',
+          },
+          timestampRepresentation:
+            'EVIDENCE_MISSING: reported textual comparison does not establish a column type',
+          constraintsAndPermissions: 'EVIDENCE_MISSING',
+        }),
+      );
+      process.exitCode = 2;
       break;
     case 'uninstall':
       runFile('db/board/99-board-uninstall.sql');
