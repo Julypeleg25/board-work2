@@ -1,10 +1,10 @@
 # herd-board for the load tests: 4 service pods behind a round-robin proxy. The service needs a primary and a
 # streaming standby and refuses one database for both routes, so this stack joins the network of a disposable
-# primary + standby pair. `npm run cluster:up` (scripts/test-cluster.sh) starts one on network herd-cluster-net:
-#   HERD_PG_PRIMARY_URL=postgres://postgres@herd-cluster-primary:5432/postgres \
-#   HERD_PG_URL=postgres://postgres@herd-cluster-standby:5432/postgres \
+# primary + standby pair. `npm run cluster:up` (scripts/test-cluster.sh) starts one on network herd-standalone-cluster-net:
+#   HERD_PG_PRIMARY_URL=postgres://postgres@herd-standalone-cluster-primary:5432/postgres \
+#   HERD_PG_URL=postgres://postgres@herd-standalone-cluster-standby:5432/postgres \
 #   docker compose -f loadtest/deploy/docker-compose.yml up -d --build
-# Install the board SQL and load synthetic data on that primary first (db/board/README.md).
+# Install the board SQL and load synthetic data on that primary first with npm run db:install and npm run db:seed.
 name: herd-loadtest
 
 services:
@@ -37,7 +37,6 @@ services:
     image: nginx:1.27-alpine
     volumes:
       - ${HERD_NGINX_CONF:-./nginx.conf}:/etc/nginx/conf.d/default.conf:ro
-      - ../../../proxy/nginx.main.conf:/etc/nginx/nginx.conf:ro
     ports:
       - '${HERD_PROXY_PORT:-8090}:8090'
     depends_on:

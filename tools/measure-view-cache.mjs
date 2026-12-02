@@ -161,7 +161,7 @@ const report = {
   ),
 };
 writeFileSync(
-  '../docs/code-quality-review/evidence/view-cache-comparison.json',
+  new URL('../loadtest/results/view-cache-comparison.json', import.meta.url),
   JSON.stringify(report, null, 2) + '\n',
 );
 console.log(

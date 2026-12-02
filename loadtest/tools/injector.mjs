@@ -2,16 +2,11 @@
 // a probe eagle's huntStatus (and updatedAt) and bumps herd.eagle_sync.dataversion from the shared sequence.
 // The k6 probe times from the moment this HTTP call returns (the commit) to the update reaching its client.
 //
-//   node loadtest/tools/injector.mjs [--port 9500] [--lab-dir C:/july/abs-claude/board-lab]
+//   node loadtest/tools/injector.mjs [--port 9500]
 //   GET  /probe        → { eagleId, huntStatus }   the probe eagle (chosen once: has a moose, deterministic)
 //   POST /touch        → { eagleId, huntStatus, committedAt }
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { parseEnv } from 'node:util';
 
 const require = createRequire(new URL('../../packages/service/package.json', import.meta.url));
 const knex = require('knex');
@@ -25,25 +20,23 @@ const args = Object.fromEntries(
     ),
 );
 const port = Number(args.port ?? 9500);
-const labDir = resolve(args['lab-dir'] ?? resolve(dirname(fileURLToPath(import.meta.url)), '../../..'));
-const env = parseEnv(readFileSync(join(labDir, '.env'), 'utf8'));
 const db = knex({
   client: 'pg',
   connection: {
-    host: '127.0.0.1',
-    port: Number(env.PG_PORT ?? 15432),
-    database: env.POSTGRES_DB ?? 'board_lab',
-    user: env.POSTGRES_USER ?? 'board',
-    password: env.POSTGRES_PASSWORD,
+    connectionString: process.env.HERD_PG_PRIMARY_URL ?? 'postgres://postgres@127.0.0.1:55433/postgres',
     application_name: 'herd-loadtest-injector',
   },
   pool: { min: 1, max: 2 },
 });
 
+const marker = (await db.raw(`SELECT shobj_description(oid, 'pg_database') AS marker
+  FROM pg_database WHERE datname=current_database()`)).rows[0]?.marker;
+if (marker !== 'herd-disposable-test') throw new Error('Injector requires the marked disposable Herd database');
+
 const STATES = ['NOT', 'ACTIVE'];
 const probe = (
   await db.raw(`SELECT e.id, e."huntStatus" FROM herd.eagle e
-    JOIN board.eagle_row r ON r.kind=0 AND r.eagle_id=e.id::bigint
+    JOIN board.eagle_row r ON r.eagle_id=e.id
     JOIN herd.moose m ON m.id=e."mooseId" ORDER BY e.id LIMIT 1`)
 ).rows[0];
 

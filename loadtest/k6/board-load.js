@@ -6,8 +6,7 @@
 // A probe client (PROBE=1) changes a known eagle through the injector every PROBE_EVERY_S seconds and times how long
 // each system takes to deliver the change: board regrouping and item change feed.
 //
-// docker run --rm --network board-lab_default -v <herd-board>/loadtest/k6:/k6 -v <lab>/tools/loadgen:/catalog \
-//   -e SYSTEM=after -e USERS=50 -e BOARDS=10 grafana/k6 run /k6/board-load.js
+// Supply a local synthetic catalog through CATALOG_DIR. Comparative execution is unavailable.
 import http from 'k6/http';
 import { Counter, Rate, Trend } from 'k6/metrics';
 import { setTimeout } from 'k6/timers';
@@ -17,6 +16,7 @@ import { SYSTEMS } from './lib/systems.js';
 
 const env = (name, fallback) => (__ENV[name] !== undefined && __ENV[name] !== '' ? __ENV[name] : fallback);
 const SYSTEM = env('SYSTEM', 'after');
+if (SYSTEM !== 'after') throw new Error('UNSUPPORTED: standalone Herd has no comparative baseline application');
 const URLS = {
   before: { ws: 'ws://proxy:8080/graphql', http: 'http://proxy:8080/graphql' },
   after: { ws: 'ws://herd-proxy:8090/graphql', http: 'http://herd-proxy:8090/graphql' },

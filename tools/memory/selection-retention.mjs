@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { fileURLToPath } from 'node:url';
 
 // Local bounded heap probe: no database, source writes or network access.
 if (typeof global.gc !== 'function') throw new Error('Run this probe with node --expose-gc');
@@ -9,7 +10,7 @@ const require = createRequire(new URL('../../packages/service/package.json', imp
 const { SelectedItemsStore } = require('./dist/shared-queries/selected-items-store.js');
 const { selectionSchema } = require('@herd/contract');
 const output = resolve(
-  process.argv[2] ?? '../docs/code-quality-review/evidence/final-cleanup-2026-11-21/selection-retention.json',
+  process.argv[2] ?? fileURLToPath(new URL('../../loadtest/results/selection-retention.json', import.meta.url)),
 );
 const IDENTIFIERS_PER_PROFILE = 10_000;
 const SAMPLE_COUNT = 3;

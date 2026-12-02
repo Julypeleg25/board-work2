@@ -11,4 +11,5 @@ docs
 loadtest/results
 coverage
 *.tsbuildinfo
+**/*.tsbuildinfo
 !packages/web/package.json

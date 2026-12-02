@@ -1,0 +1,18 @@
+{
+  "source": [
+    "db/init/00-extensions.sql",
+    "db/init/01-schemas.sql",
+    "db/init/02-source-tables.sql",
+    "db/init/03-source-indexes.sql",
+    "db/init/04-sync-counter.sql",
+    "db/init/05-source-alignment.sql",
+    "db/init/06-component-membership.sql"
+  ],
+  "board": [
+    "db/board/10-board-tables.sql",
+    "db/board/11-board-row-sync.sql",
+    "db/board/14-board-source-indexes.sql",
+    "db/board/12-board-source-triggers.sql",
+    "db/board/13-board-maintenance.sql"
+  ]
+}

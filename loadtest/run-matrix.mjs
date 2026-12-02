@@ -7,7 +7,7 @@ import { plan } from './scenarios.mjs';
 import { failureCases, recoverUnderLoad } from './lib/failures.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const lab = resolve(here, '../..');
+const lab = resolve(here, '..');
 const [system = 'after', filter = '.'] = process.argv.slice(2);
 const profile = process.env.PERF_PROFILE ?? 'floor';
 const runs = plan(system, profile, filter);
@@ -21,6 +21,9 @@ if (process.argv.includes('--plan')) {
 }
 
 async function runMatrix() {
+  if (system !== 'after') throw new Error('UNSUPPORTED: the historical comparative application is not part of standalone Herd');
+  if (!process.env.HERD_BENCHMARK_DATABASE_CONTAINER || !process.env.CATALOG_DIR || !process.env.REPLICATOR_URL)
+    throw new Error('Full campaigns are deferred: supply an owned synthetic database container, local catalog and synthetic writer explicitly');
   const project = system === 'after' ? 'herd-loadtest' : 'board-lab';
   const service = system === 'after' ? 'herd-api' : 'board-api';
   const pods = await discover(project, service);
@@ -29,9 +32,7 @@ async function runMatrix() {
     throw new Error(`Expected ${expected} ${system} pods; discovered ${pods.length}`);
   const proxies = await discover(project, system === 'after' ? 'herd-proxy' : 'proxy');
   if (proxies.length !== 1) throw new Error('Expected one campaign proxy');
-  const postgres = await discover('board-lab', 'postgres');
-  if (postgres.length !== 1) throw new Error('Expected one board-lab PostgreSQL container');
-  const pgContainer = postgres[0];
+  const pgContainer = process.env.HERD_BENCHMARK_DATABASE_CONTAINER;
   const vm = JSON.parse(
     await docker(
       'info',
@@ -84,11 +85,6 @@ async function runMatrix() {
   const resultDir = resolve(process.env.RESULTS_DIR ?? join(here, 'results'));
   await mkdir(resultDir, { recursive: true });
   const campaign = process.env.CAMPAIGN_ID ?? new Date().toISOString().replace(/[:.]/g, '-');
-  const other = await discover(
-    system === 'after' ? 'board-lab' : 'herd-loadtest',
-    system === 'after' ? 'board-api' : 'herd-api',
-  );
-  if (other.length) await command('docker', ['stop', ...other], { timeout: 180_000 });
   const base = {
     campaignId: campaign,
     dataset,
@@ -106,7 +102,7 @@ async function runMatrix() {
       changeP95Ms: Number(process.env.CHANGE_P95_MS ?? 2000),
       sourceWriteP95BudgetMs: null,
     },
-    topology: 'single-primary Docker lab; production Patroni/auth are external gates',
+    topology: 'explicitly configured synthetic primary and streaming standby; candidate only',
   };
   for (const run of runs) {
     const name = `${campaign}-${profile}-${system}-${run.name}${fault ? `-${fault}` : ''}`;
@@ -176,7 +172,7 @@ async function runMatrix() {
         BOARDS: String(run.boards),
         DURATION_S: String(run.durationS),
         RUN_NAME: name,
-        CATALOG_DIR: resolve(lab, 'tools/loadgen').replaceAll('\\', '/'),
+        CATALOG_DIR: resolve(process.env.CATALOG_DIR).replaceAll('\\', '/'),
         RESULTS_DIR: resultDir.replaceAll('\\', '/'),
         WS_URL: process.env.WS_URL ?? `ws://127.0.0.1:${system === 'after' ? 8090 : 8080}/graphql`,
         HTTP_URL: process.env.HTTP_URL ?? `http://127.0.0.1:${system === 'after' ? 8090 : 8080}/graphql`,
@@ -331,17 +327,12 @@ async function refreshProxy(proxy, pods, out) {
   const config = template.replace(/upstream herd_api\s*\{[^}]*\}/, `upstream herd_api {\n${servers}\n}`);
   const target = `${out}.nginx.conf`;
   await writeFile(target, config.replaceAll('8090', system === 'after' ? '8090' : '8080'));
-  const files =
-    system === 'after'
-      ? ['-f', join(here, 'deploy/docker-compose.yml')]
-      : ['-f', join(lab, 'docker-compose.yml'), '-f', join(here, 'deploy/before-resources.yml')];
+  const files = ['-f', join(here, 'deploy/docker-compose.yml')];
   await command(
     'docker',
     [
       'compose',
       ...files,
-      '--env-file',
-      join(lab, '.env'),
       'up',
       '-d',
       '--no-deps',

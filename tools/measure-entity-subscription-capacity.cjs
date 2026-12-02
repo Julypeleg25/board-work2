@@ -88,7 +88,7 @@ if (process.argv[2] === '--case') {
     outcomes,
   };
   writeFileSync(
-    resolve('../docs/code-quality-review/evidence/entity-subscription-capacity.json'),
+    resolve(__dirname, '../loadtest/results/entity-subscription-capacity.json'),
     JSON.stringify(report, null, 2) + '\n',
   );
   console.log(JSON.stringify(outcomes, null, 2));

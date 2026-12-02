@@ -11,7 +11,7 @@ const arg = (name, fallback) => {
   return index < 0 ? fallback : process.argv[index + 1];
 };
 const input = resolve(arg('--results', join(here, 'results')));
-const output = resolve(arg('--out', join(here, '../../docs/perf/2026-11-18-full-matrix-4x200m.md')));
+const output = resolve(arg('--out', join(input, 'campaign-report.md')));
 const campaign = arg('--campaign', null);
 const files = await readdir(input);
 const manifests = await Promise.all(
@@ -188,10 +188,8 @@ lines.push(
   '- A capacity knee, sustainable stations per pod, and required replica count are NOT MEASURED until the matrix completes with agreed SLOs. No extrapolation from one small passing case.',
   '- Before/after rows use the same pod count and resource profiles. Compare only completed cases with equal limits/catalogs; counts alone do not prove representative physical size or skew.',
   '- Inspect per-pod metrics files for lane/pool waits, admission, evaluations, coalescing, selection budgets, GC, event-loop delay and repair/feed state. Inspect PG snapshots/deltas, statement snapshots and writer histograms; missing instrumentation is a gate.',
-  '- PostgreSQL connection ceiling in the single-primary after lab: 4 × (10 read/shared-primary + 1 feed + 3 repair) = 56, plus writer (6), injector (2), sampler and administration. Production read-VIP/write-VIP split and the historical 34/9 snapshot require SRE validation.',
   '- Source-write p95 acceptance remains BLOCKED without the DBA budget. Histogram values are bucket upper bounds, not exact p95 samples.',
   '- Private deployment/auth/roles, Kubernetes request/limit behavior, Patroni promotion, representative SQL parity/plans and independent sign-off remain BLOCKED/NOT MEASURED until supplied and executed.',
-  '- R02 retains its total writer-budget gate. R15 remains outside the earlier web-edit scope pending explicit resolution. The preceding remediation report records code fixes and local regression evidence separately.',
   '',
 );
 await mkdir(dirname(output), { recursive: true });

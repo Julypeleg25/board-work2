@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Reproducible coverage ledger, never a semantic/independent PASS generator.
-const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 if (!process.argv[2]) throw new Error('Supply an output directory');
 const output = resolve(process.argv[2]);
 mkdirSync(output, { recursive: true });
@@ -73,21 +73,21 @@ for (const path of files) {
         : 'Source review pending',
   };
   const testCode =
-    /^herd-board\/packages\/(contract|service|client)\/test\/.*\.ts$/.test(path) ||
-    /^herd-board\/packages\/web\/src\/.*\.spec\.ts$/.test(path);
-  const active = !testCode && /^herd-board\/packages\/(contract|service|client|web)\/src\/.*\.ts$/.test(path);
+    /^packages\/(contract|service|client)\/test\/.*\.ts$/.test(path) ||
+    /^packages\/web\/src\/.*\.spec\.ts$/.test(path);
+  const active = !testCode && /^packages\/(contract|service|client|web)\/src\/.*\.ts$/.test(path);
   const supportingCode =
-    /^herd-board\/(tools|scripts|loadtest)\/.*\.(mjs|cjs|js|sh)$/.test(path) ||
-    /^herd-board\/[^/]+\.(ts|mjs|js)$/.test(path);
+    /^(tools|scripts|loadtest)\/.*\.(mjs|cjs|js|sh)$/.test(path) ||
+    /^[^/]+\.(ts|mjs|js)$/.test(path);
   const databaseSql = /^db\/(board|init|checks)\/.*\.sql$/.test(path);
   const repositoryCode = /^(apps|libs|seed|replicator|tools)\/.*\.(ts|mjs|cjs|js)$/.test(path);
   const configuration =
-    /^herd-board\/(?:package\.json|tsconfig[^/]*\.json|packages\/[^/]+\/(?:package\.json|tsconfig[^/]*\.json|angular\.json|proxy\.conf\.json)|loadtest\/k6\/package\.json)$/.test(
+    /^(?:package\.json|tsconfig[^/]*\.json|packages\/[^/]+\/(?:package\.json|tsconfig[^/]*\.json|angular\.json|proxy\.conf\.json)|loadtest\/k6\/package\.json)$/.test(
       path,
     ) ||
-    /^herd-board\/loadtest\/deploy\/.*\.(ya?ml|conf)$/.test(path) ||
-    path === 'herd-board/loadtest/deploy/Dockerfile';
-  const angularWeb = path.startsWith('herd-board/packages/web/');
+    /^loadtest\/deploy\/.*\.(ya?ml|conf)$/.test(path) ||
+    path === 'loadtest/deploy/Dockerfile';
+  const angularWeb = path.startsWith('packages/web/');
   fileRows.push({
     path,
     bytes: content.length,
@@ -103,7 +103,7 @@ for (const path of files) {
           ? 'active-database'
           : supportingCode || repositoryCode
             ? 'supporting-code'
-            : path.startsWith('herd-board/packages/web/src/')
+            : path.startsWith('packages/web/src/')
               ? 'active-ui-template-or-style'
               : configuration
                 ? 'active-configuration'

@@ -3,12 +3,7 @@
 //
 //   node tools/sql/flat-parity.mjs --old <pre-migration service dist dir> [--out <dir>]
 //
-// The oracle is herd-board as it was before the migration (commit 530cb3c: join SQL over herd.*, the semantics the
-// service shipped with and that passed the 112-case golden run against the archive's board-api). The candidate is
-// the current service (`dist`, flat SQL over board.eagle_row). Both evaluate the same canonical query in their own
-// REPEATABLE READ snapshot on the paused lab database. Compared per case:
-//   total; the listed eagle ids in order (both break ties by eagle id); every folder (key path → eagle count and
-//   listed ids); the filter options as sets.
+// Historical comparison is unavailable in this standalone application.
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -23,9 +18,10 @@ const args = Object.fromEntries(
       [],
     ),
 );
+throw new Error('UNSUPPORTED: historical comparison requires an independently restored synthetic oracle in a later batch');
 if (!args.old) throw new Error('--old <pre-migration packages/service/dist> is required');
-const labDir = resolve(args['lab-dir'] ?? fileURLToPath(new URL('../../..', import.meta.url)));
-const outDir = resolve(args.out ?? join(labDir, 'docs/board-refactor/evidence/parity'));
+const labDir = resolve(args['lab-dir'] ?? fileURLToPath(new URL('../..', import.meta.url)));
+const outDir = resolve(args.out ?? join(labDir, 'loadtest/results/parity'));
 
 const newRequire = createRequire(new URL('../../packages/service/package.json', import.meta.url));
 const oldRequire = createRequire(join(resolve(args.old), '..', 'package.json'));
@@ -305,7 +301,7 @@ try {
 }
 const stamp = new Date().toISOString();
 const table = [
-  `# Flat parity: pre-migration herd-board (530cb3c) vs flat read model — ${stamp}`,
+  `# Flat parity: historical synthetic oracle vs flat read model — ${stamp}`,
   'Historical oracle; this report is not a Part 11 group-first capping/full-count acceptance result.',
   '',
   `${pass} of ${rows.length} cases identical. Times: single unloaded evaluation in a REPEATABLE READ snapshot (old: join SQL over herd.*; new: flat statement), same database, replicator paused.`,

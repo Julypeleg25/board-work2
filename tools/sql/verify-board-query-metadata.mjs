@@ -17,7 +17,7 @@ const {
 const { EAGLE_ENTITY_DATA_SQL } = require('./dist/eagles/entities/eagle-entity.queries');
 
 const readBoardSql = (fileName) =>
-  readFileSync(new URL(`../../../db/board/${fileName}`, import.meta.url), 'utf8');
+  readFileSync(new URL(`../../db/board/${fileName}`, import.meta.url), 'utf8');
 const tableSql = readBoardSql('10-board-tables.sql');
 const rowSyncSql = readBoardSql('11-board-row-sync.sql');
 const triggerSql = readBoardSql('12-board-source-triggers.sql');

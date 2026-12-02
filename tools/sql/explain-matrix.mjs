@@ -1,7 +1,7 @@
 // EXPLAIN (ANALYZE, BUFFERS) of the flat board, count and options statements for the lab's golden boards, on the
 // lab database (read-only transactions). Writes a markdown summary and the raw JSON plans.
 //
-//   node tools/sql/explain-matrix.mjs [--out ../docs/board-refactor/evidence/explain] [--keys G1,G5] [--repeat 3]
+//   node tools/sql/explain-matrix.mjs --boards <synthetic boards.json> [--out loadtest/results/explain] [--keys G1,G5] [--repeat 3]
 //
 // Each cell runs `repeat` times and keeps the fastest (warm cache); the first run's buffers show the cold reads.
 // Requires `npm run build` (service dist) and the board schema on the lab database.
@@ -13,7 +13,6 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(new URL('../../packages/service/package.json', import.meta.url));
 const { createDatabasePool } = require('./dist/database/database-pool.factory');
 const { buildBoardStatement, buildCountStatement } = require('./dist/board/query/board-query.sql');
-const { PresetExpander } = require('./dist/board-query/preset-expander');
 const { FilterOptionsRepository } = require('./dist/board/filter-options/filter-options.repository');
 const { normalizeBoardQuery } = require('@herd/contract');
 
@@ -26,26 +25,20 @@ const args = Object.fromEntries(
       [],
     ),
 );
-const labDir = resolve(args['lab-dir'] ?? fileURLToPath(new URL('../../..', import.meta.url)));
-const outDir = resolve(args.out ?? join(labDir, 'docs/board-refactor/evidence/explain'));
+const labDir = resolve(args['lab-dir'] ?? fileURLToPath(new URL('../..', import.meta.url)));
+const outDir = resolve(args.out ?? join(labDir, 'loadtest/results/explain'));
 const repeat = Number(args.repeat ?? 3);
-const env = Object.fromEntries(
-  readFileSync(join(labDir, '.env'), 'utf8')
-    .split(/\r?\n/)
-    .filter((line) => /^[A-Z_]+=/.test(line))
-    .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1).trim()]),
-);
 const db = createDatabasePool({
-  url: `postgres://${env.POSTGRES_USER}:${encodeURIComponent(env.POSTGRES_PASSWORD)}@127.0.0.1:${env.PG_PORT ?? 15432}/${env.POSTGRES_DB}`,
+  url: process.env.HERD_PG_URL ?? 'postgres://postgres@127.0.0.1:55433/postgres',
   maxConnections: 2,
   acquireTimeoutMs: 30_000,
   statementTimeoutMs: 300_000,
-  applicationName: 'eagles-bff-explain',
+  applicationName: 'herd-board-explain',
 });
-const presets = new PresetExpander(db);
-const options = new FilterOptionsRepository(db, presets);
+const options = new FilterOptionsRepository(db);
 
-const golden = JSON.parse(readFileSync(join(labDir, 'tools/loadgen/golden-boards.json'), 'utf8')).boards;
+if (!args.boards) throw new Error('Supply --boards with explicit synthetic board definitions');
+const golden = JSON.parse(readFileSync(resolve(args.boards), 'utf8')).boards;
 const keys = args.keys ? new Set(args.keys.split(',')) : undefined;
 
 function queryOf(input, limit, groupBy) {

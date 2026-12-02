@@ -9,7 +9,7 @@ import { createTestKnex, ID, loadHerdFixture } from './fixtures/herd-fixture';
  * queue, the rebuild, the change-log cleanup record and the rollout checks. Replaces the assertions that the older
  * specs made against the removed queue, refresh and deletion-progress objects.
  */
-const LAB = join(__dirname, '../../../..');
+const LAB = join(__dirname, '../../..');
 const EXPECTED_TRIGGERS_SQL = readFileSync(join(LAB, 'db/checks/board-expected-triggers.sql'), 'utf8');
 const ENTITY_DATA_COMPLETION_KEY = 'entities:*';
 

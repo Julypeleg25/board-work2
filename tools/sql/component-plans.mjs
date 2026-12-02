@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(new URL('../../packages/service/package.json', import.meta.url));
 const knex = require('knex');
@@ -10,7 +11,7 @@ if (!['127.0.0.1', 'localhost'].includes(target.hostname) || target.port !== '55
   throw new Error(
     'This write/rollback probe is restricted to the disposable test database on loopback:55433',
   );
-const output = resolve(process.argv[2] ?? '../docs/relationship-remediation/evidence/component-plans.json');
+const output = resolve(process.argv[2] ?? fileURLToPath(new URL('../../loadtest/results/component-plans.json', import.meta.url)));
 const database = knex({ client: 'pg', connection, pool: { min: 0, max: 1 } });
 let transaction;
 try {
