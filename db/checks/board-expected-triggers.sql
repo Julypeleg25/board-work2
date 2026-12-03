@@ -5,7 +5,7 @@ WITH expected_install(source_schema, source_table, name_prefix, function_name, a
   ('herd','fox','board','on_fox_change',NULL), ('herd','owl','board','on_owl_or_boar_change','owlId'),
   ('herd','boar','board','on_owl_or_boar_change','boarId'), ('herd','wolf','board','on_wolf_change',NULL),
   ('herd','hawk','board','on_hawk_change',NULL), ('herd','elephant','board','on_elephant_change',NULL),
-  ('zoo','hornet','board','on_hornet_change',NULL), ('herd','eaglePolicy','board','on_eagle_policy_or_score_change',NULL),
+  ('zoo','hornet_main','board','on_hornet_change',NULL), ('herd','eaglePolicy','board','on_eagle_policy_or_score_change',NULL),
   ('herd','eagleScore','board','on_eagle_policy_or_score_change',NULL), ('herd','mooseEssence','board','on_moose_essence_change',NULL),
   ('herd','preset','board','on_preset_change',NULL),
   ('herd','wolf','board_name_change','on_wolf_or_hawk_name_change',NULL), ('herd','hawk','board_name_change','on_wolf_or_hawk_name_change',NULL),

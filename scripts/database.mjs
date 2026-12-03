@@ -182,9 +182,9 @@ export async function main(args = process.argv.slice(2)) {
           independentExternalDefinitions: 'EVIDENCE_MISSING',
           localCatalog: 'LOCAL_CONSISTENT',
           catalogRelation: {
-            local: 'ordinary table',
+            local: 'materialized view over main and child tables',
             reported: 'materialized view',
-            status: 'DECISION_REQUIRED',
+            status: 'REPORTED_SHAPE_APPLIED: column types and child key are synthetic, EVIDENCE_MISSING',
           },
           timestampRepresentation:
             'EVIDENCE_MISSING: reported textual comparison does not establish a column type',

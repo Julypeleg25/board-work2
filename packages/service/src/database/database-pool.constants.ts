@@ -10,9 +10,9 @@ export const WORK_MEM = '16MB';
 export const CLIENT_CONNECTION_CHECK_INTERVAL_MS = 1_000;
 
 export const DATABASE_APPLICATION_NAMES = {
-  READ: 'eagles-bff-read',
-  CHANGE_MONITOR: 'eagles-bff-change-monitor',
-  WRITE: 'eagles-bff-write',
+  READ: 'herd-board-read',
+  CHANGE_MONITOR: 'herd-board-change-monitor',
+  WRITE: 'herd-board-write',
 } as const;
 
 export const MAX_CHANGE_MONITOR_CONNECTIONS = 1;

@@ -17,7 +17,9 @@ INSERT INTO herd.elephant (id, "callSign", "eagleIds") VALUES ('1001','Tusk','{1
 INSERT INTO herd.preset (id, name, "foxIds", "owlIds", "boarIds") VALUES ('p1','Preset One','{302}','{}','{}');
 INSERT INTO herd."eaglePolicy" (id, "eagleId") VALUES ('pol1','101');
 INSERT INTO herd."eagleScore" (id, "eagleId", "campaignId") VALUES ('s1','102',7);
-INSERT INTO zoo.hornet (id, trumpet) VALUES ('1101','Sting');
+INSERT INTO zoo.hornet_main (id, "kitRef", trumpet) VALUES ('1101','kit1','Sting');
+INSERT INTO zoo.hornet_child (id, "kitRefs", "chargeData") VALUES ('c1','{kit1}','{"charge":1}');
+REFRESH MATERIALIZED VIEW zoo.hornet;
 INSERT INTO herd.eagle (id,"featherCode","mooseId","foxId","otterId","groveRank","huntStatus",clan,"isTimeCritical","hornetIds",
                         fang,tangle,"tangleReason","latestEventAt",remark,pelt,"reserveRank","trailStepNumber","approvalA","isGrazing","reducedEntity")
 VALUES ('101','00000000-0000-4000-8000-000000000001','201','den1','601',3,'NOT','meadow',true,'["1101"]','bite','core','', '2026-11-17T08:00:00Z','a','{"p":1}',5,'2',NULL,false,'{}'),

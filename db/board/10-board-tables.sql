@@ -88,5 +88,7 @@ CREATE TABLE IF NOT EXISTS board.eagle_sync_queue (
   queued_at timestamptz NOT NULL DEFAULT now(),
   failed_attempts int   NOT NULL DEFAULT 0
 );
+COMMENT ON COLUMN board.eagle_sync_queue.failed_attempts IS
+  'Failed attempts by board.sync_queued_eagles() only. A row queued because its inline sync failed starts at 0.';
 
 RESET lock_timeout;

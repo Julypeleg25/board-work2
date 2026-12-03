@@ -6,7 +6,10 @@ SELECT EXISTS (SELECT 1 FROM pg_stat_activity
   DO $$ BEGIN RAISE EXCEPTION 'Refusing the initial build: stop the Herd service and its tools first'; END $$;
 \endif
 CALL board.rebuild();
-TRUNCATE board.change_log, board.eagle_sync_queue;
+-- Source writes may have queued eagles the rebuild had already passed: sync them, one committed batch at a time.
+-- Rows that keep failing stay queued and fail the readiness check.
+DO $$ BEGIN LOOP EXIT WHEN board.sync_queued_eagles() = 0; COMMIT; END LOOP; END $$;
+TRUNCATE board.change_log;
 
 CLUSTER board.eagle_row USING eagle_row_fox;
 ANALYZE board.eagle_row;

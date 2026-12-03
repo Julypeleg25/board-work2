@@ -102,7 +102,30 @@ CREATE TABLE herd.elephant (
   "updatedAt"               timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE zoo.hornet (id varchar(255) PRIMARY KEY, trumpet varchar(255));
+-- Hornet catalog. Column names follow the reported view; the column types and the child key are synthetic choices.
+CREATE TABLE zoo.hornet_main (
+  id          varchar(255) PRIMARY KEY,
+  "kitRef"    varchar(255),
+  entity      jsonb,
+  trumpet     varchar(255),
+  "hqMenu"    jsonb,
+  "updatedAt" timestamptz NOT NULL DEFAULT now(),
+  obsolete    boolean NOT NULL DEFAULT false
+);
+CREATE TABLE zoo.hornet_child (
+  id           varchar(255) PRIMARY KEY,
+  "kitRefs"    varchar[] NOT NULL DEFAULT '{}',
+  "chargeData" jsonb
+);
+-- One row per main row and matching child kitRef, so id is not unique here. Contents are those of the last
+-- REFRESH MATERIALIZED VIEW; the board reads zoo.hornet_main and does not depend on the refresh.
+CREATE MATERIALIZED VIEW zoo.hornet AS
+SELECT main_row.id, main_row."kitRef", main_row.entity, main_row.trumpet, main_row."hqMenu", main_row."updatedAt",
+       main_row.obsolete, child_ref."chargeData"
+  FROM zoo.hornet_main main_row
+  LEFT JOIN (SELECT unnest(child_row."kitRefs") AS "kitRef", child_row."chargeData"
+               FROM zoo.hornet_child child_row) child_ref
+    ON main_row."kitRef"::text = child_ref."kitRef"::text;
 
 CREATE TABLE herd.preset (
   id         varchar(255) PRIMARY KEY,
