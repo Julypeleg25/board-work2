@@ -34,6 +34,7 @@
     "db:reset": "node scripts/database.mjs reset --reset-local",
     "schema:check": "node scripts/database.mjs schema-check",
     "schema:fidelity": "node scripts/database.mjs source-fidelity",
+    "hasura:migrations": "node scripts/hasura-migrations.mjs",
     "test:database": "node --test scripts/test/database.spec.mjs",
     "test:topology": "node --test scripts/test/cluster.spec.mjs"
   },
