@@ -1,4 +1,5 @@
 -- Synthetic Herd database: board-deployment-gate.sql
+CALL board.count_stale_rows(0) \gset
 SELECT json_agg(gates ORDER BY gate) FROM (
 
   SELECT 'G1 board objects installed' AS gate,
@@ -47,4 +48,8 @@ SELECT json_agg(gates ORDER BY gate) FROM (
          count(*) = 0,
          count(*) || ' queued, ' || count(*) FILTER (WHERE failed_attempts > 0) || ' failing'
     FROM board.eagle_sync_queue
+  UNION ALL
+
+  SELECT 'G8 no flat row differs from a fresh sync, joined columns included',
+         :stale_rows = 0, :stale_rows || ' rows differ'
 ) gates;

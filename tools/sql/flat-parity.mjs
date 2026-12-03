@@ -50,7 +50,7 @@ const db = NEW.databasePool.createDatabasePool({
   maxConnections: 4,
   acquireTimeoutMs: 60_000,
   statementTimeoutMs: 600_000,
-  applicationName: 'eagles-bff-flat-parity',
+  applicationName: 'herd-board-flat-parity',
 });
 const presets = new NEW.presets.PresetExpander(db);
 const candidate = new NEW.queryFetcher.BoardQueryFetcher(

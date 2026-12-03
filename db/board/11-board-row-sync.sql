@@ -140,12 +140,13 @@ BEGIN
     ),
     hornet_data AS (
       SELECT source_row.id::text AS eagle_id,
-             array_agg(DISTINCT hornet_membership.id::text ORDER BY hornet_membership.id::text) AS hornet_ids,
-             array_agg(DISTINCT hornet_row.trumpet ORDER BY hornet_row.trumpet) FILTER (WHERE hornet_row.trumpet IS NOT NULL) AS trumpets
+             array_agg(hornet_membership.id ORDER BY hornet_membership.id) AS hornet_ids,
+             -- One trumpet per distinct hornet id, in id order: two hornets sharing a trumpet list it twice.
+             array_agg(hornet_row.trumpet ORDER BY hornet_membership.id) FILTER (WHERE hornet_row.trumpet IS NOT NULL) AS trumpets
         FROM source_rows source_row
-        JOIN LATERAL jsonb_array_elements_text(source_row."hornetIds") AS hornet_membership(id) ON true
+        JOIN LATERAL (SELECT DISTINCT listed.id FROM jsonb_array_elements_text(source_row."hornetIds") AS listed(id)) AS hornet_membership ON true
 
-        LEFT JOIN zoo.hornet hornet_row ON hornet_row.id = hornet_membership.id
+        LEFT JOIN zoo.hornet_main hornet_row ON hornet_row.id = hornet_membership.id
        GROUP BY source_row.id
     ),
 

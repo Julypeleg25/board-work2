@@ -126,7 +126,7 @@ const mutations = [
   `UPDATE herd.boar SET name='new-boar' WHERE id='501'`,
   `UPDATE herd.otter SET name='new-otter' WHERE id='601'`,
   `UPDATE herd.elephant SET "callSign"='new-elephant', "eagleIds"='{102}' WHERE id='1001'`,
-  `UPDATE zoo.hornet SET trumpet='new-trumpet' WHERE id='1101'`,
+  `UPDATE zoo.hornet_main SET trumpet='new-trumpet' WHERE id='1101'`,
   `DELETE FROM herd."eaglePolicy" WHERE "eagleId"='101'`,
   `UPDATE herd."eagleScore" SET "campaignId"=8 WHERE "eagleId"='102'`,
   `DELETE FROM herd.eagle WHERE id='101'`,
