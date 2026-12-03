@@ -22,4 +22,10 @@ Hasura CLI project (config v3, Hasura v2) that installs the board objects onto a
   the migration then does nothing.
 - **Source tables** (`db/init`). They are the local stand-in for the existing source schema.
 - **Index tuning** (`db/board/21-board-source-index-tuning.sql`). Optional maintenance, not part of the install.
-- **Metadata.** No tables are tracked and no permissions are defined here.
+
+## Metadata
+
+`metadata/` tracks the four board tables (`change_log`, `change_log_cleanup`, `eagle_row`, `eagle_sync_queue`) on
+the `default` source, which connects through `HASURA_GRAPHQL_DATABASE_URL`. No permissions are defined, so only
+the admin role can query them, and there are no relationships: the board tables have no foreign keys. The board
+views and the source tables are not tracked.

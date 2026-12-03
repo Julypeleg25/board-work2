@@ -1,0 +1,3 @@
+table:
+  name: change_log_cleanup
+  schema: board
