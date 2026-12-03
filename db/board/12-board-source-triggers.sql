@@ -526,7 +526,7 @@ SELECT board.install_source_triggers('herd', 'boar',         'board.on_owl_or_bo
 SELECT board.install_source_triggers('herd', 'wolf',         'board.on_wolf_change');
 SELECT board.install_source_triggers('herd', 'hawk',         'board.on_hawk_change');
 SELECT board.install_source_triggers('herd', 'elephant',     'board.on_elephant_change');
-SELECT board.install_source_triggers('zoo',  'hornet',       'board.on_hornet_change');
+SELECT board.install_source_triggers('zoo',  'hornet_main',  'board.on_hornet_change');
 SELECT board.install_source_triggers('herd', 'eaglePolicy',  'board.on_eagle_policy_or_score_change');
 SELECT board.install_source_triggers('herd', 'eagleScore',   'board.on_eagle_policy_or_score_change');
 SELECT board.install_source_triggers('herd', 'mooseEssence', 'board.on_moose_essence_change');

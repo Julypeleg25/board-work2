@@ -42,11 +42,11 @@ describe('Part 3 source membership and spatial contracts', () => {
       );
       expect((await boardQueryReader.readBoardResult(matching, trx)).value.total).toBe(1);
       expect((await boardQueryReader.readExactBoardCount(matching, trx)).value).toBe(1);
-      await trx.raw(`INSERT INTO zoo.hornet(id,trumpet) VALUES ('1199','New label')`);
-      expect((await rows()).every((r) => r.labels.join('|') === 'New label|Sting')).toBe(true);
-      await trx.raw(`UPDATE zoo.hornet SET trumpet='Renamed' WHERE id='1199'`);
-      expect((await rows()).every((r) => r.labels.join('|') === 'Renamed|Sting')).toBe(true);
-      await trx.raw(`DELETE FROM zoo.hornet WHERE id IN ('1199','1101')`);
+      await trx.raw(`INSERT INTO zoo.hornet_main(id,trumpet) VALUES ('1199','New label')`);
+      expect((await rows()).every((r) => r.labels.join('|') === 'Sting|New label')).toBe(true);
+      await trx.raw(`UPDATE zoo.hornet_main SET trumpet='Renamed' WHERE id='1199'`);
+      expect((await rows()).every((r) => r.labels.join('|') === 'Sting|Renamed')).toBe(true);
+      await trx.raw(`DELETE FROM zoo.hornet_main WHERE id IN ('1199','1101')`);
       expect(await rows()).toEqual([0, 1].map((kind) => ({ kind, ids: ['1101', '1199'], labels: [] })));
       expect((await boardQueryReader.readBoardResult(matching, trx)).value.total).toBe(1);
       expect((await boardQueryReader.readExactBoardCount(matching, trx)).value).toBe(1);

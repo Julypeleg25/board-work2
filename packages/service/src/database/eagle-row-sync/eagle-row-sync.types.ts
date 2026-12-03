@@ -6,7 +6,10 @@ export interface EagleRowSyncConfig {
 /** Statistics of `board.eagle_sync_queue` at the last successful fetch. */
 export interface EagleSyncQueueStats {
   readonly queuedRowCount: number;
-  /** Queued rows whose sync failed at least once; SQL keeps retrying them. */
+  /**
+   * Queued rows whose queued sync failed at least once; SQL keeps retrying them. A row queued because its inline
+   * sync failed in a source write is not counted until a queued attempt fails too.
+   */
   readonly failedRowCount: number;
   /** Age of the oldest row that has not failed yet; undefined when there is none. */
   readonly oldestFreshRowAgeSeconds?: number;

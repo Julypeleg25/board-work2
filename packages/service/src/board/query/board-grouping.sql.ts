@@ -17,7 +17,11 @@ export const buildEagleSortSql = (sort: Sort, alias: BoardRowAlias = 'eagle_row'
   return `${alias}.${SORT_FIELDS[sort.field]} ${sortDirection} NULLS LAST, ${alias}.eagle_id ASC`;
 };
 
-/** One label from a stored sorted, distinct names array; an empty array (or only empty names) is a null group. */
+/**
+ * One label from a stored names array; an empty array (or only empty names) is a null group. Wolf, hawk and elephant
+ * names are stored sorted and distinct; hornet trumpets are stored one per hornet in ID order, so a shared trumpet
+ * repeats.
+ */
 const buildCombinedGroupNameSql = (namesColumn: string): string =>
   `NULLIF(array_to_string(${namesColumn}, ', '), '')`;
 
