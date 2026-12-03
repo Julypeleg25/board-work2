@@ -1,58 +1,126 @@
 -- Synthetic Herd database: 13-board-maintenance.sql
-CREATE OR REPLACE FUNCTION board.sync_queue_rows(queue_row_ids bigint[], eagle_ids text[])
+DROP FUNCTION IF EXISTS board.sync_queue_rows(bigint[], text[]);
+
+-- Ends a refresh of eagles whose advisory locks the caller holds: removes each request that is still the one read
+-- before the refresh. A request that changed meanwhile, or that a source write is changing right now (its row is
+-- locked), stays for another pass. Neither statement waits for a source write.
+CREATE OR REPLACE FUNCTION board.complete_eagle_sync(eagle_ids text[], observed_revisions bigint[])
+RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  DELETE FROM board.eagle_sync_queue pending
+   USING (SELECT queue_row.eagle_id
+            FROM board.eagle_sync_queue queue_row
+            JOIN unnest(eagle_ids, observed_revisions) observed(eagle_id, revision)
+              ON observed.eagle_id = queue_row.eagle_id AND observed.revision = queue_row.revision
+           ORDER BY queue_row.eagle_id
+             FOR UPDATE OF queue_row SKIP LOCKED) served
+   WHERE pending.eagle_id = served.eagle_id;
+
+  -- What is left was requested again during this refresh: its waiting time starts at that request.
+  UPDATE board.eagle_sync_queue pending SET queued_at = pending.requested_at
+    FROM (SELECT newer_row.eagle_id FROM board.eagle_sync_queue newer_row
+           WHERE newer_row.eagle_id = ANY(eagle_ids) AND newer_row.queued_at < newer_row.requested_at
+           ORDER BY newer_row.eagle_id FOR UPDATE SKIP LOCKED) newer
+   WHERE pending.eagle_id = newer.eagle_id;
+END $$;
+
+-- Refreshes eagles whose advisory locks the caller holds and whose revisions it read after taking those locks.
+CREATE OR REPLACE FUNCTION board.sync_queue_rows(eagle_ids text[], observed_revisions bigint[])
 RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
   PERFORM board.sync_eagle_rows(eagle_ids);
   INSERT INTO board.change_log (kind, eagle_id, operation, keys, impact)
     SELECT 0, queued_id, 'U', ARRAY['eagle:' || queued_id], 2 FROM unnest(eagle_ids) queued_id;
-  DELETE FROM board.eagle_sync_queue WHERE id = ANY(queue_row_ids);
+  PERFORM board.complete_eagle_sync(eagle_ids, observed_revisions);
 END $$;
 
+-- Counts a failed refresh against the request that was attempted; a newer request keeps its clean slate.
+CREATE OR REPLACE FUNCTION board.note_failed_eagle_sync(failed_eagle_id text, attempted_revision bigint)
+RETURNS void LANGUAGE sql AS $$
+  UPDATE board.eagle_sync_queue pending
+     SET failed_attempts = pending.failed_attempts + 1, last_failed_at = clock_timestamp()
+    FROM (SELECT attempted.eagle_id FROM board.eagle_sync_queue attempted
+           WHERE attempted.eagle_id = failed_eagle_id AND attempted.revision = attempted_revision
+             FOR UPDATE SKIP LOCKED) attempted_row
+   WHERE pending.eagle_id = attempted_row.eagle_id;
+$$;
+
+-- One pass of a worker: refreshes up to max_eagles pending eagles and returns how many it refreshed. Call it in its
+-- own READ COMMITTED transaction; the refreshed rows, their change-log rows and the removal of the served requests
+-- commit together, so a crash before commit leaves every request in place.
+--   * An eagle is claimed with pg_try_advisory_xact_lock, the lock board.sync_eagle_rows() takes: an eagle another
+--     worker is refreshing is skipped, never waited for, and no two workers compute the same eagle at once.
+--   * Revisions are read after the locks are held, and a request is removed only if its revision is unchanged.
+--   * A failing eagle is retried alone, after 5 s, 10 s, 20 s ... up to 5 minutes, and never holds up the others.
+--     A new request for it clears its failures and is tried on the next pass.
 CREATE OR REPLACE FUNCTION board.sync_queued_eagles(max_eagles int DEFAULT 500) RETURNS int
 LANGUAGE plpgsql AS $$
 DECLARE
-  fresh_queue_row_ids    bigint[];
-  fresh_eagle_ids        text[];
-  queue_row              record;
-  synced_queue_row_count int := 0;
+  candidate          record;
+  examined           int := 0;
+  claimed_eagle_ids  text[] := '{}';
+  fresh_eagle_ids    text[];
+  fresh_revisions    bigint[];
+  attempted_revision bigint;
+  synced_eagle_count int := 0;
 BEGIN
-  SELECT coalesce(array_agg(taken.id), '{}'), array_agg(DISTINCT taken.eagle_id) INTO fresh_queue_row_ids, fresh_eagle_ids
-    FROM (SELECT id, eagle_id FROM board.eagle_sync_queue
-           WHERE failed_attempts = 0
-           ORDER BY id LIMIT max_eagles FOR UPDATE SKIP LOCKED) taken;
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'board.sync_queued_eagles must run under READ COMMITTED isolation' USING ERRCODE='25001';
+  END IF;
 
-  IF cardinality(fresh_queue_row_ids) > 0 THEN
+  FOR candidate IN
+    SELECT eagle_id FROM board.eagle_sync_queue WHERE failed_attempts = 0 ORDER BY queued_at, eagle_id
+  LOOP
+    EXIT WHEN cardinality(claimed_eagle_ids) >= max_eagles OR examined >= max_eagles * 8;
+    examined := examined + 1;
+    IF pg_try_advisory_xact_lock(board.eagle_lock_key(candidate.eagle_id)) THEN
+      claimed_eagle_ids := claimed_eagle_ids || candidate.eagle_id;
+    END IF;
+  END LOOP;
+
+  -- A new statement, so a new snapshot: it sees everything committed before the locks were granted, including the
+  -- work of a worker that held one of them a moment ago.
+  SELECT array_agg(eagle_id ORDER BY eagle_id), array_agg(revision ORDER BY eagle_id)
+    INTO fresh_eagle_ids, fresh_revisions
+    FROM board.eagle_sync_queue WHERE eagle_id = ANY(claimed_eagle_ids) AND failed_attempts = 0;
+
+  IF fresh_eagle_ids IS NOT NULL THEN
     BEGIN
-      PERFORM board.sync_queue_rows(fresh_queue_row_ids, fresh_eagle_ids);
-      synced_queue_row_count := cardinality(fresh_queue_row_ids);
+      PERFORM board.sync_queue_rows(fresh_eagle_ids, fresh_revisions);
+      synced_eagle_count := cardinality(fresh_eagle_ids);
     EXCEPTION WHEN OTHERS THEN
-      FOR queue_row IN SELECT id, eagle_id FROM board.eagle_sync_queue WHERE id = ANY(fresh_queue_row_ids) LOOP
+      FOR item_index IN 1 .. cardinality(fresh_eagle_ids) LOOP
         BEGIN
-          PERFORM board.sync_queue_rows(ARRAY[queue_row.id], ARRAY[queue_row.eagle_id]);
-          synced_queue_row_count := synced_queue_row_count + 1;
+          PERFORM board.sync_queue_rows(ARRAY[fresh_eagle_ids[item_index]], ARRAY[fresh_revisions[item_index]]);
+          synced_eagle_count := synced_eagle_count + 1;
         EXCEPTION WHEN OTHERS THEN
-          RAISE WARNING 'board: queued eagle % could not be synced: %', queue_row.eagle_id, SQLERRM;
-          UPDATE board.eagle_sync_queue SET failed_attempts = failed_attempts + 1 WHERE id = queue_row.id;
+          RAISE WARNING 'board: queued eagle % could not be synced: %', fresh_eagle_ids[item_index], SQLERRM;
+          PERFORM board.note_failed_eagle_sync(fresh_eagle_ids[item_index], fresh_revisions[item_index]);
         END;
       END LOOP;
     END;
   END IF;
 
-  FOR queue_row IN
-    SELECT id, eagle_id FROM board.eagle_sync_queue
-     WHERE failed_attempts > 0 AND id <> ALL(fresh_queue_row_ids)
-     ORDER BY failed_attempts, id LIMIT greatest(max_eagles - cardinality(fresh_queue_row_ids), 0)
-       FOR UPDATE SKIP LOCKED
+  FOR candidate IN
+    SELECT eagle_id FROM board.eagle_sync_queue
+     WHERE failed_attempts > 0
+       AND last_failed_at <= now() - make_interval(secs => least(300, 5 * power(2, least(failed_attempts, 7) - 1)))
+     ORDER BY last_failed_at, eagle_id
+     LIMIT greatest(max_eagles - coalesce(cardinality(fresh_eagle_ids), 0), 0)
   LOOP
+    CONTINUE WHEN NOT pg_try_advisory_xact_lock(board.eagle_lock_key(candidate.eagle_id));
+    SELECT revision INTO attempted_revision FROM board.eagle_sync_queue
+     WHERE eagle_id = candidate.eagle_id AND failed_attempts > 0;
+    CONTINUE WHEN NOT FOUND;
     BEGIN
-      PERFORM board.sync_queue_rows(ARRAY[queue_row.id], ARRAY[queue_row.eagle_id]);
-      synced_queue_row_count := synced_queue_row_count + 1;
+      PERFORM board.sync_queue_rows(ARRAY[candidate.eagle_id], ARRAY[attempted_revision]);
+      synced_eagle_count := synced_eagle_count + 1;
     EXCEPTION WHEN OTHERS THEN
-      RAISE WARNING 'board: queued eagle % could not be synced: %', queue_row.eagle_id, SQLERRM;
-      UPDATE board.eagle_sync_queue SET failed_attempts = failed_attempts + 1 WHERE id = queue_row.id;
+      RAISE WARNING 'board: queued eagle % could not be synced: %', candidate.eagle_id, SQLERRM;
+      PERFORM board.note_failed_eagle_sync(candidate.eagle_id, attempted_revision);
     END;
   END LOOP;
-  RETURN synced_queue_row_count;
+  RETURN synced_eagle_count;
 END $$;
 
 -- Counts the flat rows a sync would insert or change, copied and joined columns alike, and keeps none of it: each

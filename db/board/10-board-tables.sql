@@ -82,13 +82,59 @@ CREATE TABLE IF NOT EXISTS board.change_log_cleanup (
 );
 INSERT INTO board.change_log_cleanup(only_row) VALUES (true) ON CONFLICT DO NOTHING;
 
-CREATE TABLE IF NOT EXISTS board.eagle_sync_queue (
-  id        bigserial   PRIMARY KEY,
-  eagle_id  text        NOT NULL,
-  queued_at timestamptz NOT NULL DEFAULT now(),
-  failed_attempts int   NOT NULL DEFAULT 0
-);
-COMMENT ON COLUMN board.eagle_sync_queue.failed_attempts IS
-  'Failed attempts by board.sync_queued_eagles() only. A row queued because its inline sync failed starts at 0.';
+-- Pending refresh work: at most one row per eagle. A row is a request to recompute that eagle's flat row from current
+-- source data, not a record of one source change, so repeated changes before a refresh collapse into one row.
+--   revision      equality token of the latest request; never reused, not a data version and not a commit order.
+--                 A worker deletes the row only if the revision it read before refreshing is still there.
+--   queued_at     when the oldest request not yet covered by a completed refresh arrived; repeated requests keep it.
+--   requested_at  when the latest request arrived.
+--   failed_attempts, last_failed_at  failed refreshes of the current revision; a new request resets both.
+-- The block below also converts the earlier append-only queue (one row per source change, serial id) in one
+-- transaction: source writes wait on the table lock, then continue against the new table and the new
+-- board.queue_eagles(). Every eagle with outstanding work keeps one row, with its oldest queued_at.
+DO $migration$
+DECLARE
+  append_only boolean := EXISTS (SELECT 1 FROM pg_attribute
+                                  WHERE attrelid = to_regclass('board.eagle_sync_queue') AND attname = 'id'
+                                    AND NOT attisdropped);
+BEGIN
+  IF append_only THEN
+    LOCK TABLE board.eagle_sync_queue IN ACCESS EXCLUSIVE MODE;
+    ALTER TABLE board.eagle_sync_queue RENAME TO eagle_sync_queue_append_only;
+    ALTER INDEX board.eagle_sync_queue_pkey RENAME TO eagle_sync_queue_append_only_pkey;
+  END IF;
+
+  CREATE TABLE IF NOT EXISTS board.eagle_sync_queue (
+    eagle_id        text        PRIMARY KEY,
+    revision        bigserial   NOT NULL,
+    queued_at       timestamptz NOT NULL DEFAULT now(),
+    requested_at    timestamptz NOT NULL DEFAULT now(),
+    failed_attempts int         NOT NULL DEFAULT 0,
+    last_failed_at  timestamptz
+  ) WITH (fillfactor = 70, autovacuum_vacuum_scale_factor = 0, autovacuum_vacuum_threshold = 2000,
+          autovacuum_analyze_scale_factor = 0, autovacuum_analyze_threshold = 2000);
+  CREATE INDEX IF NOT EXISTS eagle_sync_queue_fresh ON board.eagle_sync_queue (queued_at, eagle_id)
+    WHERE failed_attempts = 0;
+
+  -- The only writer of refresh requests. Ids are de-duplicated and upserted in id order, so one statement never
+  -- touches a row twice and two statements never wait on each other in opposite orders. It takes no eagle advisory
+  -- lock; it waits only on another uncommitted request for the same eagle, or on a worker's final delete.
+  CREATE OR REPLACE FUNCTION board.queue_eagles(eagle_ids text[])
+  RETURNS void LANGUAGE sql AS $function$
+    INSERT INTO board.eagle_sync_queue AS pending (eagle_id)
+      SELECT requested.eagle_id
+        FROM (SELECT DISTINCT queued_id AS eagle_id FROM unnest(eagle_ids) queued_id WHERE queued_id IS NOT NULL) requested
+       ORDER BY requested.eagle_id
+    ON CONFLICT (eagle_id) DO UPDATE
+      SET revision = nextval('board.eagle_sync_queue_revision_seq'), requested_at = now(),
+          failed_attempts = 0, last_failed_at = NULL;
+  $function$;
+
+  IF append_only THEN
+    INSERT INTO board.eagle_sync_queue (eagle_id, queued_at, requested_at)
+      SELECT eagle_id, min(queued_at), max(queued_at) FROM board.eagle_sync_queue_append_only GROUP BY eagle_id;
+    DROP TABLE board.eagle_sync_queue_append_only;
+  END IF;
+END $migration$;
 
 RESET lock_timeout;

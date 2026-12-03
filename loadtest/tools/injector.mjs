@@ -75,10 +75,7 @@ const server = createServer(async (request, response) => {
       return reply(200, { eagleId: probe.id, huntStatus, probeValue: value, committedAt: Date.now() });
     }
     if (request.method === 'POST' && url.pathname === '/fanout') {
-      const inlineLimit = Number((await db.raw('SELECT board.inline_limit() AS n')).rows[0].n);
-      const requested = Math.max(400, inlineLimit + 1);
-      if (requested > 10_000)
-        return reply(400, { error: 'Configured inline limit exceeds the bounded fanout probe', inlineLimit });
+      const requested = 400;
       const lease = await db.transaction();
       let changed;
       try {
@@ -99,7 +96,7 @@ const server = createServer(async (request, response) => {
       } finally {
         await lease.rollback();
       }
-      return reply(200, { changed, inlineLimit, requested });
+      return reply(200, { changed, requested });
     }
     if (request.method === 'POST' && url.pathname === '/slow-db') {
       const seconds = Number(url.searchParams.get('seconds') ?? 5);

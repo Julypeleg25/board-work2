@@ -96,12 +96,14 @@ describe('disposable Herd installation and verification', { concurrency: false }
     await main(['build']);
     // A joined value: only the fresh-sync comparison sees it, and the check must not repair it.
     sql("UPDATE board.eagle_row SET fox_name='stale fixture' WHERE eagle_id='101'");
+    // The build synced the seeded eagles from the queue, which logs their refreshes; the check must add nothing.
+    const loggedBeforeCheck = sql('SELECT count(*) FROM board.change_log');
     const staleJoined = runner('check');
     assert.equal(staleJoined.status, 1);
     assert.match(staleJoined.stdout, /"G6[^}]*"passed":true/);
     assert.match(staleJoined.stdout, /"G8[^}]*"passed":false,"detail":"1 rows differ"/);
     assert.equal(sql("SELECT fox_name FROM board.eagle_row WHERE eagle_id='101'"), 'stale fixture');
-    assert.equal(sql('SELECT count(*) FROM board.change_log'), '0');
+    assert.equal(sql('SELECT count(*) FROM board.change_log'), loggedBeforeCheck);
     await main(['build']);
     sql("INSERT INTO board.eagle_sync_queue(eagle_id, failed_attempts) VALUES ('101', 1)");
     assert.equal(runner('check').status, 1);

@@ -101,26 +101,31 @@ describe('board install', () => {
 });
 
 describe('source write to flat row and change log', () => {
-  it('syncs the flat row and logs one row naming the changed column', async () => {
+  it('queues the changed eagle, and the queue worker syncs the flat row and logs the changed column', async () => {
     await db.raw(`UPDATE herd.eagle SET remark = 'first change' WHERE id = ?`, [ID.e1]);
 
+    expect(await remarkOf(ID.e1)).not.toBe('first change');
+    expect(await countOf('board.eagle_sync_queue', 'failed_attempts = 0')).toBe(1);
+    expect(await countOf('board.change_log')).toBe(0);
+
+    await db.raw('SELECT board.sync_queued_eagles(500)');
+
     expect(await remarkOf(ID.e1)).toBe('first change');
+    expect(await countOf('board.eagle_sync_queue')).toBe(0);
 
     const { rows } = await db.raw<{
-      rows: { eagle_id: string; operation: string; changed_fields: string[] }[];
+      rows: { eagle_id: string; operation: string; changed_fields: string[] | null }[];
     }>('SELECT eagle_id, operation, changed_fields FROM board.change_log ORDER BY sequence');
 
-    expect(rows).toEqual([{ eagle_id: ID.e1, operation: 'U', changed_fields: ['remark'] }]);
+    // the flat-row change, then the queued-refresh notification
+    expect(rows).toEqual([
+      { eagle_id: ID.e1, operation: 'U', changed_fields: ['remark'] },
+      { eagle_id: ID.e1, operation: 'U', changed_fields: null },
+    ]);
   });
 
-  it('queues the eagles instead when the statement is over the inline limit, and the queue worker syncs them', async () => {
-    await db.transaction(async (transaction) => {
-      await transaction.raw(`SET LOCAL board.inline_limit = 0`);
-      await transaction.raw(`UPDATE herd.eagle SET remark = 'queued change' WHERE id IN (?, ?)`, [
-        ID.e1,
-        ID.e2,
-      ]);
-    });
+  it('queues every eagle of a statement, and one worker pass syncs them', async () => {
+    await db.raw(`UPDATE herd.eagle SET remark = 'queued change' WHERE id IN (?, ?)`, [ID.e1, ID.e2]);
 
     expect(await remarkOf(ID.e1)).not.toBe('queued change');
     expect(await countOf('board.eagle_sync_queue', 'failed_attempts = 0')).toBe(2);
@@ -179,6 +184,8 @@ describe('board.rebuild', () => {
 describe('change-log cleanup', () => {
   it('deletes expired rows and records the highest deleted transaction', async () => {
     await db.raw(`UPDATE herd.eagle SET remark = 'to be cleaned up' WHERE id = ?`, [ID.e1]);
+    await db.raw('SELECT board.sync_queued_eagles(500)');
+    await db.raw(`DELETE FROM board.change_log WHERE changed_fields IS NULL`);
     await db.raw(`UPDATE board.change_log SET changed_at = now() - interval '2 days'`);
 
     const { rows } = await db.raw<{ rows: { deleted: string }[] }>(

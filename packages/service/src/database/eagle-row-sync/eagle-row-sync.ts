@@ -20,13 +20,14 @@ import type { EagleRowSyncConfig, EagleRowSyncHealth, EagleSyncQueueStats } from
 const logger = new Logger('EagleRowSync');
 
 /**
- * Keeps `board.eagle_row` in line with its source data: triggers queue changed eagles, and the sync loop syncs
- * queued rows in batches. PostgreSQL coordinates concurrent pods and retries failed rows.
+ * Keeps `board.eagle_row` in line with its source data: triggers queue every changed eagle, one pending row per
+ * eagle, and the sync loop refreshes pending eagles in batches. PostgreSQL coordinates concurrent pods (an eagle
+ * another pod is refreshing is skipped) and retries failed eagles.
  */
 export class EagleRowSync {
   private syncPromise?: Promise<void>;
   private eagleSyncQueueStats?: EagleSyncQueueStats;
-  /** Start of the last stats fetch, successful or not: fetches are at least one sync interval apart. */
+  /** Start of the last stats fetch, successful or not: fetches are at least one stats interval apart. */
   private eagleSyncQueueStatsFetchedAt?: number;
 
   constructor(
@@ -80,12 +81,12 @@ export class EagleRowSync {
     }
   }
 
-  /** Fetches queue stats at most once per sync interval; a failed fetch keeps the previous stats. */
+  /** Fetches queue stats at most once per stats interval; a failed fetch keeps the previous stats. */
   private async refreshEagleSyncQueueStats(): Promise<void> {
     const now = Date.now();
     const isDue =
       this.eagleSyncQueueStatsFetchedAt === undefined ||
-      now - this.eagleSyncQueueStatsFetchedAt >= this.config.syncIntervalMs;
+      now - this.eagleSyncQueueStatsFetchedAt >= this.config.queueStatsIntervalMs;
     if (this.shutdownSignal.aborted || !isDue) return;
 
     this.eagleSyncQueueStatsFetchedAt = now;
@@ -111,8 +112,9 @@ export class EagleRowSync {
   }
 
   /**
-   * Syncs up to MAX_BATCHES_PER_ITERATION batches and returns whether more rows are left: true only when every batch
-   * was full. A batch with failed rows comes back short, so failing rows never keep the loop going without a delay.
+   * Syncs up to MAX_BATCHES_PER_ITERATION batches and returns whether more eagles are left: true only when every
+   * batch was full. A batch comes back short when eagles failed or another pod holds them, so neither keeps the loop
+   * going without a delay.
    * A failed sync is logged and returns false, so the loop waits a sync interval before retrying.
    */
   private async syncBatches(): Promise<boolean> {

@@ -1,33 +1,14 @@
 -- Synthetic Herd database: 12-board-source-triggers.sql
 SET lock_timeout = '5s';
 
-CREATE OR REPLACE FUNCTION board.inline_limit() RETURNS int
-LANGUAGE sql STABLE AS $$
-  SELECT greatest(0, coalesce(nullif(current_setting('board.inline_limit', true), '')::int, 200))
-$$;
-
-CREATE OR REPLACE FUNCTION board.queue_eagles(eagle_ids text[])
-RETURNS void LANGUAGE sql AS $$
-  INSERT INTO board.eagle_sync_queue (eagle_id) SELECT queued_id FROM unnest(eagle_ids) queued_id;
-$$;
+-- Every incremental refresh is asynchronous: a source write only records which eagles need one, in its own
+-- transaction, and board.sync_queued_eagles() recomputes them afterwards. A failed queue write fails the source write.
+DROP FUNCTION IF EXISTS board.inline_limit();
 
 CREATE OR REPLACE FUNCTION board.sync_or_queue_eagles(eagle_ids text[])
-RETURNS void LANGUAGE plpgsql AS $$
-DECLARE
-  inline_sync_limit int := board.inline_limit();
-BEGIN
-  IF coalesce(cardinality(eagle_ids), 0) = 0 THEN RETURN; END IF;
-  IF cardinality(eagle_ids) > inline_sync_limit THEN
-    PERFORM board.queue_eagles(eagle_ids);
-    RETURN;
-  END IF;
-  BEGIN
-    PERFORM board.sync_eagle_rows(eagle_ids);
-  EXCEPTION WHEN OTHERS THEN
-    RAISE WARNING 'board: sync of % eagles failed and was queued: %', cardinality(eagle_ids), SQLERRM;
-    PERFORM board.queue_eagles(eagle_ids);
-  END;
-END $$;
+RETURNS void LANGUAGE sql AS $$
+  SELECT board.queue_eagles(eagle_ids);
+$$;
 
 CREATE OR REPLACE FUNCTION board.log_entity_data_changes(eagle_ids text[])
 RETURNS void LANGUAGE plpgsql AS $$

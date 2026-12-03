@@ -1,6 +1,6 @@
 /**
- * Syncs up to `?` queued rows and returns how many queue rows were synced and removed. Failed rows stay queued,
- * so the count can be lower than the rows taken.
+ * Refreshes up to `?` pending eagles and returns how many were refreshed. Failed eagles stay queued and eagles another
+ * pod is refreshing are skipped, so the count can be lower than the eagles pending.
  */
 export const SYNC_EAGLE_ROWS_SQL = 'SELECT board.sync_queued_eagles(?) AS synced_row_count';
 
