@@ -55,6 +55,27 @@ BEGIN
   RETURN synced_queue_row_count;
 END $$;
 
+-- Counts the flat rows a sync would insert or change, copied and joined columns alike, and keeps none of it: each
+-- chunk runs the real board.sync_eagle_rows() and is rolled back. Costs about a rebuild; needs a top-level CALL.
+CREATE OR REPLACE PROCEDURE board.count_stale_rows(INOUT stale_rows bigint, eagles_per_transaction int DEFAULT 500)
+LANGUAGE plpgsql AS $$
+DECLARE
+  chunk_ids text[];
+  last_id   text;
+BEGIN
+  stale_rows := 0;
+  LOOP
+    EXECUTE 'SELECT array_agg(source_page.id::text), max(source_page.id)
+               FROM (SELECT source_row.id FROM herd.eagle source_row
+                      WHERE $1::text IS NULL OR source_row.id > $1
+                      ORDER BY source_row.id LIMIT $2) source_page'
+       INTO chunk_ids, last_id USING last_id, eagles_per_transaction;
+    EXIT WHEN chunk_ids IS NULL;
+    stale_rows := stale_rows + board.sync_eagle_rows(chunk_ids);
+    ROLLBACK;
+  END LOOP;
+END $$;
+
 CREATE OR REPLACE FUNCTION board.delete_expired_change_log_rows(batch_size integer,
                                                                 retention_period interval DEFAULT '1 day')
 RETURNS bigint LANGUAGE sql AS $$
