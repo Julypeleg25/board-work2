@@ -1,0 +1,178 @@
+HERD — MATERIALIZED VIEW INVESTIGATION
+Standalone claude work package | Batch 4, catalog investigation
+
+1. PURPOSE AND SCOPE
+
+Investigate the generic PostgreSQL catalog architecture in an isolated, fictional Herd database. Establish whether an ordinary view, materialized view, or another representation is justified by correctness, complexity and measured behavior. This is a decision-oriented investigation, not an approval to replace the existing architecture.
+
+Use Herd names exclusively. Do not import original-source screenshots, real identifiers, source mapping dictionaries, operational records, private endpoints, or production configuration. Use invented catalog records and harmless descriptive payloads. The experiments must remain standalone generic database experiments, not changes to an operational application. Do not access or deploy to an external environment.
+
+The existing standalone repository is the local baseline. Inspect its current catalog DDL and installation tests before making assumptions. Preserve previous anonymization and standalone-installation work. Do not restart unrelated investigations, rewrite the service, or introduce extra infrastructure. Do not change application contracts or the main catalog implementation until a decision has been reviewed.
+
+2. EVIDENCE BASELINE — NO SCREENSHOTS REQUIRED
+
+Evidence levels:
+OBSERVED: the supplied investigation report describes this as verified; not independently verified against the original environment here.
+INFERRED: a report interpretation, not an established guarantee.
+UNKNOWN: insufficient evidence.
+PG FACT: a general PostgreSQL property, independently supported by documentation or a reproducible experiment.
+
+A. Definition and identity
+A1 OBSERVED: The catalog is a materialized view in the reference design, whereas the reconstructed local model has used an ordinary table.
+A2 OBSERVED: The catalog is derived from two sources. A LEFT JOIN to an expanded array contributes additional attributes; copying one source cannot reproduce the complete result. Unmatched records remain with null enrichment; multiple matches are possible.
+A3 OBSERVED: Eight output fields were reported, including identifiers, descriptive data, a label, metadata flags, a timestamp and an enriched attribute. Complete source types, constraints and defaults are not established by the report.
+A4 OBSERVED: A sample reported no null IDs and equal row and distinct-ID counts. There was no unique index enforcing that property.
+A5 OBSERVED: The main source supplies identity and label; a secondary source supplies additional attributes. These are different dependencies.
+
+B. Refresh and metadata
+B1 OBSERVED: A replication component invokes an ordinary populated refresh in a page-saved hook after nonempty pages of one source. No CONCURRENTLY option was shown.
+B2 UNKNOWN: Deployed cadence, actual page size and refresh on unchanged polls. Defaults are not deployment measurements.
+B3 UNKNOWN: Exact transaction boundaries and whether the caller awaits the hook. PostgreSQL permits REFRESH MATERIALIZED VIEW in a transaction, so a separate autocommit refresh cannot be inferred merely from the command.
+B4 OBSERVED: The reference view was tracked in Hasura and a read role could read its fields. A subscription and by-ID query were reported. Do not copy real permissions; test only local synthetic least-privilege roles if relevant.
+
+C. Lifecycle and failures
+C1 INFERRED: A further hook statement might be possible. Its execution guarantee is unknown. A page-driven hook is not a timer and cannot be assumed to run without incoming pages.
+C2 UNKNOWN: Refresh error propagation, retries and eventual recovery. The visible invocation did not establish full error handling.
+C3 UNKNOWN: Exact persistence/hook/poll order. Distinguish a returned promise from an awaited caller.
+C4 OBSERVED: View-creation SQL and a remove-models-on-initialization option were reported. Actual drop/recreate behavior, dependency survival and index survival were not established.
+C5 PG FACT: Ordinary refresh takes ACCESS EXCLUSIVE on the view; concurrent refresh takes EXCLUSIVE. Plain SELECT takes ACCESS SHARE. Locks normally last until transaction end. Reader blocking is not the same as a visible intermediate empty result.
+C6 UNKNOWN: Exact view ownership in the reference environment.
+C7–C9 UNKNOWN: Full persistence implementation, hook caller and count synchronization sequence.
+
+D. Data and indexes
+D1 OBSERVED: Labels were nonunique. Observed non-null/nonempty labels are not proof of constraints. Excess occurrences (total minus distinct) are not the number of all rows in duplicate groups.
+D2 OBSERVED: The report also described more view rows than main-source rows, attributed to fan-out. That interpretation conflicts with A4 if both samples represent the same source state and the main ID is unique. Do not resolve this by guessing. Test the logical cases with invented data.
+D3 OBSERVED: The main source had an identity index, another identity index, an alternate-identifier index and metadata flag indexes. Their existence does not establish that the planner uses them.
+D4 OBSERVED: A secondary source had a primary key and B-tree on the whole array. That is not proof of an effective index on unnested elements.
+D5 OBSERVED: JSONB and text[] were used for related collections in different layers. Cardinality and null/missing-reference distributions are unknown. Do not generalize these types to all fields.
+D6 UNKNOWN: Missing and unreferenced catalog IDs were not quantified.
+D7 OBSERVED: No user indexes on the materialized view were reported. Indexes can be created directly on a materialized view. A nonunique index and a unique constraint-equivalent index have different requirements.
+D8 OBSERVED: Some read diagnostics encountered lock timeouts during another long-running operation. The exact blocking chain was not captured. EXCLUSIVE and ACCESS EXCLUSIVE are not interchangeable terms.
+
+E. Consumer observations
+E1–E3 OBSERVED: Label resolution, membership checks and a deferred derived field were reported as separate concerns. A placeholder existed. These observations are not proof of complete consumer coverage and do not authorize changes to application-specific behavior.
+E4 OBSERVED: A client had a version/timestamp subscription and a separate document lookup. Ordinary refresh does not imply a transient empty committed result; distinguish waiting, errors and empty results.
+E5 OBSERVED: More than one consumer existed.
+E6 UNKNOWN: Exact client label origin.
+E7 PARTIAL: Reported search found multiple consumers but did not prove the inventory exhaustive.
+
+F. Assessment of the earlier proposal
+F1: A simple one-source copy is not equivalent to a two-source join.
+F2–F3: A trigger-maintained derived table and deferred work were proposed, not approved. Additional state and recovery introduce correctness obligations. A queue without an active consumer does not drain itself.
+F4: Converting a materialized view into an ordinary table is not necessary merely to index it.
+F5: A refresh-blocking issue must not be described as an empty-result flicker without evidence.
+F6: No replacement has been approved.
+F7: Do not assume unique labels, one-to-one joins, interchangeability of collection types, or complete evidence for all source relations.
+
+3. OPEN QUESTIONS AND REQUIRED DECISIONS
+
+Q1: What is the current local catalog relation type and definition? What is verified locally versus assumed from the reference report?
+Q2: Can the reference relational shape produce duplicate IDs? What does each representation preserve?
+Q3: Which attributes and constraints are proven by the source report, and which are invented for a synthetic test?
+Q4: What are the actual PostgreSQL transaction and reader visibility guarantees?
+Q5: What happens when either source changes but the view is not refreshed?
+Q6: Does a failed refresh preserve previous committed contents?
+Q7: Is an index necessary for a generic catalog of the tested size? Is uniqueness guaranteed or merely observed?
+Q8: Does concurrent refresh have a valid unique key? If not, mark it ineligible rather than silently deduplicate rows.
+Q9: What are the lifecycle risks of dropping, recreating, refreshing or uninstalling a relation with dependents?
+Q10: Which option minimizes state, write cost, read cost and maintenance under an explicitly defined fictional workload?
+Q11: Which local tests and catalog checks must change if a later decision approves a migration?
+Q12: Which questions cannot be resolved without independent authoritative source evidence?
+
+4. WORKSTREAM 1 — BASELINE AND INVENTORY
+
+Record the current local commit or archive identifier, PostgreSQL version, local SQL installation order and available test commands. Use a disposable database, a dedicated experiment schema and invented identifiers. Do not connect to any non-local system.
+Inspect relation metadata through pg_class, pg_namespace, pg_attribute, pg_constraint, pg_index and pg_depend, with view definitions through pg_get_viewdef. Record relation types, columns, types, nullability, indexes, ownership and dependencies. Do not assume a view exposes table-style constraints.
+Compare local metadata with the evidence above. Classify each difference as OBSERVED, LOCAL VERIFIED, LOCAL ONLY, INTENTIONAL, UNKNOWN, or DECISION REQUIRED. Do not treat the current local catalog inventory as independently verified external fidelity.
+Record the full installation and uninstall test results where available; distinguish missing Docker or tooling from a failed SQL test.
+
+5. WORKSTREAM 2 — GENERIC RELATIONAL MODEL AND IDENTITY
+
+Use an invented Herd catalog in a separate experiment schema. Example synthetic names: hornet_item, hornet_category, hornet_catalog; these are experimental labels, not authoritative existing schema names. Use harmless labels, colors, and descriptive attributes. Choose explicit local types for the fixture and document them as test choices.
+Model a main source, a secondary array-bearing source, and a left-joined result. Keep the experiment small and independent from the application. Establish expected results manually for each fixture.
+Test cases:
+I01 One main record with one matching secondary record.
+I02 Main record with no secondary match.
+I03 Multiple main records with the same display label.
+I04 One main record with multiple matches after array expansion.
+I05 Duplicate elements in an array.
+I06 Empty and null arrays, and null optional descriptions.
+I07 Secondary records with no main record.
+I08 Main and alternate identifiers with different uniqueness properties.
+I09 Source deletion and subsequent refresh.
+I10 Repeated refresh without any changes.
+Assert total rows, distinct IDs, null enrichment, exact multiset equality and preserved label values. Use EXCEPT ALL in both directions or an equivalent duplicate-preserving assertion. A set comparison alone can hide fan-out. Never use DISTINCT or arbitrary first-row selection to conceal ambiguous identity.
+Record the conditions under which a unique index can and cannot be created. Do not impose a new uniqueness rule on existing application data based on a synthetic test.
+
+6. WORKSTREAM 3 — REFRESH, TRANSACTIONS AND LOCKING
+
+Use two or three local database sessions with bounded waits; release all locks and clean up even on failed tests. Use explicit synchronization between sessions rather than assuming a sleep ensures ordering.
+T01: Refresh inside an explicit transaction; verify that the command is accepted.
+T02: Roll back a refresh and verify the previous committed state remains.
+T03: Commit a refresh and verify a subsequent reader sees the committed result.
+T04: Hold a transaction containing an ordinary refresh; observe a competing SELECT and capture the lock mode, granted flag and outcome.
+T05: With an eligible unique index and populated view, repeat using concurrent refresh; confirm readers can still access a committed result.
+T06: Attempt concurrent refresh on an unpopulated view and on a view without the required unique index; assert documented errors.
+T07: Attempt two overlapping refreshes of the same view and observe serialization or timeout.
+T08: Change a source without refreshing; distinguish stale materialized contents from the ordinary view's result.
+T09: Simulate an exception during a refresh on synthetic data; verify committed data and recovery after a later successful refresh.
+T10: Demonstrate the distinction between a populated empty result, WITH NO DATA, a blocked SELECT and a query timeout.
+Record pg_locks, pg_stat_activity, elapsed time, transaction boundaries and SQLSTATE where applicable. Never report a blocked or failed query as empty committed data. Do not modify global settings or reset server-wide statistics.
+
+7. WORKSTREAM 4 — LIFECYCLE AND METADATA
+
+L01 Fresh installation of the experimental view and its sources.
+L02 Existing same-name object with an incorrect definition: verify that IF NOT EXISTS does not certify equivalence.
+L03 Repeated installation and definition checks.
+L04 Explicit drop with a dependent synthetic view; verify dependency protection. Do not use unrestricted CASCADE.
+L05 Recreate a disposable materialized view and compare its indexes, permissions, owner and dependency metadata.
+L06 Rollback after an intentional migration failure; verify previously committed objects remain consistent.
+L07 Local read role versus refresh owner; verify least privilege.
+L08 If a local Hasura test instance already exists, examine generic read-only tracking and metadata consistency for an experimental catalog. Otherwise report not tested; do not introduce a new service solely for this experiment.
+Keep the main database and application unchanged. Produce proposed migration preconditions and a validation checklist, not a production migration.
+
+8. WORKSTREAM 5 — GENERIC PERFORMANCE COMPARISON
+
+Compare ordinary view, ordinary materialized view without index, indexed materialized view, and concurrent refresh only when the test identity qualifies. A plain stored table may be included as a read-only baseline with the same synthetic contents; do not implement new application-specific maintenance or triggers in this investigation.
+Use identical invented data, comparable query results, and bounded test scales (for example 100, 1,000 and 10,000 catalog records). Include duplicate-label and fan-out cases separately. Test generic by-ID reads and full-catalog reads. Measure initial population, refresh, query latency, reader blocking, disk footprint and index creation. Distinguish cold versus warm cache only where the test setup can establish the difference; do not clear host caches. Run several repeats; report median and range, and percentiles only if there are enough observations. State hardware, version, data size and concurrency.
+Use EXPLAIN (ANALYZE, BUFFERS) only against synthetic local queries. Report sequential/index scan choices and actual time; an unused index is not automatically a defect. Record setup cost separately from steady-state query time. If the differences are too small for reliable conclusions, state that rather than claiming a win.
+Do not extrapolate to the actual application, actual rebuild, or external environment. Do not invent SLA targets. A small catalog does not automatically need elaborate caching or an additional synchronization queue.
+
+9. DECISION MATRIX
+
+Compare the following at the level of generic database architecture:
+A. Retain ordinary materialized view.
+B. Materialized view with a measured useful nonunique index.
+C. Concurrently refreshed materialized view, only with a valid guaranteed identity and population prerequisite.
+D. Ordinary view, with no stored refresh state.
+E. Ordinary stored table, as a conceptual alternative; identify additional maintenance obligations without implementing application-specific synchronization.
+F. Retain the current synthetic representation pending independent verification.
+
+For each report: result equivalence, identity assumptions, freshness model, read availability, write/refresh overhead, storage, failure behavior, migration complexity, lifecycle ownership, metadata considerations, required evidence, and measured local results. Mark unknowns as unknown. Prefer the simplest option that satisfies the proven local requirements. Do not select an option merely because it resembles the prior proposal. If the requirements are incomplete, provide a conditional recommendation and the decision needed.
+
+10. DELIVERABLES
+
+Keep results in a private local investigation output directory outside the published repository, unless explicitly asked to include them. Do not reproduce any original terminology. Provide:
+- Evidence register A1–F7 with statuses and supporting source observations as stated in this file.
+- Current local catalog inventory and comparison, clearly distinguished from external fidelity.
+- Reproducible isolated experiment SQL and test runner with cleanup instructions.
+- Per-test expected and actual result; include failed and blocked tests.
+- Raw local measurements, execution plans and lock observations with synthetic names only.
+- Decision matrix and recommendation with assumptions.
+- Proposed local migration/rollback acceptance checklist; no final replacement until approved.
+- Concise unresolved evidence list, including actual transaction/hook semantics, secondary-source refresh behavior, identity guarantee, ownership, lifecycle and complete consumer inventory.
+
+11. COMPLETION RULES
+
+Do not return only a narrative report if generic local experiments are runnable. Run them in the current session and record evidence. If tools are unavailable, state the exact blocker and provide the isolated test plan without claiming it ran. Respect any tool or model limitations; continue independent permitted work. No attempts to circumvent safeguards.
+No unapproved application changes, production access, uploads, commits to a public remote, or deployment. No claimed external parity. Preserve the existing standalone repository and its anonymization.
+The final response must summarize verified local facts, measurements, failed/blocked tests, unresolved evidence and architectural decisions requiring approval. Separate completed experiments from proposed work. Keep all names fictional Herd names.
+
+12. POSTGRESQL REFERENCE DOCUMENTATION
+
+https://www.postgresql.org/docs/14/sql-refreshmaterializedview.html
+https://www.postgresql.org/docs/14/explicit-locking.html
+https://www.postgresql.org/docs/14/sql-creatematerializedview.html
+https://www.postgresql.org/docs/14/sql-createindex.html
+
+These version-specific references describe generic PostgreSQL behavior; they do not establish the configuration or behavior of any external deployment. PostgreSQL 14 is now unsupported; version lifecycle decisions are separate from this compatibility investigation.

@@ -1,0 +1,57 @@
+claude — BATCH 4: REMAINING DATABASE CORRECTNESS AND ARCHITECTURE INVESTIGATION
+
+1. Objective and scope
+Continue from the latest standalone Herd repository. Batches 1 and 2 are the existing baseline; external structural fidelity in Batch 3 remains partial. Do not restart the project, reopen approved architecture without a concrete defect, or claim external parity from local consistency.
+This stage is static investigation and decision preparation only. Do not modify code, migrations, tests, fixtures, settings, or remote repositories. Do not run tests, benchmarks, database experiments or live database commands. Use Herd terminology exclusively, only the authorized anonymized synthetic repository and evidence. Do not include actual identifiers, mappings, credentials, endpoints or source screenshots. Do not reconstruct missing external application-specific behavior. Record evidence gaps for independent owner verification. Continue independently answerable local questions.
+
+2. Inputs
+- Current standalone Herd repository.
+- Herd_Board_Structural_Fidelity_Evidence_and_Intentional_Differences.txt (local catalog baseline and separately classified evidence, not an authoritative external schema).
+- Herd_Materialized_View_Investigation_Plan.txt and the materialized-view investigation report, if already produced.
+- Prior anonymized findings and approved architectural decisions, where available.
+The no-tests/no-implementation instruction here supersedes any previous experimental or implementation requirements for this stage. If an input is missing, identify it rather than inventing contents.
+
+3. Establish the current checkpoint
+Inspect the current SQL and its callers before asserting behavior. Establish which previous findings are already resolved, still applicable, superseded, or unverified. Identify changes since the last available baseline where evidence permits. Preserve approved flat-table architecture, no-op update protection, explicit initialization, existing change-monitor consistency design and prior simplifications. Do not restart the debate over every flat-table column.
+
+4. Materialized view — complete or consolidate the existing investigation
+Read the existing report if available; do not repeat completed work. If unfinished, complete the static assessment within the existing plan's scope. Distinguish actual local definitions from reported reference observations. Compare ordinary view, materialized view, indexed materialized view, concurrent refresh and stored derived table at a generic PostgreSQL architecture level. Discuss identity guarantees, duplicate rows, refresh transaction boundaries, reader visibility, ownership, installation lifecycle, error recovery and additional state. Distinguish theoretical costs from measurements. Do not choose a replacement in advance. State the recommendation, unresolved prerequisites and decision required.
+
+5. Initial population and rebuild notifications
+Inspect db/board/11-board-row-sync.sql and db/board/20-board-initial-build.sql, plus relevant local callers. Describe the existing flow at a generic derived-table level: reads, writes, notification history, batch commits and completion. Explain the difference between initial population, reruns and an online rebuild. Determine what is already prevented by the unchanged-row comparison and what notifications remain. Identify the existing completion notification and distinguish it from per-row entries. Explain why accumulated history can exceed source row count. Identify whether notifications during initial population have any active consumer under the documented deployment sequence; treat consumer absence as conditional, not a universal guarantee. Compare keeping the existing behavior against alternative initialization strategies conceptually. State what correctness questions an owner must resolve before any change. Do not implement a suppression mechanism or change notifications.
+
+6. Queue truncation during initialization
+The previous local baseline has TRUNCATE board.change_log, board.eagle_sync_queue in db/board/20-board-initial-build.sql. Verify whether it still exists. Explain what this statement removes, what assumptions would be necessary for it to be safe, and the generic risk of discarding pending work while source writes continue. Distinguish disposable fixture initialization from an online deployment. Identify lifecycle and recovery guarantees already documented locally. Present the smallest justified decision for review; no implementation. Do not recommend manually deleting pending work.
+
+7. Change-log and queue behavior
+Read the existing local definitions in db/board/10-board-tables.sql, db/board/11-board-row-sync.sql, db/board/12-board-source-triggers.sql and db/board/13-board-maintenance.sql as applicable. Document the purposes of keys, impact, changed fields, operation and transaction identity in the existing generic notification contract. Distinguish insertion history from source change counts, and recorded individual failures from unprocessed queue entries. Identify discrepancies between the documented contract and local code, without inventing source-specific semantics. User observations: roughly 747 pending rows with zero recorded failed attempts, no new service deployed, and a change-log count greater than the source row count. These observations alone do not establish a trigger defect or a particular origin for each row. Keep exact historical attribution unresolved.
+
+8. Concurrency and consistency
+Review outstanding generic consistency questions from prior findings without redesigning working mechanisms. Distinguish protection against competing writes to known rows from completeness of work discovery, transaction visibility, rollback, and durability of deferred work. Describe existing guarantees and limitations; refer unresolved application-specific relationship correctness to authorized maintainers. No new synchronization architecture, no lock removal, and no implementation in this stage.
+
+9. Rebuild performance evidence
+The reported real rebuild took approximately 3–4 hours; the new service had not been deployed. Live samples showed progressing transactions, no blockers at sampled instants, active sessions with null wait events, mostly idle connections, work_mem 4 MB, JIT enabled, I/O timing disabled, temporary-file activity at database scope and WAL activity at cluster scope. Statement-level statistics were unavailable in the inspected database. These are observations, not a proven root cause. Previous synthetic experiments reported substantial slowdown from missing indexes, GIN pending lists and redundant updates, but did not reproduce the actual runtime. Do not present these as actual-environment measurements.
+Review generic likely cost categories: computation, planning, temporary storage, lock waits, writes, WAL, and index maintenance. Explain the limits of the evidence and what would be required for future controlled verification. No tuning, execution, or new benchmarks now. Do not assert a performance improvement without measurements.
+
+10. Installation and standalone consistency
+Inspect db/install-sequence.json, the installation runner, db/checks/board-deployment-gate.sql, db/checks/board-expected-triggers.sql, db/checks/catalog-manifest.sql, db/checks/local-expected.json and uninstall scripts. Confirm statically whether dependency ordering, enforced failure handling and ownership checks remain present. Distinguish diagnostic checks from genuine deployment gates and structural equality from behavioral equivalence. Identify concrete remaining defects; do not add more machinery without demonstrated need. Note remaining external load-test dependencies for the later infrastructure batch rather than fixing them now.
+
+11. Structural fidelity boundaries
+Use the anonymized fidelity evidence only for what it establishes. Distinguish verified observations, local consistency, intentional Herd differences and missing external evidence. Do not generate new source-specific schema definitions, business relationships or mappings from guesses. Provide a concise list of exact categories requiring independent owner confirmation. Do not reproduce the private mapping dictionary or original names. Preserve approved local design decisions.
+
+12. Engineering review requirements
+Review naming, clarity, responsibility boundaries, unnecessary code, redundant operations, and operational complexity alongside correctness. Use simple consistent Herd names. Do not change existing working code for aesthetics. Prefer the smallest correction justified by evidence. Do not introduce arbitrary limits, retry layers, metrics or guards solely for completeness. Identify trade-offs honestly; static reasoning is not measured performance.
+
+13. Required final deliverable
+Return one consolidated investigation report, not multiple overlapping reports. Include:
+A. Current checkpoint and inputs actually inspected.
+B. Finding register with one row per existing issue: ID, local file and line evidence, current behavior, expected generic invariant, classification (confirmed defect / decision required / already resolved / unverified), proposed direction, and remaining evidence.
+C. Plain-language explanation of the relevant lifecycle and observed notification/queue behavior.
+D. Architectural decision list with alternatives, trade-offs, recommendation and why approval is needed.
+E. Minimal ordered correction plan for confirmed and approved issues only, without implementing it.
+F. Deferred tests and performance validation requirements, recorded only; do not create or execute tests.
+G. Explicit blockers, unresolved owner-specific fidelity questions, and work not investigated.
+
+14. Completion and next phase
+Stop after the static report and decision list. No code changes, tests, benchmarks, database commands, commits or pushes. Do not report Batch 4 complete merely because a report exists; clearly distinguish completed investigation from approved implementation and validated behavior.
+After user review and approval, prepare a separate correction prompt. Batch 5 will then focus on production integration readiness for service, contracts and reusable client functions: verified auth and context interfaces, configuration, external dependencies, and concise generic integration comments where only the authorized actual repository can supply the dependency. Do not begin that implementation in this batch.
