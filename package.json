@@ -6,12 +6,13 @@
   "workspaces": [
     "packages/contract",
     "packages/service",
+    "packages/aggregator",
     "packages/client",
     "packages/web"
   ],
   "scripts": {
-    "build": "tsc -b packages/contract packages/service packages/client && npm run check:query-metadata && node scripts/copy-assets.mjs && npm run build -w @herd/web",
-    "typecheck": "tsc -b packages/contract packages/service packages/client --pretty && npm run check:query-metadata",
+    "build": "tsc -b packages/contract packages/service packages/aggregator packages/client && npm run check:query-metadata && node scripts/copy-assets.mjs && npm run build -w @herd/web",
+    "typecheck": "tsc -b packages/contract packages/service packages/aggregator packages/client --pretty && npm run check:query-metadata",
     "check:query-metadata": "node tools/sql/verify-board-query-metadata.mjs",
     "test": "vitest run",
     "test:watch": "vitest",

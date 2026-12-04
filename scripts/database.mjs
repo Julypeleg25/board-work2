@@ -160,7 +160,9 @@ export async function main(args = process.argv.slice(2)) {
   switch (command) {
     case 'install':
       if (!flags.includes('--board-only')) install(sequence.source);
-      if (!flags.includes('--source-only')) install(sequence.board);
+      // --aggregator installs the trigger-free variant; the flat table is then built by packages/aggregator.
+      if (!flags.includes('--source-only'))
+        install(flags.includes('--aggregator') ? sequence.boardAggregator : sequence.board);
       break;
     case 'seed':
       runFile('db/seed/herd-fixture.sql');

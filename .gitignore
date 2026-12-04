@@ -10,3 +10,7 @@ coverage/
 !.env.local.example
 loadtest/results/*
 !loadtest/results/.gitignore
+
+# Lab comparison working files.
+loadtest/lab/.replicator-src/
+loadtest/lab/catalog/

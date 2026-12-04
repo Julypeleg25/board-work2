@@ -14,5 +14,10 @@
     "db/board/14-board-source-indexes.sql",
     "db/board/12-board-source-triggers.sql",
     "db/board/13-board-maintenance.sql"
+  ],
+  "boardAggregator": [
+    "db/board/10-board-tables.sql",
+    "db/board/14-board-source-indexes.sql",
+    "db/board/30-board-aggregator.sql"
   ]
 }

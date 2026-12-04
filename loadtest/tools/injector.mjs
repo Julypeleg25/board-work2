@@ -1,5 +1,6 @@
 // Change injector for the refresh-latency probe. Writes exactly like the lab replicator: one transaction that changes
-// a probe eagle's huntStatus (and updatedAt) and bumps herd.eagle_sync.dataversion from the shared sequence.
+// a probe eagle's huntStatus (and updatedAt), appends its herd.eagle_monitor row and bumps herd.eagle_sync.dataversion
+// from the shared sequence.
 // The k6 probe times from the moment this HTTP call returns (the commit) to the update reaching its client.
 //
 //   node loadtest/tools/injector.mjs [--port 9500]
@@ -50,6 +51,7 @@ async function touch(value) {
       value,
       probe.id,
     ]);
+    await trx.raw(`INSERT INTO herd.eagle_monitor ("rowId", op) VALUES (?, 'U')`, [probe.id]);
     await trx.raw(
       `UPDATE herd.eagle_sync SET dataversion = nextval('herd.dataversion_a'), "updatedAt" = now()`,
     );
@@ -90,6 +92,9 @@ const server = createServer(async (request, response) => {
             WHERE id IN (SELECT id FROM herd.eagle ORDER BY id LIMIT ?) RETURNING id`,
             [`probe-fanout-${Date.now()}`, requested],
           );
+          await trx.raw(`INSERT INTO herd.eagle_monitor ("rowId", op) SELECT unnest(?::varchar[]), 'U'`, [
+            result.rows.map((row) => row.id),
+          ]);
           await trx.raw(
             `UPDATE herd.eagle_sync SET dataversion=nextval('herd.dataversion_a'), "updatedAt"=now()`,
           );
