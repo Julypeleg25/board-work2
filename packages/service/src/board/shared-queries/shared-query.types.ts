@@ -1,3 +1,4 @@
+import type { ChangeEvent } from '../../database/change-log/change-event.types';
 import type { WalPosition } from '../../database/wal/wal-position.types';
 import type { QueryDependencies } from '../query/query-dependencies.types';
 import type { QueryChangeNotifier } from './query-change-notifier';
@@ -30,6 +31,11 @@ export interface SharedQueryOptions<QueryResult> {
     requiredWalPosition: WalPosition | undefined,
     signal: AbortSignal,
   ): Promise<SharedQueryFetchResult<QueryResult>>;
+  /**
+   * Called on every invalidation, before the fetch it leads to, with the changes that caused it; without changes
+   * anything may have changed. Incrementally maintained boards use it to read only what changed.
+   */
+  onInvalidated?(changes: readonly ChangeEvent[] | undefined): void;
   /** Called once, after the query released its dependency keys and saved result. */
   onDisposed(): void;
 }

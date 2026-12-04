@@ -18,6 +18,19 @@ export const buildEagleSortSql = (sort: Sort, alias: BoardRowAlias = 'eagle_row'
 };
 
 /**
+ * The value incremental board maintenance orders a member by, as JSON: null when the board sorts by eagle ID (the ID
+ * is the value), microseconds since the epoch for the timestamp, the column itself otherwise.
+ */
+export const buildSortValueSql = (sort: Sort): string => {
+  if (sort.field === SortOption.EAGLE_ID) return 'NULL';
+  const column = `eagle_row.${SORT_FIELDS[sort.field]}`;
+
+  return sort.field === SortOption.LATEST_EVENT_AT
+    ? `(extract(epoch FROM ${column}) * 1000000)::bigint`
+    : column;
+};
+
+/**
  * One label from a stored names array; an empty array (or only empty names) is a null group. Wolf, hawk and elephant
  * names are stored sorted and distinct; hornet trumpets are stored one per hornet in ID order, so a shared trumpet
  * repeats.

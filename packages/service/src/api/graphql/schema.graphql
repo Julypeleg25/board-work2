@@ -161,6 +161,21 @@ type BoardSnapshotEvent {
   result: JSON!
 }
 
+"""
+One message of a board updates stream. The first is a snapshot (`result`); each later one is a delta from the version
+this subscription was sent last (`baseVersion`, `delta`), or a snapshot again when a delta would not be smaller.
+A client holding another version than `baseVersion` subscribes again.
+"""
+type BoardUpdateEvent {
+  "snapshot or delta"
+  kind: String!
+  boardId: ID!
+  version: Int!
+  baseVersion: Int
+  result: JSON
+  delta: JSON
+}
+
 "A closed board's exact total: sent on subscribe and only when the total changes."
 type BoardCountEvent {
   "Always count"
@@ -230,6 +245,8 @@ type Mutation {
 
 type Subscription {
   board(boardId: ID!, query: BoardQueryInput!): BoardSnapshotEvent!
+  "The same board as `board`, sent as one snapshot followed by deltas."
+  boardUpdates(boardId: ID!, query: BoardQueryInput!): BoardUpdateEvent!
   "A closed board's exact total: a count event on subscribe and whenever the total changes."
   boardCount(boardId: ID!, query: BoardCountQueryInput!): BoardCountEvent!
   "An open filter panel's complete options: on subscribe and whenever they change. Equal selections share one query."

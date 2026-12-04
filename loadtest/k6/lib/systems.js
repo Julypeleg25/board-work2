@@ -16,7 +16,19 @@
 import http from 'k6/http';
 import { setTimeout } from 'k6/timers';
 import { payloadOf } from './gql.js';
-import { HERD_BOARD, HERD_BOARD_COUNT, HERD_CHANGES, HERD_EAGLES, HERD_OPTIONS, HERD_WATCH } from './herd-documents.js';
+import { applyBoardDelta } from './board-delta.js';
+import {
+  HERD_BOARD,
+  HERD_BOARD_COUNT,
+  HERD_BOARD_UPDATES,
+  HERD_CHANGES,
+  HERD_EAGLES,
+  HERD_OPTIONS,
+  HERD_WATCH,
+} from './herd-documents.js';
+
+// BOARD_DELTAS=1: herd-board boards use the boardUpdates stream (one snapshot, then deltas) instead of `board`.
+const BOARD_DELTAS = __ENV.BOARD_DELTAS === '1';
 
 // The board lab's baseline API (apps/board-api/src/graphql/schema.graphql): `input`, a typed tree, filter options
 // by a separate query, details by id list, and the version feed `eagleVersionUpdates`. The lab has no search-box
@@ -234,11 +246,16 @@ const herdQuery = (spec) => ({
 
 export const after = {
   name: 'after',
-  /** handlers.onResult({ total, ids, keys } | null when not parsed, bytes) per emission. Every message is a snapshot. */
+  /**
+   * handlers.onResult({ total, ids, keys } | null when not parsed, bytes) per emission. Every message is a snapshot,
+   * or with BOARD_DELTAS=1 one snapshot followed by deltas, which a parsing client applies to the result it holds.
+   */
   openBoard(socket, spec, boardId, handlers, parseEvery = false) {
     let painted = false;
+    let held = null; // { version, result }: only kept by a client that parses every message
+    const parse = (value) => (typeof value === 'string' ? JSON.parse(value) : value);
     return socket.operate(
-      HERD_BOARD,
+      BOARD_DELTAS ? HERD_BOARD_UPDATES : HERD_BOARD,
       { id: boardId, q: herdQuery(spec) },
       {
         onNext: (raw) => {
@@ -246,8 +263,15 @@ export const after = {
           const payload = payloadOf(raw);
           if (payload.errors) return handlers.onError(JSON.stringify(payload.errors).slice(0, 200));
           painted = true;
-          const event = payload.data.board;
-          const result = typeof event.result === 'string' ? JSON.parse(event.result) : event.result;
+          const event = BOARD_DELTAS ? payload.data.boardUpdates : payload.data.board;
+          let result;
+          if (event.kind === 'delta') {
+            if (!held || held.version !== event.baseVersion) return handlers.onError('delta version gap');
+            result = applyBoardDelta(held.result, parse(event.delta));
+          } else {
+            result = parse(event.result);
+          }
+          if (parseEvery) held = { version: event.version, result };
           const { ids, keys } = herdLeaves(result);
           handlers.onResult({ total: result.total, ids, keys }, raw.length);
         },

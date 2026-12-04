@@ -50,3 +50,21 @@ export interface MutableBoardGroup extends Omit<BoardGroup, 'childIds' | 'eagleI
   childIds: string[];
   eagleIds: string[];
 }
+
+/** One member of an incrementally maintained board: `[eagle id, sort value, group key per level...]`. */
+export type BoardMemberRow = readonly [
+  id: string,
+  sortValue: string | number | null,
+  ...groupKeys: (string | null)[],
+];
+
+export interface BoardMembersQueryResult {
+  readonly rows: readonly [{ readonly members: BoardMemberRow[] }];
+}
+
+/** The members read by one fetch, the preset expansion they were matched with, and the full statement's rows when shadowing. */
+export interface BoardMembersResult {
+  readonly members: readonly BoardMemberRow[];
+  readonly expandedPresetSelection: ExpandedPresetSelection;
+  readonly shadowRows?: BoardRowsResult;
+}

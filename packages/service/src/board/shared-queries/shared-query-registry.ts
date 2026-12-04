@@ -14,6 +14,7 @@ import { createDatabaseReadCancelledError } from '../../database/database-read.e
 import type { DatabaseChangeMonitor } from '../../database/change-log/database-change-monitor';
 import type { ChangeBatch } from '../../database/change-log/change-event.types';
 import type { WalPosition } from '../../database/wal/wal-position.types';
+import { IncrementalBoard } from '../incremental/incremental-board';
 import type { BoardQueryFetcher } from '../query/board-query-fetcher';
 import {
   getBoardDependencies,
@@ -25,7 +26,12 @@ import { QueryChangeNotifier } from './query-change-notifier';
 import type { SharedBoardSelections } from './shared-board-selections';
 import type { SharedBoardSelection } from './shared-board-selections.types';
 import { SharedQuery } from './shared-query';
-import type { SharedQueryCounts, SharedQueryKind, SharedQueryRequest } from './shared-query-registry.types';
+import type {
+  SharedQueryCounts,
+  SharedQueryKind,
+  SharedQueryRegistryOptions,
+  SharedQueryRequest,
+} from './shared-query-registry.types';
 import type { SharedQueryContext, SharedQueryResultListener } from './shared-query.types';
 
 const logger = new Logger('SharedQueryRegistry');
@@ -53,6 +59,10 @@ export class SharedQueryRegistry {
     databaseChangeMonitor: DatabaseChangeMonitor,
     private readonly boardSelections: SharedBoardSelections,
     private readonly shutdownSignal: AbortSignal,
+    private readonly options: SharedQueryRegistryOptions = {
+      isIncrementalBoardsEnabled: false,
+      isIncrementalBoardShadowCheckEnabled: false,
+    },
   ) {
     this.queryChangeNotifier = new QueryChangeNotifier();
     this.sharedQueryContext = {
@@ -115,11 +125,29 @@ export class SharedQueryRegistry {
       sharedSelection,
       listener,
       getSerializedQuery(normalizedQuery, sharedSelection),
-      () => ({
-        queryDependencies: getBoardDependencies(normalizedQuery),
-        fetchQueryResult: (requiredWalPosition, signal) =>
-          this.boardQueryFetcher.fetchBoardResult(normalizedQuery, requiredWalPosition, signal),
-      }),
+      () => {
+        const queryDependencies = getBoardDependencies(normalizedQuery);
+
+        if (!this.options.isIncrementalBoardsEnabled) {
+          return {
+            queryDependencies,
+            fetchQueryResult: (requiredWalPosition, signal) =>
+              this.boardQueryFetcher.fetchBoardResult(normalizedQuery, requiredWalPosition, signal),
+          };
+        }
+
+        const incrementalBoard = new IncrementalBoard(normalizedQuery, this.boardQueryFetcher, {
+          isShadowCheckEnabled: this.options.isIncrementalBoardShadowCheckEnabled,
+        });
+
+        return {
+          queryDependencies,
+          fetchQueryResult: (requiredWalPosition, signal) =>
+            incrementalBoard.fetchBoardResult(requiredWalPosition, signal),
+          onInvalidated: (changes) => incrementalBoard.noteInvalidation(changes),
+          onDisposed: () => incrementalBoard.dispose(),
+        };
+      },
     );
   }
 
@@ -211,6 +239,7 @@ export class SharedQueryRegistry {
     const query: SharedQuery<QueryResult> = new SharedQuery<QueryResult>(
       {
         queryDependencies: request.queryDependencies,
+        onInvalidated: request.onInvalidated,
         fetchQueryResult: async (requiredWalPosition, signal) => {
           const fetchResult = await request.fetchQueryResult(requiredWalPosition, signal);
           // Absent keys leave the registered keys, including the table-wide key, in place.
@@ -223,6 +252,7 @@ export class SharedQueryRegistry {
           if (queries.get(queryKey) === query) queries.delete(queryKey);
 
           this.boardSelections.removeSelectionQuery(sharedSelection);
+          request.onDisposed?.();
         },
       },
       this.sharedQueryContext,

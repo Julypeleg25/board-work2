@@ -17,7 +17,7 @@ import type { SharedQueryKind } from '../shared-queries/shared-query-registry.ty
 import type { SharedQueryFetchResult } from '../shared-queries/shared-query.types';
 import type { BoardQueryRepository } from './board-query.repository';
 import { EMPTY_PRESET_SELECTION, MAX_BOARD_ITEMS } from './board-query.constants';
-import type { BoardRowsResult, ExpandedPresetSelection } from './board-query.types';
+import type { BoardMembersResult, BoardRowsResult, ExpandedPresetSelection } from './board-query.types';
 import { fetchPresetSelection } from './preset-selection';
 import { getSelectionDependencyKeys } from './selection-keys.utils';
 import { buildBoardTree } from './tree-assembler';
@@ -54,6 +54,39 @@ export class BoardQueryFetcher {
         this.boardRepository.fetchBoardRows(query, transaction, expandedPresetSelection),
       (): BoardRowsResult => ({ total: 0, rows: [] }),
       (boardRows) => buildBoardTree({ ...boardRows, groupBy: query.groupBy, limit: MAX_BOARD_ITEMS }),
+    );
+  }
+
+  /**
+   * The members incremental maintenance applies: all of them, or with `eagleIds` those of the changed eagles that
+   * match now. With `withShadowRows` the full board statement runs in the same snapshot, for comparison.
+   */
+  fetchBoardMembers(
+    query: BoardQuery,
+    eagleIds: readonly string[] | undefined,
+    withShadowRows: boolean,
+    requiredWalPosition: WalPosition | undefined,
+    cancellationSignal: AbortSignal,
+  ): Promise<SharedQueryFetchResult<BoardMembersResult>> {
+    return this.fetchSelectionResult(
+      eagleIds ? 'board_delta' : 'board_full',
+      query.selection,
+      requiredWalPosition,
+      cancellationSignal,
+      async (transaction, expandedPresetSelection): Promise<BoardMembersResult> => ({
+        members: await this.boardRepository.fetchBoardMembers(
+          query,
+          transaction,
+          expandedPresetSelection,
+          eagleIds,
+        ),
+        expandedPresetSelection,
+        shadowRows: withShadowRows
+          ? await this.boardRepository.fetchBoardRows(query, transaction, expandedPresetSelection)
+          : undefined,
+      }),
+      (): BoardMembersResult => ({ members: [], expandedPresetSelection: EMPTY_PRESET_SELECTION }),
+      (membersResult) => membersResult,
     );
   }
 
@@ -99,7 +132,7 @@ export class BoardQueryFetcher {
    * registered keys. The fetch duration covers all of it.
    */
   private async fetchSelectionResult<DatabaseResult, QueryResult>(
-    queryKind: SharedQueryKind,
+    queryKind: SharedQueryKind | 'board_full' | 'board_delta',
     selection: Selection,
     requiredWalPosition: WalPosition | undefined,
     cancellationSignal: AbortSignal,

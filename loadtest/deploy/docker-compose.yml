@@ -30,6 +30,10 @@ services:
       HERD_PG_POOL_MAX: ${HERD_PG_POOL_MAX:-8}
       HERD_PG_STATEMENT_TIMEOUT_MS: ${HERD_PG_STATEMENT_TIMEOUT_MS:-60000}
       HERD_PG_ACQUIRE_TIMEOUT_MS: ${HERD_PG_ACQUIRE_TIMEOUT_MS:-60000}
+      # Incremental board maintenance: 0 restores one full board query per change; SHADOW=1 also runs the full
+      # statement in every fetch and counts mismatches.
+      HERD_INCREMENTAL_BOARDS: ${HERD_INCREMENTAL_BOARDS:-1}
+      HERD_INCREMENTAL_BOARD_SHADOW: ${HERD_INCREMENTAL_BOARD_SHADOW:-0}
       TZ: UTC
     networks: [lab]
 

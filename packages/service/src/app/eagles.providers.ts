@@ -68,6 +68,11 @@ const sharedQueryRegistryProvider: FactoryProvider<SharedQueryRegistry> = {
       databaseChangeMonitor,
       sharedBoardSelections,
       serviceShutdownController.signal,
+      {
+        // Prototype switches, read here so the same image runs both ways: '0' restores a full query per change.
+        isIncrementalBoardsEnabled: process.env.HERD_INCREMENTAL_BOARDS !== '0',
+        isIncrementalBoardShadowCheckEnabled: process.env.HERD_INCREMENTAL_BOARD_SHADOW === '1',
+      },
     );
   },
 };

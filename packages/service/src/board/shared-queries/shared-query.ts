@@ -1,5 +1,6 @@
 import equal from 'fast-deep-equal';
 import { getRequiredWalPosition, hasReachedWalPosition } from '../../database/wal/wal-position.utils';
+import type { ChangeEvent } from '../../database/change-log/change-event.types';
 import type { WalPosition } from '../../database/wal/wal-position.types';
 import type { QueryDependencies } from '../query/query-dependencies.types';
 import type { QueryChangeListener } from './query-change-notifier.types';
@@ -67,7 +68,8 @@ export class SharedQuery<QueryResult> implements QueryChangeListener {
   }
 
   /** Records a position the next fetch must include, then fetches if possible; the saved result is kept. */
-  invalidate(requiredWalPosition: WalPosition): void {
+  invalidate(requiredWalPosition: WalPosition, changes?: readonly ChangeEvent[]): void {
+    this.options.onInvalidated?.(changes);
     this.requiredWalPosition = getRequiredWalPosition(this.requiredWalPosition, requiredWalPosition);
     this.fetchIfRequired();
   }
@@ -160,6 +162,8 @@ export class SharedQuery<QueryResult> implements QueryChangeListener {
       const lastNotifiedWalPosition = this.context.getLastNotifiedWalPosition();
 
       if (lastNotifiedWalPosition) {
+        // Changes carrying the new keys were not routed to this query: nothing names what they changed.
+        this.options.onInvalidated?.(undefined);
         this.requiredWalPosition = getRequiredWalPosition(this.requiredWalPosition, lastNotifiedWalPosition);
       }
     }

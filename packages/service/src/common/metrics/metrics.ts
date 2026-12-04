@@ -48,3 +48,36 @@ export const databaseChangePollCount = new Counter({
 for (const status of Object.values(CHANGE_POLL_STATUS)) {
   databaseChangePollCount.inc({ status }, 0);
 }
+
+export const incrementalBoardFetches = new Counter({
+  name: 'eagles_bff_incremental_board_fetches_total',
+  help: 'Fetches of incrementally maintained boards: full membership reads and reads of changed eagles only.',
+  labelNames: ['mode'] as const,
+  registers: [metricsRegistry],
+});
+
+export const incrementalBoardDeltaEagles = new Counter({
+  name: 'eagles_bff_incremental_board_delta_eagles_total',
+  help: 'Changed eagles read by delta fetches of incrementally maintained boards.',
+  registers: [metricsRegistry],
+});
+
+export const incrementalBoardMembers = new Gauge({
+  name: 'eagles_bff_incremental_board_members',
+  help: 'Board members held in memory by incrementally maintained boards, displayed or not.',
+  registers: [metricsRegistry],
+});
+
+export const incrementalBoardShadowChecks = new Counter({
+  name: 'eagles_bff_incremental_board_shadow_checks_total',
+  help: 'Comparisons of an incrementally maintained result with the full board statement in the same snapshot.',
+  labelNames: ['outcome'] as const,
+  registers: [metricsRegistry],
+});
+
+export const boardUpdateEvents = new Counter({
+  name: 'eagles_bff_board_update_events_total',
+  help: 'Messages sent on board updates streams: complete snapshots and deltas.',
+  labelNames: ['kind'] as const,
+  registers: [metricsRegistry],
+});

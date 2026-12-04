@@ -1,9 +1,10 @@
 import { Args, Resolver, Subscription } from '@nestjs/graphql';
-import type { BoardCountEvent, BoardSnapshotEvent } from '@herd/contract';
+import type { BoardCountEvent, BoardSnapshotEvent, BoardUpdateEvent } from '@herd/contract';
 import { SharedQueryRegistry } from '../../board/shared-queries/shared-query-registry';
 import { boardCountQueryInputSchema, boardQueryInputSchema } from './graphql-input.schemas';
 import type { BoardCountQueryInput, BoardQueryInput } from './graphql-input.types';
 import { parseGraphQLInput } from './graphql-input.utils';
+import { BoardUpdatesStream } from './board-updates-stream';
 import { subscribeToQueryUpdates } from './query-subscription.utils';
 
 @Resolver()
@@ -20,8 +21,26 @@ export class BoardResolver {
     const query = parseGraphQLInput(boardQueryInputSchema, input);
 
     return subscribeToQueryUpdates<BoardSnapshotEvent>((listener) =>
-      this.sharedQueries.subscribeToBoardResults(query, (result) => listener({ kind: 'snapshot', boardId, result })),
+      this.sharedQueries.subscribeToBoardResults(query, (result) =>
+        listener({ kind: 'snapshot', boardId, result }),
+      ),
     );
+  }
+
+  @Subscription('boardUpdates', {
+    resolve: (event: BoardUpdateEvent) => event,
+  })
+  subscribeToBoardUpdates(
+    @Args('boardId') boardId: string,
+    @Args('query') input: BoardQueryInput,
+  ): AsyncIterableIterator<BoardUpdateEvent> {
+    const query = parseGraphQLInput(boardQueryInputSchema, input);
+    let unsubscribe: (() => void) | undefined;
+    const stream = new BoardUpdatesStream(boardId, () => unsubscribe?.());
+
+    unsubscribe = this.sharedQueries.subscribeToBoardResults(query, (result) => stream.onBoardResult(result));
+
+    return stream;
   }
 
   @Subscription('boardCount', {

@@ -9,7 +9,7 @@ import { toFullGroupCountColumn, toGroupKeyColumn } from './board-query.utils';
 import { SqlParameterBinder } from '../../database/sql-parameters';
 import { buildSelectionConditions } from './board-selection.sql';
 import { buildFilterConditions } from './board-filters.sql';
-import { buildEagleSortSql, buildGroupValueSql } from './board-grouping.sql';
+import { buildEagleSortSql, buildGroupValueSql, buildSortValueSql } from './board-grouping.sql';
 
 /**
  * Rows a board or count includes: eagles with a moose reference, then the selection and active filters. Whether the
@@ -141,6 +141,34 @@ SELECT (SELECT count(*) FROM matching_rows)::int AS total,
                   FROM ${displayedRowsSource}
                  ORDER BY ${displayOrder.join(', ')}
                  LIMIT ${sql.bind(MAX_BOARD_ITEMS)}) displayed_row) AS rows`,
+    bindings: sql.bindings,
+  };
+};
+
+/**
+ * Every matching eagle with what incremental board maintenance keeps per member: `[id, sort value, group key...]`,
+ * not limited and not ordered. With `eagleIds`, only those of the given eagles that match now: the pod removes the
+ * others from the board. Group keys and conditions are the board statement's own expressions.
+ */
+export const buildBoardMembersStatement = (
+  query: BoardQuery,
+  expandedPresetSelection: ExpandedPresetSelection,
+  eagleIds?: readonly string[],
+): FlatStatement => {
+  const sql = new SqlParameterBinder();
+  // Bindings are appended in SQL text order: label tables, group keys, row conditions, then the eagle IDs.
+  const selectedLabelTables = buildSelectedGroupLabelTables(query, sql);
+  const memberColumns = [
+    'eagle_row.eagle_id',
+    buildSortValueSql(query.sort),
+    ...query.groupBy.map((option) => buildGroupValueSql(option, query.selection, sql)),
+  ];
+  const rowConditions = buildBoardRowConditions(query, expandedPresetSelection, sql);
+  if (eagleIds) rowConditions.push(`eagle_row.eagle_id = ANY(${sql.bind(eagleIds)}::text[])`);
+  return {
+    sql: `${selectedLabelTables.length ? `WITH ${selectedLabelTables.join(',\n')}\n` : ''}SELECT coalesce(json_agg(json_build_array(${memberColumns.join(', ')})), '[]'::json) AS members
+  FROM board.eagle_row eagle_row
+ WHERE ${rowConditions.join('\n   AND ')}`,
     bindings: sql.bindings,
   };
 };

@@ -1,8 +1,10 @@
 import type { BoardCountQuery, BoardQuery } from '@herd/contract';
 import type { Knex } from 'knex';
-import { buildBoardStatement, buildCountStatement } from './board-query.sql';
+import { buildBoardMembersStatement, buildBoardStatement, buildCountStatement } from './board-query.sql';
 import type {
   BoardCountQueryResult,
+  BoardMemberRow,
+  BoardMembersQueryResult,
   BoardRowsQueryResult,
   BoardRowsResult,
   ExpandedPresetSelection,
@@ -28,6 +30,19 @@ export class BoardQueryRepository {
     return rows[0];
   }
 
+  /** Every member of the board, or with `eagleIds` only those of them that are members now. */
+  async fetchBoardMembers(
+    query: BoardQuery,
+    transaction: Knex.Transaction,
+    expandedPresetSelection: ExpandedPresetSelection,
+    eagleIds?: readonly string[],
+  ): Promise<BoardMemberRow[]> {
+    const statement = buildBoardMembersStatement(query, expandedPresetSelection, eagleIds);
+    const { rows } = await transaction.raw<BoardMembersQueryResult>(statement.sql, statement.bindings);
+
+    return rows[0].members;
+  }
+
   /** The exact number of matching eagles; PostgreSQL still evaluates them, but returns no eagle rows. */
   async fetchBoardCount(
     query: BoardCountQuery,
@@ -35,7 +50,10 @@ export class BoardQueryRepository {
     expandedPresetSelection: ExpandedPresetSelection,
   ): Promise<number> {
     const countStatement = buildCountStatement(query, expandedPresetSelection);
-    const { rows } = await transaction.raw<BoardCountQueryResult>(countStatement.sql, countStatement.bindings);
+    const { rows } = await transaction.raw<BoardCountQueryResult>(
+      countStatement.sql,
+      countStatement.bindings,
+    );
 
     return rows[0].total;
   }

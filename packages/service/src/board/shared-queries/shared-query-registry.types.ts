@@ -11,5 +11,14 @@ export interface SharedQueryCounts {
 /** What the registry needs to create a new shared query; built only when no equal query exists. */
 export type SharedQueryRequest<QueryResult> = Pick<
   SharedQueryOptions<QueryResult>,
-  'queryDependencies' | 'fetchQueryResult'
->;
+  'queryDependencies' | 'fetchQueryResult' | 'onInvalidated'
+> & {
+  /** Releases what the request holds besides the shared query's own state. */
+  onDisposed?(): void;
+};
+
+export interface SharedQueryRegistryOptions {
+  /** Boards keep their membership in memory and read only changed eagles; otherwise every change reads the board in full. */
+  readonly isIncrementalBoardsEnabled: boolean;
+  readonly isIncrementalBoardShadowCheckEnabled: boolean;
+}

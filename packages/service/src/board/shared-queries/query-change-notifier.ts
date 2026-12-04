@@ -1,6 +1,6 @@
 import { doesChangeAffectQuery } from '../query/query-dependencies.utils';
 import { AFFECTED_RESULT } from '../../database/change-log/change-event.constants';
-import type { ChangeBatch } from '../../database/change-log/change-event.types';
+import type { ChangeBatch, ChangeEvent } from '../../database/change-log/change-event.types';
 import type { QueryChangeListener } from './query-change-notifier.types';
 
 /**
@@ -49,7 +49,7 @@ export class QueryChangeNotifier {
 
   /** Identifies affected queries and notifies them of the database changes. */
   notifyAffectedQueries(batch: ChangeBatch): void {
-    const affectedQueries = new Set<QueryChangeListener>();
+    const changesByAffectedQuery = new Map<QueryChangeListener, ChangeEvent[]>();
 
     for (const change of batch.changes) {
       // Changes affecting only entity data belong to entity-version subscriptions.
@@ -61,13 +61,18 @@ export class QueryChangeNotifier {
       }
 
       for (const query of this.getQueriesMatchingChangeKeys(change.changeKeys)) {
-        if (!affectedQueries.has(query) && doesChangeAffectQuery(change, query.queryDependencies)) {
-          affectedQueries.add(query);
-        }
+        if (!doesChangeAffectQuery(change, query.queryDependencies)) continue;
+
+        const affectingChanges = changesByAffectedQuery.get(query);
+
+        if (affectingChanges) affectingChanges.push(change);
+        else changesByAffectedQuery.set(query, [change]);
       }
     }
 
-    for (const query of affectedQueries) query.invalidate(batch.requiredWalPosition);
+    for (const [query, affectingChanges] of changesByAffectedQuery) {
+      query.invalidate(batch.requiredWalPosition, affectingChanges);
+    }
   }
 
   private getQueriesMatchingChangeKeys(changeKeys: readonly string[]): Set<QueryChangeListener> {
