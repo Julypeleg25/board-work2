@@ -20,7 +20,7 @@ import {
   timer,
   throwError,
 } from 'rxjs';
-import { type BoardCountEvent, type BoardSnapshotEvent, boardQuerySchema } from '@herd/contract';
+import { type BoardCountEvent, type BoardResultEvent, boardQuerySchema } from '@herd/contract';
 import { BoardsActions, nextRequestGeneration } from '../state/boards.actions';
 import type { BoardSubscriptionRequest } from '../state/boards.selectors';
 import {
@@ -94,7 +94,7 @@ export const boardEventActions = (
             );
           }
         };
-        const dispatchBoardEvent = (event: BoardSnapshotEvent) => {
+        const dispatchBoardEvent = (event: BoardResultEvent) => {
           if (isCurrent()) {
             subscriber.next(
               BoardsActions.boardEventReceived({

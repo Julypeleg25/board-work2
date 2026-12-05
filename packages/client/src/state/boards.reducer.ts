@@ -2,7 +2,7 @@ import { createFeature, createReducer, on } from '@ngrx/store';
 import {
   type BoardQuery,
   type BoardResult,
-  type BoardSnapshotEvent,
+  type BoardResultEvent,
   boardQueryCacheKey,
   getFilterOptionsKey,
 } from '@herd/contract';
@@ -142,7 +142,7 @@ export const boardsFeature = createFeature({
  * Called only for the board's current request and operation. Each event is a complete result, and one operation
  * delivers them in the order the server published them, so the latest event replaces the board's result.
  */
-function applyEvent(board: BoardEntry, event: BoardSnapshotEvent): BoardEntry {
+function applyEvent(board: BoardEntry, event: BoardResultEvent): BoardEntry {
   return {
     ...board,
     result: event.result,

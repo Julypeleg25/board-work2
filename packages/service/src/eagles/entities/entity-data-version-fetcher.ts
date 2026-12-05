@@ -1,8 +1,7 @@
 import { Logger } from '@nestjs/common';
-import { formatErrorSummary } from '../../common/error-log.utils';
-import { entityVersionFetchDuration } from '../../common/metrics/metrics';
-import { getDatabaseReadFailureReason } from '../../database/database-read.errors';
-import { FETCH_RETRY_DELAY_MS } from '../../database/database-query-fetcher/database-query-fetcher.constants';
+import { entityVersionFetchDurationMetric } from '../../common/metrics/metrics';
+import { getDatabaseReadErrorReason } from '../../database/database-read.errors';
+import { FAILED_FETCH_RETRY_DELAY_MS } from '../../database/database-query-fetcher/database-query-fetcher.constants';
 import type { DatabaseQueryFetchResult } from '../../database/database-query-fetcher/database-query-fetcher.types';
 import type { WalPosition } from '../../database/wal/wal-position.types';
 import { getRequiredWalPosition } from '../../database/wal/wal-position.utils';
@@ -18,8 +17,8 @@ const logger = new Logger('EntityDataVersionFetcher');
 /**
  * Fetches the data versions (content hashes) of subscribed entities for all connections, one batch at a time. A fetch
  * starts at once when work is pending and none is running or waiting for its retry; requests made meanwhile wait for
- * the next fetch. A failed fetch is retried after FETCH_RETRY_DELAY_MS. Fetches wait while change monitoring is
- * unavailable and resume on its availability notification.
+ * the next fetch. After a failed fetch, another attempt is scheduled after FAILED_FETCH_RETRY_DELAY_MS. Fetches wait
+ * while change monitoring is unavailable and resume on its availability notification.
  */
 export class EntityDataVersionFetcher {
   /** IDs that need a future fetch, oldest first. */
@@ -124,7 +123,10 @@ export class EntityDataVersionFetcher {
     // Fetch errors are handled inside; this logs an error escaping that handling. `stop()` returns the original
     // promise, so shutdown still receives such an error.
     fetchPromise.catch((error) =>
-      logger.error(`Entity data version fetch handling failed: ${formatErrorSummary(error)}`),
+      logger.error(
+        'Entity data version fetch handling failed',
+        error instanceof Error ? (error.stack ?? error.message) : String(error),
+      ),
     );
   }
 
@@ -133,7 +135,7 @@ export class EntityDataVersionFetcher {
     this.retryTimer = setTimeout(() => {
       this.retryTimer = undefined;
       this.fetchIfRequired();
-    }, FETCH_RETRY_DELAY_MS);
+    }, FAILED_FETCH_RETRY_DELAY_MS);
   }
 
   /**
@@ -163,7 +165,11 @@ export class EntityDataVersionFetcher {
       if (this.pendingEntityIds.size) this.retryFailedFetchAfterDelay();
 
       // Logged last: the work and its retry are kept even if logging fails.
-      logger.warn(`Entity data versions could not be fetched or processed: ${formatErrorSummary(error)}`);
+      logger.warn(
+        `Entity data versions could not be fetched or processed: ${
+          error instanceof Error ? (error.stack ?? error.message) : String(error)
+        }`,
+      );
     }
   }
 
@@ -192,7 +198,7 @@ export class EntityDataVersionFetcher {
     if (
       this.latestVersionWalPosition &&
       (!requiredWalPosition ||
-        this.latestVersionWalPosition.walHistoryId === requiredWalPosition.walHistoryId)
+        this.latestVersionWalPosition.walSourceId === requiredWalPosition.walSourceId)
     ) {
       requiredWalPosition = getRequiredWalPosition(requiredWalPosition, this.latestVersionWalPosition);
     }
@@ -207,18 +213,18 @@ export class EntityDataVersionFetcher {
     requiredWalPosition: WalPosition | undefined,
     cancellationSignal: AbortSignal,
   ): Promise<DatabaseQueryFetchResult<ReadonlyMap<string, string>>> {
-    const recordFetchDuration = entityVersionFetchDuration.startTimer();
+    const recordFetchDuration = entityVersionFetchDurationMetric.startTimer();
 
     try {
       const fetchResult = await this.dependencies.databaseQueryFetcher.fetchQueryResultWithWalPositions(
         (transaction) => this.dependencies.eagleEntityRepository.fetchEagleVersions(entityIds, transaction),
         { cancellationSignal, requiredWalPosition },
       );
-      recordFetchDuration({ outcome: 'ok' });
+      recordFetchDuration({ status: 'ok' });
 
       return fetchResult;
     } catch (error) {
-      recordFetchDuration({ outcome: getDatabaseReadFailureReason(error) ?? 'error' });
+      recordFetchDuration({ status: getDatabaseReadErrorReason(error) ?? 'error' });
       throw error;
     }
   }

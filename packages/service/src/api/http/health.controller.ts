@@ -14,10 +14,10 @@ export class HealthController {
     @Inject(SERVICE_SHUTDOWN_CONTROLLER) private readonly serviceShutdownController: AbortController,
   ) {}
 
-  /** A database WAL history change fails liveness; whether that restarts the process depends on the liveness probe setup. */
+  /** A WAL source change fails liveness. */
   @Get('liveness')
   checkLiveness(): HealthCheckResponse {
-    if (this.databaseChangeMonitor.hasWalHistoryChanged()) {
+    if (this.databaseChangeMonitor.hasWalSourceChanged()) {
       throw new ServiceUnavailableException('Database source changed; service restart required');
     }
 
@@ -37,16 +37,15 @@ export class HealthController {
   }
 
   @Get('health/dependencies')
-  // Used only for diagnostic health reporting.
   getDependencyHealth(): DependencyHealthResponse {
     const databaseChangeMonitorHealth = this.databaseChangeMonitor.getHealth();
     const eagleRowSyncHealth = this.eagleRowSync.getHealth();
     const isShuttingDown = this.serviceShutdownController.signal.aborted;
-    
+
     return {
-      healthy: !isShuttingDown && databaseChangeMonitorHealth.healthy && eagleRowSyncHealth.healthy,
+      isHealthy: !isShuttingDown && databaseChangeMonitorHealth.isHealthy && eagleRowSyncHealth.isHealthy,
       isShuttingDown,
-      walHistoryChanged: this.databaseChangeMonitor.hasWalHistoryChanged(),
+      hasWalSourceChanged: this.databaseChangeMonitor.hasWalSourceChanged(),
       databaseChangeMonitorHealth,
       eagleRowSyncHealth,
       changeLogCleanupHealth: this.changeLogCleanup.getHealth(),

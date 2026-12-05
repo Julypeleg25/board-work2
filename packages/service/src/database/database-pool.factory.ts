@@ -2,10 +2,12 @@ import knex, { type Knex } from 'knex';
 import type { Client } from 'pg';
 import {
   CLIENT_CONNECTION_CHECK_INTERVAL_MS,
-  IDLE_IN_TRANSACTION_TIMEOUT_MS,
+  IDLE_TRANSACTION_TIMEOUT_MS,
   WORK_MEM,
 } from './database-pool.constants';
-import type { ConnectionCreatedCallback, DatabasePoolConfig } from './database-pool.types';
+import type { DatabasePoolConfig } from './database-pool.types';
+
+type InitConnectionCallback = (error: Error | null, connection: Client) => void;
 
 /**
  * Applies the session settings before Knex admits a new physical connection to the pool, and lets the pool's
@@ -15,13 +17,13 @@ import type { ConnectionCreatedCallback, DatabasePoolConfig } from './database-p
 const initializeConnection = (
   connection: Client,
   poolConfig: DatabasePoolConfig,
-  done: ConnectionCreatedCallback,
+  done: InitConnectionCallback,
 ): void => {
   // Initialization is still pool acquisition, not leased work: a stalled socket is disconnected after the acquisition
   // limit, which fails the settings query below, so the pool never waits on a connection it will not admit.
-  const initializationDeadline = setTimeout(() => void connection.end(), poolConfig.acquireTimeoutMs);
+  const initTimer = setTimeout(() => void connection.end(), poolConfig.acquireTimeoutMs);
   const rejectConnection = (error: Error): void => {
-    clearTimeout(initializationDeadline);
+    clearTimeout(initTimer);
     void connection.end();
     done(error, connection);
   };
@@ -50,7 +52,7 @@ const initializeConnection = (
         return;
       }
 
-      clearTimeout(initializationDeadline);
+      clearTimeout(initTimer);
       done(null, connection);
     },
   );
@@ -68,12 +70,12 @@ export const createDatabasePool = (poolConfig: DatabasePoolConfig): Knex =>
       connectionTimeoutMillis: poolConfig.acquireTimeoutMs,
       // Keepalive detects broken idle connections; PostgreSQL owns statement execution deadlines.
       keepAlive: true,
-      idle_in_transaction_session_timeout: IDLE_IN_TRANSACTION_TIMEOUT_MS,
+      idle_in_transaction_session_timeout: IDLE_TRANSACTION_TIMEOUT_MS,
     },
     pool: {
       min: 0,
       max: poolConfig.maxConnections,
-      afterCreate: (connection: Client, done: ConnectionCreatedCallback) =>
+      afterCreate: (connection: Client, done: InitConnectionCallback) =>
         initializeConnection(connection, poolConfig, done),
     },
     acquireConnectionTimeout: poolConfig.acquireTimeoutMs,

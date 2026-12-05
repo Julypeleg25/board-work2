@@ -2,13 +2,16 @@ import type { WalPosition } from '../wal/wal-position.types';
 import type { ChangeEvent } from './change-event.types';
 import type { CHANGE_LOG_READ_RESULT } from './change-log.constants';
 
-export interface ChangeLogState {
+export interface ChangeLogReadState {
   readonly readPosition: ChangeLogReadPosition;
-  /** Cleanup may have deleted rows the previous read could not see yet; conservative, so it can be a false alarm. */
+  /** Conservative indication that cleanup may have deleted rows not visible to the previous read; false alarms occur. */
   readonly hasMissedChanges: boolean;
 }
 
-/** Native PostgreSQL transaction snapshot from the last successfully processed change-log read. */
+/**
+ * Native PostgreSQL transaction snapshot used to track change-log visibility, not a WAL LSN or replica replay
+ * position.
+ */
 export type ChangeLogReadPosition = string;
 
 export type ChangeLogReadResult =

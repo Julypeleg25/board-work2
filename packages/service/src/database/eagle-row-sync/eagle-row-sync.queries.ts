@@ -4,7 +4,8 @@
  */
 export const SYNC_EAGLE_ROWS_SQL = 'SELECT board.sync_queued_eagles(?) AS synced_row_count';
 
-export const FETCH_EAGLE_SYNC_QUEUE_STATS_SQL = `
+/** Oldest age includes only queued rows with no previous failed attempts. */
+export const FETCH_SYNC_QUEUE_STATS_SQL = `
   SELECT count(*)::text AS queued_row_count,
          count(*) FILTER (WHERE failed_attempts > 0)::text AS failed_row_count,
          extract(epoch FROM now() - min(queued_at) FILTER (WHERE failed_attempts = 0))::float8

@@ -1,6 +1,6 @@
 import type { EntityVersionSubscriptionRequest } from '@herd/contract';
-import { AFFECTED_RESULT, CHANGE_KIND } from '../../database/change-log/change-event.constants';
-import type { ChangeBatch } from '../../database/change-log/change-event.types';
+import { AFFECTED_QUERY_TYPE, CHANGE_KIND } from '../../database/change-log/change-event.constants';
+import type { DatabaseChangeNotification } from '../../database/change-log/change-event.types';
 import { ALL_ENTITIES_KEY } from '../../board/query/selection-keys.constants';
 import type { WalPosition } from '../../database/wal/wal-position.types';
 import { EntityDataVersionFetcher } from './entity-data-version-fetcher';
@@ -128,14 +128,14 @@ export class EntityDataVersionSubscriptions {
    * table-wide entity-data event (written when the flat table was rebuilt) names no eagle: every subscribed entity
    * is fetched again.
    */
-  onDatabaseChanges(batch: ChangeBatch): void {
+  onDatabaseChanges(notification: DatabaseChangeNotification): void {
     const changedEntityIds = new Set<string>();
 
-    for (const change of batch.changes) {
-      if (!change.affectedResults.includes(AFFECTED_RESULT.ENTITY_DATA)) continue;
+    for (const change of notification.changes) {
+      if (!change.affectedQueryTypes.includes(AFFECTED_QUERY_TYPE.ENTITY_DATA)) continue;
 
       if (change.kind === CHANGE_KIND.SOURCE_ROW && change.changeKeys.includes(ALL_ENTITIES_KEY)) {
-        this.invalidateAllEntityDataVersions(batch.requiredWalPosition);
+        this.invalidateAllEntityDataVersions(notification.requiredWalPosition);
 
         return;
       }
@@ -145,7 +145,7 @@ export class EntityDataVersionSubscriptions {
       }
     }
    
-    this.versionFetcher.requestEntityDataVersions(changedEntityIds, batch.requiredWalPosition);
+    this.versionFetcher.requestEntityDataVersions(changedEntityIds, notification.requiredWalPosition);
   }
 
   /** Every subscribed entity is fetched again from a snapshot including this position; expected versions are kept. */
@@ -219,7 +219,7 @@ export class EntityDataVersionSubscriptions {
         if (subscriber.currentVersionsByEntityId.get(entityId) === version) continue;
    
         changedSubscribers.add(subscriber);
-        subscriber.versionStream.addPendingEntityVersion(entityId, version);
+        subscriber.versionStream.setPendingEntityVersion(entityId, version);
         // Accepted, not confirmed: the client receives it, or reconnects and subscribes again.
         subscriber.currentVersionsByEntityId.set(entityId, version);
       }

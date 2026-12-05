@@ -1,8 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { Knex } from 'knex';
 import type { Client } from 'pg';
-import type { DatabaseConnectionCallback } from './database-connection.types';
-import { createDatabaseReadCancelledError } from './database-read.errors';
+import { createDatabaseReadCancellationError } from './database-read.errors';
 
 const logger = new Logger('DatabaseConnection');
 
@@ -14,12 +13,12 @@ const logger = new Logger('DatabaseConnection');
  * Fails with a READ_CANCELLED `DatabaseReadError` when the abort interrupted the work. A release failure is not an
  * interruption: it is thrown as it is, also after an abort.
  */
-export const withDatabaseConnection = async <TResult>(
+export const withDatabaseConnection = async <Result>(
   database: Knex,
   cancellationSignal: AbortSignal,
-  connectionCallback: DatabaseConnectionCallback<TResult>,
-): Promise<TResult> => {
-  if (cancellationSignal.aborted) throw createDatabaseReadCancelledError(cancellationSignal.reason);
+  callback: (connection: Client) => Promise<Result>,
+): Promise<Result> => {
+  if (cancellationSignal.aborted) throw createDatabaseReadCancellationError(cancellationSignal.reason);
 
   const connection: Client = await database.client.acquireConnection();
 
@@ -34,10 +33,10 @@ export const withDatabaseConnection = async <TResult>(
   try {
     cancellationSignal.throwIfAborted();
 
-    return await connectionCallback(connection);
+    return await callback(connection);
   } catch (error) {
     // This function ended the connection, so whatever the callback threw is the interruption.
-    if (disconnectPromise) throw createDatabaseReadCancelledError(error);
+    if (disconnectPromise) throw createDatabaseReadCancellationError(error);
 
     throw error;
   } finally {

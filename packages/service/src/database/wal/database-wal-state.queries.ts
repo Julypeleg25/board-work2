@@ -1,10 +1,29 @@
 import type { Knex } from 'knex';
 import type { Client } from 'pg';
-import type {
-  PrimaryWalPositionRow,
-  QueryWalPositionRow,
-  ReplicaReplayStateRow,
-} from './database-wal-state.types';
+
+interface PrimaryWalPositionRow {
+  system_id: string;
+  /** Null when the endpoint is a standby. */
+  lsn: string | null;
+  timeline: number | null;
+}
+
+interface ReadDatabaseWalStateRow {
+  system_id: string;
+  is_in_recovery: boolean;
+  can_read_wal_receiver: boolean;
+  checkpoint_lsn: string;
+  checkpoint_timeline: number;
+  current_lsn: string | null;
+  receiver_status: string | null;
+  receiver_timeline: number | null;
+  received_lsn: string | null;
+}
+
+interface QueryWalPositionRow {
+  is_in_recovery: boolean;
+  current_lsn: string | null;
+}
 
 /** The primary's current WAL insert position and timeline; both are null on a standby. */
 const READ_PRIMARY_WAL_POSITION = `
@@ -17,7 +36,7 @@ const READ_PRIMARY_WAL_POSITION = `
  * PG14 has no SQL function for the timeline a standby applied WAL on, so the applied position is bracketed between
  * the last checkpoint and a later WAL receiver sample. MATERIALIZED and OFFSET 0 keep that order.
  */
-const READ_REPLICA_REPLAY_STATE = `
+const READ_DATABASE_WAL_STATE = `
   WITH checkpoint AS MATERIALIZED (
     SELECT timeline_id, checkpoint_lsn FROM pg_control_checkpoint()
   ), read_position AS MATERIALIZED (
@@ -31,6 +50,8 @@ const READ_REPLICA_REPLAY_STATE = `
          read_position.current_lsn::text AS current_lsn,
          receiver.status AS receiver_status,
          receiver.received_tli AS receiver_timeline,
+         -- flushed_lsn is WAL received and flushed by the receiver; current_lsn comes from pg_last_wal_replay_lsn()
+         -- and shows how far this database has replayed it.
          receiver.flushed_lsn::text AS received_lsn
     FROM read_position LEFT JOIN LATERAL (
       SELECT * FROM pg_stat_get_wal_receiver() WHERE read_position.current_lsn IS NOT NULL OFFSET 0
@@ -46,15 +67,17 @@ export const queryPrimaryWalPosition = async (
   const {
     rows: [row],
   } = await transaction.raw<{ rows: PrimaryWalPositionRow[] }>(READ_PRIMARY_WAL_POSITION);
-  
+
   return row;
 };
 
-/** How far the read replica has replayed the primary's WAL, and whether its WAL receiver is streaming. */
-export const queryReplicaReplayState = async (connection: Client): Promise<ReplicaReplayStateRow> => {
+/** The read database's replay state and receiver status, sampled in one statement. */
+export const queryReadDatabaseWalState = async (
+  connection: Client,
+): Promise<ReadDatabaseWalStateRow> => {
   const {
     rows: [row],
-  } = await connection.query<ReplicaReplayStateRow>(READ_REPLICA_REPLAY_STATE);
+  } = await connection.query<ReadDatabaseWalStateRow>(READ_DATABASE_WAL_STATE);
 
   return row;
 };

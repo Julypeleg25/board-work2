@@ -1,12 +1,12 @@
 import { Gauge } from 'prom-client';
 import { metricsRegistry } from './metrics.registry';
-import type { GaugeCollector } from './metrics.types';
+import type { GaugeCollectCallback } from './metrics.types';
 
-export const registerCollectedGauge = <LabelName extends string>(
+export const registerGaugeWithCollector = <LabelName extends string>(
   name: string,
   help: string,
   labelNames: readonly LabelName[],
-  collectValues: GaugeCollector<LabelName>,
+  collectGaugeValues: GaugeCollectCallback<LabelName>,
 ): void => {
   new Gauge({
     name,
@@ -14,13 +14,13 @@ export const registerCollectedGauge = <LabelName extends string>(
     labelNames,
     registers: [metricsRegistry],
     collect() {
-      if (labelNames.length === 0) {
+      if (!labelNames.length) {
         this.set(Number.NaN);
       } else {
         this.reset();
       }
 
-      collectValues((labels, value) => {
+      collectGaugeValues((labels, value) => {
         this.set(labels, value);
       });
     },

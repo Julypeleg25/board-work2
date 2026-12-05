@@ -1,64 +1,69 @@
-import type { AffectedResult, ChangeKind, ChangeOperation } from './change-event.types';
+import type { AffectedQueryType, ChangeKind, ChangeOperation } from './change-event.types';
 
+/** Application change kinds mapped from stored database codes. */
 export const CHANGE_KIND = {
   EAGLE: 'eagle',
   FINDER_SELECTION: 'finder-selection',
   SOURCE_ROW: 'source-row',
 } as const;
 
-/** The kinds of result a change can affect; stored as the `impact` bits of `DATABASE_CHANGE_IMPACT`. */
-export const AFFECTED_RESULT = {
+/** Query types a change can affect; `impact` stores them as a bitmask. */
+export const AFFECTED_QUERY_TYPE = {
   BOARD: 'board-results',
   ENTITY_DATA: 'entity-data',
   FILTER_OPTIONS: 'filter-options',
 } as const;
+
+/** Application operation names mapped from stored database codes. */
 export const CHANGE_OPERATION = { UPDATE: 'update', DELETE: 'delete' } as const;
 
-/** Persisted PostgreSQL codes; application naming does not change stored values. Code 1 (retired bank eagles) is not written. */
-export const DATABASE_CHANGE_KIND = {
+/** Values stored in `board.change_log.kind`; code 1 (retired bank eagles) is not written. */
+export const DATABASE_CHANGE_KIND_CODE = {
   EAGLE: 0,
   FINDER_SELECTION: 2,
   SOURCE_ROW: 3,
 } as const;
 
-export const DATABASE_CHANGE_IMPACT = {
+/** Bitmask values stored in `board.change_log.impact`. */
+export const DATABASE_QUERY_IMPACT = {
   BOARD: 1,
   ENTITY_DATA: 2,
   FILTER_OPTIONS: 4,
 } as const;
 
-export const DATABASE_CHANGE_OPERATION = { UPDATE: 'U', DELETE: 'D' } as const;
+/** Operation values stored in `board.change_log.operation`. */
+export const DATABASE_CHANGE_OPERATION_CODE = { UPDATE: 'U', DELETE: 'D' } as const;
 
-export const changeKindsByCode: ReadonlyMap<number, ChangeKind> = new Map([
-  [DATABASE_CHANGE_KIND.EAGLE, CHANGE_KIND.EAGLE],
-  [DATABASE_CHANGE_KIND.FINDER_SELECTION, CHANGE_KIND.FINDER_SELECTION],
-  [DATABASE_CHANGE_KIND.SOURCE_ROW, CHANGE_KIND.SOURCE_ROW],
+export const changeKindByCode: ReadonlyMap<number, ChangeKind> = new Map([
+  [DATABASE_CHANGE_KIND_CODE.EAGLE, CHANGE_KIND.EAGLE],
+  [DATABASE_CHANGE_KIND_CODE.FINDER_SELECTION, CHANGE_KIND.FINDER_SELECTION],
+  [DATABASE_CHANGE_KIND_CODE.SOURCE_ROW, CHANGE_KIND.SOURCE_ROW],
 ]);
 
 export const changeOperationByCode: ReadonlyMap<string, ChangeOperation> = new Map([
-  [DATABASE_CHANGE_OPERATION.UPDATE, CHANGE_OPERATION.UPDATE],
-  [DATABASE_CHANGE_OPERATION.DELETE, CHANGE_OPERATION.DELETE],
+  [DATABASE_CHANGE_OPERATION_CODE.UPDATE, CHANGE_OPERATION.UPDATE],
+  [DATABASE_CHANGE_OPERATION_CODE.DELETE, CHANGE_OPERATION.DELETE],
 ]);
 
-/** All supported non-empty impact bit combinations, with the decoded arrays shared across events. */
-export const affectedResultsByImpactCode: ReadonlyMap<number, readonly AffectedResult[]> = new Map([
-  [DATABASE_CHANGE_IMPACT.BOARD, [AFFECTED_RESULT.BOARD]],
-  [DATABASE_CHANGE_IMPACT.ENTITY_DATA, [AFFECTED_RESULT.ENTITY_DATA]],
+/** Supported non-empty impact combinations, decoded to arrays shared across change events. */
+export const queryTypesByImpact: ReadonlyMap<number, readonly AffectedQueryType[]> = new Map([
+  [DATABASE_QUERY_IMPACT.BOARD, [AFFECTED_QUERY_TYPE.BOARD]],
+  [DATABASE_QUERY_IMPACT.ENTITY_DATA, [AFFECTED_QUERY_TYPE.ENTITY_DATA]],
   [
-    DATABASE_CHANGE_IMPACT.BOARD | DATABASE_CHANGE_IMPACT.ENTITY_DATA,
-    [AFFECTED_RESULT.BOARD, AFFECTED_RESULT.ENTITY_DATA],
+    DATABASE_QUERY_IMPACT.BOARD | DATABASE_QUERY_IMPACT.ENTITY_DATA,
+    [AFFECTED_QUERY_TYPE.BOARD, AFFECTED_QUERY_TYPE.ENTITY_DATA],
   ],
-  [DATABASE_CHANGE_IMPACT.FILTER_OPTIONS, [AFFECTED_RESULT.FILTER_OPTIONS]],
+  [DATABASE_QUERY_IMPACT.FILTER_OPTIONS, [AFFECTED_QUERY_TYPE.FILTER_OPTIONS]],
   [
-    DATABASE_CHANGE_IMPACT.BOARD | DATABASE_CHANGE_IMPACT.FILTER_OPTIONS,
-    [AFFECTED_RESULT.BOARD, AFFECTED_RESULT.FILTER_OPTIONS],
-  ],
-  [
-    DATABASE_CHANGE_IMPACT.ENTITY_DATA | DATABASE_CHANGE_IMPACT.FILTER_OPTIONS,
-    [AFFECTED_RESULT.ENTITY_DATA, AFFECTED_RESULT.FILTER_OPTIONS],
+    DATABASE_QUERY_IMPACT.BOARD | DATABASE_QUERY_IMPACT.FILTER_OPTIONS,
+    [AFFECTED_QUERY_TYPE.BOARD, AFFECTED_QUERY_TYPE.FILTER_OPTIONS],
   ],
   [
-    DATABASE_CHANGE_IMPACT.BOARD | DATABASE_CHANGE_IMPACT.ENTITY_DATA | DATABASE_CHANGE_IMPACT.FILTER_OPTIONS,
-    [AFFECTED_RESULT.BOARD, AFFECTED_RESULT.ENTITY_DATA, AFFECTED_RESULT.FILTER_OPTIONS],
+    DATABASE_QUERY_IMPACT.ENTITY_DATA | DATABASE_QUERY_IMPACT.FILTER_OPTIONS,
+    [AFFECTED_QUERY_TYPE.ENTITY_DATA, AFFECTED_QUERY_TYPE.FILTER_OPTIONS],
+  ],
+  [
+    DATABASE_QUERY_IMPACT.BOARD | DATABASE_QUERY_IMPACT.ENTITY_DATA | DATABASE_QUERY_IMPACT.FILTER_OPTIONS,
+    [AFFECTED_QUERY_TYPE.BOARD, AFFECTED_QUERY_TYPE.ENTITY_DATA, AFFECTED_QUERY_TYPE.FILTER_OPTIONS],
   ],
 ]);

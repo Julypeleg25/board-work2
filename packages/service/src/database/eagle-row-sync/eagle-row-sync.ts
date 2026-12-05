@@ -1,33 +1,32 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { Logger } from '@nestjs/common';
 import type { Knex } from 'knex';
-import { formatErrorSummary } from '../../common/error-log.utils';
 import {
   MAX_BATCHES_PER_ITERATION,
   MAX_HEALTHY_QUEUED_AGE_SECONDS,
-  MAX_EAGLE_SYNC_QUEUE_STATS_AGE_MS,
-  EAGLE_SYNC_QUEUE_STATS_STATEMENT_TIMEOUT_MS,
+  MAX_SYNC_QUEUE_STATS_AGE_MS,
+  SYNC_QUEUE_STATS_STATEMENT_TIMEOUT_MS,
   SYNC_BATCH_SIZE,
 } from './eagle-row-sync.constants';
 import {
-  FETCH_EAGLE_SYNC_QUEUE_STATS_SQL,
+  FETCH_SYNC_QUEUE_STATS_SQL,
   SET_TRANSACTION_STATEMENT_TIMEOUT_SQL,
   SYNC_EAGLE_ROWS_SQL,
 } from './eagle-row-sync.queries';
-import type { EagleSyncQueueStatsRow, SyncedRowCountRow } from './eagle-row-sync.queries.types';
+import type { EagleSyncQueueStatsRow, SyncCountRow } from './eagle-row-sync.queries.types';
 import type { EagleRowSyncConfig, EagleRowSyncHealth, EagleSyncQueueStats } from './eagle-row-sync.types';
 
 const logger = new Logger('EagleRowSync');
 
 /**
- * Keeps `board.eagle_row` in line with its source data: triggers queue changed eagles, and the sync loop syncs
- * queued rows in batches. PostgreSQL coordinates concurrent pods and retries failed rows.
+ * Database triggers enqueue eagles whose source data changed; this loop syncs queued rows in batches. PostgreSQL
+ * coordinates concurrent pods and retries failed rows.
  */
 export class EagleRowSync {
-  private syncPromise?: Promise<void>;
-  private eagleSyncQueueStats?: EagleSyncQueueStats;
-  /** Start of the last stats fetch, successful or not: fetches are at least one sync interval apart. */
-  private eagleSyncQueueStatsFetchedAt?: number;
+  private syncLoopPromise?: Promise<void>;
+  private syncQueueStats?: EagleSyncQueueStats;
+  /** Start of the last fetch attempt; failed attempts also delay the next attempt by one sync interval. */
+  private lastSyncQueueStatsFetchStartedAt?: number;
 
   constructor(
     private readonly writeDatabasePool: Knex,
@@ -36,86 +35,93 @@ export class EagleRowSync {
   ) {}
 
   start(): void {
-    if (this.syncPromise || this.shutdownSignal.aborted) return;
+    if (this.syncLoopPromise || this.shutdownSignal.aborted) return;
 
-    this.syncPromise = this.runSyncLoop();
-    this.syncPromise.catch((error) => logger.error(`Eagle row sync stopped: ${formatErrorSummary(error)}`));
+    this.syncLoopPromise = this.runSyncLoop();
+    this.syncLoopPromise.catch((error) =>
+      logger.error(
+        'Eagle row sync stopped',
+        error instanceof Error ? (error.stack ?? error.message) : String(error),
+      ),
+    );
   }
 
   /** Waits for the loop to settle after the shared shutdown signal was aborted. */
-  async waitForShutdown(): Promise<void> {
-    await this.syncPromise;
+  async waitForSyncToStop(): Promise<void> {
+    await this.syncLoopPromise;
   }
 
-  getEagleSyncQueueStats(): EagleSyncQueueStats | undefined {
-    return this.eagleSyncQueueStats;
+  getSyncQueueStats(): EagleSyncQueueStats | undefined {
+    return this.syncQueueStats;
   }
 
-  // Used only for diagnostic health reporting.
   getHealth(): EagleRowSyncHealth {
-    const eagleSyncQueueStats = this.eagleSyncQueueStats;
+    const syncQueueStats = this.syncQueueStats;
 
     return {
-      healthy:
-        !!eagleSyncQueueStats &&
-        !eagleSyncQueueStats.failedRowCount &&
-        (eagleSyncQueueStats.oldestFreshRowAgeSeconds ?? 0) < MAX_HEALTHY_QUEUED_AGE_SECONDS &&
-        Date.now() - eagleSyncQueueStats.fetchedAt <= MAX_EAGLE_SYNC_QUEUE_STATS_AGE_MS,
-      queuedRowCount: eagleSyncQueueStats?.queuedRowCount,
-      failedRowCount: eagleSyncQueueStats?.failedRowCount,
-      oldestFreshRowAgeSeconds: eagleSyncQueueStats?.oldestFreshRowAgeSeconds,
-      fetchedAt: eagleSyncQueueStats?.fetchedAt,
+      isHealthy:
+        !!syncQueueStats &&
+        !syncQueueStats.failedRowCount &&
+        (syncQueueStats.oldestFreshRowAgeSeconds ?? 0) < MAX_HEALTHY_QUEUED_AGE_SECONDS &&
+        Date.now() - syncQueueStats.fetchedAt <= MAX_SYNC_QUEUE_STATS_AGE_MS,
+      queuedRowCount: syncQueueStats?.queuedRowCount,
+      failedRowCount: syncQueueStats?.failedRowCount,
+      oldestFreshRowAgeSeconds: syncQueueStats?.oldestFreshRowAgeSeconds,
+      fetchedAt: syncQueueStats?.fetchedAt,
     };
   }
 
-  /** Syncs queued rows until shutdown, waiting one sync interval whenever the queue is empty. */
+  /** Syncs queued rows until shutdown, waiting one interval whenever an iteration does not reach its batch limit. */
   private async runSyncLoop(): Promise<void> {
     while (!this.shutdownSignal.aborted) {
-      const hasMoreQueuedRows = await this.syncBatches();
-      await this.refreshEagleSyncQueueStats();
+      const isSyncBatchLimitReached = await this.syncQueuedRowsInBatches();
+      await this.updateSyncQueueStats();
 
       if (this.shutdownSignal.aborted) return;
       // A zero delay still yields to the event loop.
-      await this.delayNextSync(hasMoreQueuedRows ? 0 : this.config.syncIntervalMs);
+      await this.waitForNextSync(isSyncBatchLimitReached ? 0 : this.config.syncIntervalMs);
     }
   }
 
-  /** Fetches queue stats at most once per sync interval; a failed fetch keeps the previous stats. */
-  private async refreshEagleSyncQueueStats(): Promise<void> {
+  /**
+   * Attempts stats no more often than once per sync interval from the prior attempt start; failures preserve prior
+   * stats.
+   */
+  private async updateSyncQueueStats(): Promise<void> {
     const now = Date.now();
-    const isDue =
-      this.eagleSyncQueueStatsFetchedAt === undefined ||
-      now - this.eagleSyncQueueStatsFetchedAt >= this.config.syncIntervalMs;
-    if (this.shutdownSignal.aborted || !isDue) return;
+    const isStatsFetchRequired =
+      this.lastSyncQueueStatsFetchStartedAt === undefined ||
+      now - this.lastSyncQueueStatsFetchStartedAt >= this.config.syncIntervalMs;
+    if (this.shutdownSignal.aborted || !isStatsFetchRequired) return;
 
-    this.eagleSyncQueueStatsFetchedAt = now;
+    this.lastSyncQueueStatsFetchStartedAt = now;
 
     try {
-      this.eagleSyncQueueStats = await this.fetchEagleSyncQueueStats();
+      this.syncQueueStats = await this.fetchSyncQueueStats();
     } catch (error) {
       this.logError('Eagle sync queue stats fetch failed', error);
     }
   }
 
   /** Resolves after delayMs, or early and without error on shutdown. */
-  private async delayNextSync(delayMs: number): Promise<void> {
+  private async waitForNextSync(delayMs: number): Promise<void> {
     await delay(delayMs, undefined, { signal: this.shutdownSignal, ref: false }).catch((error) => {
-      if (!(
+      if (
         error instanceof Error &&
         error.name === 'AbortError' &&
         error.cause === this.shutdownSignal.reason
-      )) {
-        throw error;
-      }
+      )
+        return;
+
+      throw error;
     });
   }
 
   /**
-   * Syncs up to MAX_BATCHES_PER_ITERATION batches and returns whether more rows are left: true only when every batch
-   * was full. A batch with failed rows comes back short, so failing rows never keep the loop going without a delay.
-   * A failed sync is logged and returns false, so the loop waits a sync interval before retrying.
+   * Syncs up to MAX_BATCHES_PER_ITERATION batches. Returns true only when the batch limit was reached with full
+   * batches, so the loop immediately checks for more work. A short batch or failed sync returns false.
    */
-  private async syncBatches(): Promise<boolean> {
+  private async syncQueuedRowsInBatches(): Promise<boolean> {
     try {
       for (
         let batchIndex = 0;
@@ -132,7 +138,7 @@ export class EagleRowSync {
               `${this.config.statementTimeoutMs}ms`,
             ]);
 
-            return transaction.raw<{ rows: SyncedRowCountRow[] }>(SYNC_EAGLE_ROWS_SQL, [SYNC_BATCH_SIZE]);
+            return transaction.raw<{ rows: SyncCountRow[] }>(SYNC_EAGLE_ROWS_SQL, [SYNC_BATCH_SIZE]);
           },
           { isolationLevel: 'read committed' },
         );
@@ -147,21 +153,21 @@ export class EagleRowSync {
     }
   }
 
-  private async fetchEagleSyncQueueStats(): Promise<EagleSyncQueueStats> {
+  private async fetchSyncQueueStats(): Promise<EagleSyncQueueStats> {
     const {
-      rows: [eagleSyncQueueStatsRow],
+      rows: [syncQueueStatsRow],
     } = await this.writeDatabasePool.transaction(async (transaction) => {
       await transaction.raw(SET_TRANSACTION_STATEMENT_TIMEOUT_SQL, [
-        `${EAGLE_SYNC_QUEUE_STATS_STATEMENT_TIMEOUT_MS}ms`,
+        `${SYNC_QUEUE_STATS_STATEMENT_TIMEOUT_MS}ms`,
       ]);
 
-      return transaction.raw<{ rows: EagleSyncQueueStatsRow[] }>(FETCH_EAGLE_SYNC_QUEUE_STATS_SQL);
+      return transaction.raw<{ rows: EagleSyncQueueStatsRow[] }>(FETCH_SYNC_QUEUE_STATS_SQL);
     });
 
     return {
-      queuedRowCount: Number(eagleSyncQueueStatsRow.queued_row_count),
-      failedRowCount: Number(eagleSyncQueueStatsRow.failed_row_count),
-      oldestFreshRowAgeSeconds: eagleSyncQueueStatsRow.oldest_fresh_row_age_seconds ?? undefined,
+      queuedRowCount: Number(syncQueueStatsRow.queued_row_count),
+      failedRowCount: Number(syncQueueStatsRow.failed_row_count),
+      oldestFreshRowAgeSeconds: syncQueueStatsRow.oldest_fresh_row_age_seconds ?? undefined,
       fetchedAt: Date.now(),
     };
   }
@@ -171,7 +177,6 @@ export class EagleRowSync {
    * no reliable way to tell that interruption from a genuine failure, so errors during shutdown are logged too.
    */
   private logError(message: string, error: unknown): void {
-    const shutdownNote = this.shutdownSignal.aborted ? ' during shutdown' : '';
-    logger.warn(`${message}${shutdownNote}: ${formatErrorSummary(error)}`);
+    logger.warn(`${message}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
   }
 }

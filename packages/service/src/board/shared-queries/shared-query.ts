@@ -1,9 +1,9 @@
-import equal from 'fast-deep-equal';
+import deepEqual from 'fast-deep-equal';
 import { getRequiredWalPosition, hasReachedWalPosition } from '../../database/wal/wal-position.utils';
 import type { WalPosition } from '../../database/wal/wal-position.types';
 import type { QueryDependencies } from '../query/query-dependencies.types';
-import type { QueryChangeListener } from './query-change-notifier.types';
-import { FETCH_RETRY_DELAY_MS } from '../../database/database-query-fetcher/database-query-fetcher.constants';
+import type { ChangeNotifiedQuery } from './query-change-notifier.types';
+import { FAILED_FETCH_RETRY_DELAY_MS } from '../../database/database-query-fetcher/database-query-fetcher.constants';
 import type {
   SharedQueryContext,
   SharedQueryFetchResult,
@@ -14,13 +14,14 @@ import type {
 /**
  * One result and one database fetch shared by every result listener of the same board, count or filter-options
  * query. A matching database change, or recovery from missed changes, raises the WAL position its next fetch must
- * include, then a fetch starts at once unless one is running or a retry is waiting. A failed fetch is retried after FETCH_RETRY_DELAY_MS.
+ * include, then a fetch starts at once unless one is running or a retry is waiting. After a failed fetch, another
+ * attempt is scheduled after FAILED_FETCH_RETRY_DELAY_MS, when fetching is available.
  * The query is disposed as soon as its last result listener leaves.
  */
-export class SharedQuery<QueryResult> implements QueryChangeListener {
-  private readonly resultListeners = new Set<SharedQueryResultListener<QueryResult>>();
-  /** The latest changed result. */
-  private savedResult?: QueryResult;
+// `undefined` marks a query without a result yet, so a result type must exclude it.
+export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements ChangeNotifiedQuery {
+  private readonly resultListeners = new Set<SharedQueryResultListener<TQueryResult>>();
+  private latestResult?: TQueryResult;
   /** Pending invalidation: the next fetch must include at least this position. */
   private requiredWalPosition?: WalPosition;
   /** The newest change the last successful fetch may show; later fetches must not go back before it. */
@@ -28,11 +29,11 @@ export class SharedQuery<QueryResult> implements QueryChangeListener {
   /** Set from the start of a fetch until its database work has settled, also after cancellation. */
   private fetchAbortController?: AbortController;
   /** Set while a failed fetch waits for its retry; changes meanwhile only raise the requirements. */
-  private retryTimer?: NodeJS.Timeout;
+  private fetchRetryTimer?: NodeJS.Timeout;
   private isDisposed = false;
 
   constructor(
-    private readonly options: SharedQueryOptions<QueryResult>,
+    private readonly options: SharedQueryOptions<TQueryResult>,
     private readonly context: SharedQueryContext,
   ) {}
 
@@ -44,17 +45,17 @@ export class SharedQuery<QueryResult> implements QueryChangeListener {
     return this.resultListeners.size;
   }
 
-  // A count of zero is a saved result, so absence is checked explicitly.
+  // A count of zero is a valid latest result, so absence is checked explicitly.
   private get isFetchRequired(): boolean {
-    return this.savedResult === undefined || this.requiredWalPosition !== undefined;
+    return this.latestResult === undefined || this.requiredWalPosition !== undefined;
   }
 
-  addResultListener(listener: SharedQueryResultListener<QueryResult>): () => void {
+  addResultListener(listener: SharedQueryResultListener<TQueryResult>): () => void {
     this.resultListeners.add(listener);
 
     try {
-      if (this.savedResult !== undefined) {
-        listener(this.savedResult);
+      if (this.latestResult !== undefined) {
+        listener(this.latestResult);
       }
     } catch (error) {
       this.removeResultListener(listener);
@@ -66,7 +67,7 @@ export class SharedQuery<QueryResult> implements QueryChangeListener {
     return () => this.removeResultListener(listener);
   }
 
-  /** Records a position the next fetch must include, then fetches if possible; the saved result is kept. */
+  /** Records a position the next fetch must include, then fetches if possible. */
   invalidate(requiredWalPosition: WalPosition): void {
     this.requiredWalPosition = getRequiredWalPosition(this.requiredWalPosition, requiredWalPosition);
     this.fetchIfRequired();
@@ -84,24 +85,23 @@ export class SharedQuery<QueryResult> implements QueryChangeListener {
     if (this.isDisposed) return;
 
     this.isDisposed = true;
-    clearTimeout(this.retryTimer);
-    this.retryTimer = undefined;
+    clearTimeout(this.fetchRetryTimer);
+    this.fetchRetryTimer = undefined;
     this.fetchAbortController?.abort();
     this.resultListeners.clear();
-    this.context.queryChangeNotifier.unregisterQuery(this);
-    this.savedResult = undefined;
+    this.latestResult = undefined;
     this.options.onDisposed();
   }
 
-  private removeResultListener(listener: SharedQueryResultListener<QueryResult>): void {
+  private removeResultListener(listener: SharedQueryResultListener<TQueryResult>): void {
     if (this.resultListeners.delete(listener) && !this.resultListeners.size) this.dispose();
   }
 
   /** Starts a fetch at once when one is required and none is running or waiting for its retry. */
   private fetchIfRequired(): void {
-    if (this.isDisposed || this.fetchAbortController || this.retryTimer || !this.isFetchRequired) return;
+    if (this.isDisposed || this.fetchAbortController || this.fetchRetryTimer || !this.isFetchRequired) return;
     // The resume notification calls this again once fetching is possible.
-    if (!this.context.canFetchQueryResult()) return;
+    if (!this.context.isQueryFetchAllowed()) return;
 
     // Fetch errors are handled inside; this logs an error escaping that handling.
     this.fetchAndProcessResult().catch((error) => this.context.logQueryError(error));
@@ -109,15 +109,16 @@ export class SharedQuery<QueryResult> implements QueryChangeListener {
 
   /** The retry uses the requirements current when it runs. */
   private retryFailedFetchAfterDelay(): void {
-    this.retryTimer = setTimeout(() => {
-      this.retryTimer = undefined;
+    this.fetchRetryTimer = setTimeout(() => {
+      this.fetchRetryTimer = undefined;
       this.fetchIfRequired();
-    }, FETCH_RETRY_DELAY_MS);
+    }, FAILED_FETCH_RETRY_DELAY_MS);
   }
 
   /**
    * Assigns the fetch controller before its first await, so no second fetch starts meanwhile. A fetch aborted by
-   * disposal neither logs nor retries.
+   * disposal neither logs nor retries. Neither does one that fails while fetching is not allowed, such as a read
+   * cancelled by service shutdown: the resume notification starts the next fetch.
    */
   private async fetchAndProcessResult(): Promise<void> {
     if (this.lastFetchedQueryWalPosition) {
@@ -138,7 +139,7 @@ export class SharedQuery<QueryResult> implements QueryChangeListener {
 
       if (!abortController.signal.aborted) this.onQueryResultFetched(fetchResult);
     } catch (error) {
-      if (abortController.signal.aborted) return;
+      if (abortController.signal.aborted || !this.context.isQueryFetchAllowed()) return;
 
       this.retryFailedFetchAfterDelay();
       this.context.logQueryError(error);
@@ -150,7 +151,7 @@ export class SharedQuery<QueryResult> implements QueryChangeListener {
   }
 
   /** Updates the dependency keys and WAL requirements, then saves and sends the result if it changed. */
-  private onQueryResultFetched(fetchResult: SharedQueryFetchResult<QueryResult>): void {
+  private onQueryResultFetched(fetchResult: SharedQueryFetchResult<TQueryResult>): void {
     // Only preset expansion returns keys. Changes matching new keys may have been sent during the fetch, before those
     // keys were registered.
     if (
@@ -164,7 +165,7 @@ export class SharedQuery<QueryResult> implements QueryChangeListener {
       }
     }
     const hasResultChanged =
-      this.savedResult === undefined || !equal(this.savedResult, fetchResult.queryResult);
+      this.latestResult === undefined || !deepEqual(this.latestResult, fetchResult.queryResult);
     // The fetch included every change required when it started; later changes may postdate its snapshot.
     if (hasReachedWalPosition(fetchResult.readWalPosition, this.requiredWalPosition)) {
       this.requiredWalPosition = undefined;
@@ -174,7 +175,7 @@ export class SharedQuery<QueryResult> implements QueryChangeListener {
 
     if (!hasResultChanged) return;
 
-    this.savedResult = fetchResult.queryResult;
+    this.latestResult = fetchResult.queryResult;
     this.notifyResultListeners(fetchResult.queryResult);
   }
 
@@ -182,7 +183,7 @@ export class SharedQuery<QueryResult> implements QueryChangeListener {
    * Iterates the live listener set: a listener removed during notification is skipped, and disposal clears the set,
    * which ends the loop. No listener is added synchronously during notification (listeners only store the result).
    */
-  private notifyResultListeners(queryResult: QueryResult): void {
+  private notifyResultListeners(queryResult: TQueryResult): void {
     for (const listener of this.resultListeners) {
       try {
         listener(queryResult);

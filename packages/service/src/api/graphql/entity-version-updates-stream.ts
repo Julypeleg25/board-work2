@@ -13,7 +13,7 @@ export class EntityVersionUpdatesStream
 {
   private readonly pendingEntityVersionsById = new Map<string, string | null>();
 
-  addPendingEntityVersion(entityId: string, version: string | null): void {
+  setPendingEntityVersion(entityId: string, version: string | null): void {
     this.pendingEntityVersionsById.set(entityId, version);
   }
 
@@ -30,10 +30,13 @@ export class EntityVersionUpdatesStream
   protected getNextUpdate(): EntityVersionChange[] | undefined {
     if (!this.pendingEntityVersionsById.size) return;
 
-    const entityVersions = Array.from(this.pendingEntityVersionsById, ([id, version]) => ({ id, version }));
+    const entityVersionChanges = Array.from(
+      this.pendingEntityVersionsById,
+      ([id, version]) => ({ id, version }),
+    );
     this.pendingEntityVersionsById.clear();
 
-    return entityVersions;
+    return entityVersionChanges;
   }
 
   protected clearPendingUpdates(): void {

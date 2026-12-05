@@ -1,7 +1,5 @@
 export const POLL_RETRY_DELAY_MS = 1_000;
 
-export const POLL_ERROR_LOG_INTERVAL_MS = 10_000;
-
 export const CHANGE_POLL_STATUS = {
   SUCCESS: 'success',
   FAILED: 'failed',

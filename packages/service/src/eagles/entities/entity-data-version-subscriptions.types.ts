@@ -11,7 +11,7 @@ export type CurrentEntityVersion = string | null | undefined;
 /** A connection's entityVersionChanges stream. Its methods never call back into the subscriptions, except `close`. */
 export interface EntityVersionUpdateStream {
   /** Keeps the latest version per entity until the stream's reader takes the pending versions. */
-  addPendingEntityVersion(entityId: string, version: string | null): void;
+  setPendingEntityVersion(entityId: string, version: string | null): void;
   /** Hands the pending versions to a waiting reader as one update; without one, its next read takes them. */
   notifyPendingVersions(): void;
   /** Drops pending versions that are no longer relevant (unsubscribed, or resubscribed with a new client version). */

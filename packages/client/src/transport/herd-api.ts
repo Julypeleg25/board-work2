@@ -5,10 +5,10 @@ import type {
   BoardCountEvent,
   BoardCountQuery,
   BoardQuery,
-  BoardSnapshotEvent,
+  BoardResultEvent,
   EagleEntity,
   EntityVersionChange,
-  EntityVersionSubscriptionAck,
+  EntityVersionSubscriptionResponse,
   EntityVersionSubscriptionRequest,
   FilterOptions,
   FilterOptionsQuery,
@@ -116,8 +116,8 @@ export class HerdApi {
     return this.socket.state$;
   }
 
-  boardEvents(boardId: string, query: BoardQuery): Observable<BoardSnapshotEvent> {
-    return this.subscribeUntilDisposed<BoardSnapshotEvent>(
+  boardEvents(boardId: string, query: BoardQuery): Observable<BoardResultEvent> {
+    return this.subscribeUntilDisposed<BoardResultEvent>(
       BOARD_SUBSCRIPTION,
       { boardId, query },
       'board',
@@ -388,7 +388,7 @@ export class HerdApi {
       return this.eagleViewsReceivingChanges.size;
     }
     try {
-      const { subscribedEntityCount } = await this.socket.execute<EntityVersionSubscriptionAck>(
+      const { subscribedEntityCount } = await this.socket.execute<EntityVersionSubscriptionResponse>(
         UPDATE_ENTITY_VERSION_SUBSCRIPTIONS_MUTATION,
         {
           entitiesToWatch: [...entitiesToWatchById.values()],

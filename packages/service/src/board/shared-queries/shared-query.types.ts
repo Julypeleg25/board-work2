@@ -2,16 +2,13 @@ import type { WalPosition } from '../../database/wal/wal-position.types';
 import type { QueryDependencies } from '../query/query-dependencies.types';
 import type { QueryChangeNotifier } from './query-change-notifier';
 
-/**
- * Receives the saved complete result when it joins, then each changed complete result; it must not modify them.
- * One query fetches at a time and drops a fetch aborted by disposal, so results arrive in fetch order.
- */
-export type SharedQueryResultListener<QueryResult> = (queryResult: QueryResult) => void;
+/** Receives the latest complete result on subscription and after each changed result. */
+export type SharedQueryResultListener<TQueryResult> = (queryResult: TQueryResult) => void;
 
 /** One read-database fetch of a shared query, from one snapshot. */
-export interface SharedQueryFetchResult<QueryResult> {
+export interface SharedQueryFetchResult<TQueryResult> {
   /** Never `undefined`; owned by the shared query once returned and never modified afterwards. */
-  readonly queryResult: QueryResult;
+  readonly queryResult: TQueryResult;
   /** The snapshot certainly includes every change up to this position. */
   readonly readWalPosition: WalPosition;
   /** The snapshot includes no change after this position; later fetches must include at least this much. */
@@ -23,22 +20,22 @@ export interface SharedQueryFetchResult<QueryResult> {
   readonly dependencyKeys?: readonly string[];
 }
 
-/** What makes one shared query distinct from the others. */
-export interface SharedQueryOptions<QueryResult> {
+/** Configuration and callbacks for one individual shared query. */
+export interface SharedQueryOptions<TQueryResult> {
   readonly queryDependencies: QueryDependencies;
   fetchQueryResult(
     requiredWalPosition: WalPosition | undefined,
     signal: AbortSignal,
-  ): Promise<SharedQueryFetchResult<QueryResult>>;
-  /** Called once, after the query released its dependency keys and saved result. */
+  ): Promise<SharedQueryFetchResult<TQueryResult>>;
+  /** Called once, after the query released its latest result; the registry unregisters its dependency keys here. */
   onDisposed(): void;
 }
 
 /** What every shared query of the registry uses. */
 export interface SharedQueryContext {
-  readonly queryChangeNotifier: QueryChangeNotifier;
+  readonly queryChangeNotifier: Pick<QueryChangeNotifier, 'updateDependencyKeys'>;
   /** False while the change monitor is behind or unavailable, or the service is stopping. */
-  canFetchQueryResult(): boolean;
+  isQueryFetchAllowed(): boolean;
   /** The WAL requirement for the monitor's baseline and changes sent to listeners. */
   getLastNotifiedWalPosition(): WalPosition | undefined;
   /** Logs a failed fetch or a failed result listener; it never throws. */

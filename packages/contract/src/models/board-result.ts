@@ -35,7 +35,7 @@ export interface BoardResult {
   readonly groups: Readonly<Record<string, BoardGroup>>;
 }
 
-export interface BoardSnapshotEvent {
+export interface BoardResultEvent {
   kind: 'snapshot';
   boardId: string;
   /** The complete result; each event replaces the previous one. */

@@ -3,7 +3,7 @@ export interface EagleRowSyncConfig {
   readonly statementTimeoutMs: number;
 }
 
-/** Statistics of `board.eagle_sync_queue` at the last successful fetch. */
+/** Statistics of `board.eagle_sync_queue` from the last successful fetch. */
 export interface EagleSyncQueueStats {
   readonly queuedRowCount: number;
   /**
@@ -11,15 +11,17 @@ export interface EagleSyncQueueStats {
    * sync failed in a source write is not counted until a queued attempt fails too.
    */
   readonly failedRowCount: number;
-  /** Age of the oldest row that has not failed yet; undefined when there is none. */
+  /** Age of the oldest queued row with no previous failed attempts; undefined when none qualify. */
   readonly oldestFreshRowAgeSeconds?: number;
+  /** Completion time of this successful statistics fetch. */
   readonly fetchedAt: number;
 }
 
+/** Diagnostic snapshot returned by health reporting. */
 export interface EagleRowSyncHealth {
-  readonly healthy: boolean;
-  readonly queuedRowCount?: number;
-  readonly failedRowCount?: number;
-  readonly oldestFreshRowAgeSeconds?: number;
-  readonly fetchedAt?: number;
+  isHealthy: boolean;
+  queuedRowCount?: number;
+  failedRowCount?: number;
+  oldestFreshRowAgeSeconds?: number;
+  fetchedAt?: number;
 }

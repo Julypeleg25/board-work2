@@ -9,8 +9,6 @@ export interface SharedBoardSelection {
    * are already read-only in `Selection`; `Readonly` also covers its fields. Not frozen at runtime.
    */
   readonly selection: Readonly<Selection>;
-  /** Selection keys before preset expansion; a query's fetched keys replace them for that query only. */
-  readonly initialDependencyKeys: readonly string[];
   /** Distinct shared queries using this selection; only `SharedBoardSelections` changes it. */
   queryCount: number;
 }

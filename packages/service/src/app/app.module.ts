@@ -5,8 +5,8 @@ import { GraphQLModule } from '@nestjs/graphql';
 import GraphQLJSON from 'graphql-type-json';
 import { GRAPHQL_PATH } from '../api/graphql/graphql.constants';
 import { createHttpGraphQLContext } from '../api/graphql/graphql-http-context.utils';
-import { formatGraphQLHttpError } from '../api/graphql/graphql-errors.utils';
-import { GraphQLSocketServer } from '../api/graphql/graphql-socket-server';
+import { formatHttpGraphQLError } from '../api/graphql/graphql-errors.utils';
+import { GraphQLWebSocketServer } from '../api/graphql/graphql-websocket-server';
 import { ConfigModule } from '../config/config.module';
 import type { ServiceConfig } from '../config/service-config.types';
 import { EaglesModule } from './eagles.module';
@@ -22,8 +22,8 @@ export class AppModule {
           driver: ApolloDriver,
           path: GRAPHQL_PATH,
           includeStacktraceInErrorResponses: false,
-          // Apollo keeps unexpected error messages; WebSocket results are formatted in GraphQLSocketServer.
-          formatError: formatGraphQLHttpError,
+          // Apollo keeps unexpected error messages; WebSocket results are formatted in GraphQLWebSocketServer.
+          formatError: formatHttpGraphQLError,
           context: createHttpGraphQLContext,
           typePaths: [join(__dirname, '..', 'api', 'graphql', '*.graphql')],
           resolvers: {
@@ -32,7 +32,7 @@ export class AppModule {
         }),
         EaglesModule,
       ],
-      providers: [GraphQLSocketServer],
+      providers: [GraphQLWebSocketServer],
     };
   }
 }

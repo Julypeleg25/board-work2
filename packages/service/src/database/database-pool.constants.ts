@@ -1,15 +1,15 @@
-export const IDLE_IN_TRANSACTION_TIMEOUT_MS = 60_000;
+export const IDLE_TRANSACTION_TIMEOUT_MS = 60_000;
 
 /**
- * Provisional session tuning retained from the existing service. PostgreSQL applies it to each sort or hash
- * operation of a statement; it is not a total query, connection or Node.js memory limit.
+ * PostgreSQL applies this to each sort or hash operation of a statement; it is not a total query, connection or Node.js
+ * memory limit.
  */
 export const WORK_MEM = '16MB';
 
 /** PostgreSQL 14 on Linux checks for a disconnected client during a statement instead of waiting for socket I/O. */
 export const CLIENT_CONNECTION_CHECK_INTERVAL_MS = 1_000;
 
-export const DATABASE_APPLICATION_NAMES = {
+export const DATABASE_POOL_NAMES = {
   READ: 'herd-board-read',
   CHANGE_MONITOR: 'herd-board-change-monitor',
   WRITE: 'herd-board-write',

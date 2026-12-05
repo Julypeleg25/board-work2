@@ -14,20 +14,20 @@ export const readChangeLog = async (
   transaction: Knex.Transaction,
   previousReadPosition?: ChangeLogReadPosition,
 ): Promise<ChangeLogReadResult> => {
-  const changeLogState = await readChangeLogState(transaction, previousReadPosition);
+  const readState = await readChangeLogState(transaction, previousReadPosition);
   // Unread rows may be gone: the current snapshot becomes the new read position, and the WAL position sampled after it
   // is the requirement for fetching every active result again. It also lets the monitor check the database history.
-  if (changeLogState.hasMissedChanges) {
+  if (readState.hasMissedChanges) {
     return {
       kind: CHANGE_LOG_READ_RESULT.MISSED_CHANGES,
-      nextReadPosition: changeLogState.readPosition,
+      nextReadPosition: readState.readPosition,
       requiredWalPosition: await readPrimaryWalPosition(transaction),
     };
   }
 
   // An unchanged native transaction snapshot needs no additional change-log row read.
-  const rows =
-    !!previousReadPosition && previousReadPosition !== changeLogState.readPosition
+  const changeLogRows =
+    !!previousReadPosition && previousReadPosition !== readState.readPosition
       ? await readChangeLogRows(transaction, previousReadPosition)
       : [];
 
@@ -36,8 +36,8 @@ export const readChangeLog = async (
 
   return {
     kind: CHANGE_LOG_READ_RESULT.READ,
-    changes: rows.map(toChangeEvent),
-    nextReadPosition: changeLogState.readPosition,
+    changes: changeLogRows.map(toChangeEvent),
+    nextReadPosition: readState.readPosition,
     requiredWalPosition,
   };
 };

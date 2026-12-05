@@ -7,7 +7,6 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 import { SharedQueryRegistry } from '../board/shared-queries/shared-query-registry';
-import { formatErrorSummary } from '../common/error-log.utils';
 import { EagleRowSync } from '../database/eagle-row-sync/eagle-row-sync';
 import { ChangeLogCleanup } from '../database/change-log/change-log-cleanup';
 import { DatabaseChangeMonitor } from '../database/change-log/database-change-monitor';
@@ -38,14 +37,14 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
   async onApplicationBootstrap(): Promise<void> {
     try {
       this.changeMonitorUnsubscribeCallbacks.push(
-        this.databaseChangeMonitor.onDatabaseChanges((batch) =>
-          this.sharedQueryRegistry.notifyAffectedQueries(batch),
+        this.databaseChangeMonitor.onDatabaseChanges((notification) =>
+          this.sharedQueryRegistry.notifyAffectedQueries(notification),
         ),
       );
 
       this.changeMonitorUnsubscribeCallbacks.push(
-        this.databaseChangeMonitor.onDatabaseChanges((batch) =>
-          this.entityDataVersionSubscriptions.onDatabaseChanges(batch),
+        this.databaseChangeMonitor.onDatabaseChanges((notification) =>
+          this.entityDataVersionSubscriptions.onDatabaseChanges(notification),
         ),
       );
 
@@ -62,7 +61,9 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
       );
 
       this.changeMonitorUnsubscribeCallbacks.push(
-        this.databaseChangeMonitor.onResumeFetches(() => this.sharedQueryRegistry.resumePendingQueries()),
+        this.databaseChangeMonitor.onResumeFetches(() =>
+          this.sharedQueryRegistry.resumePendingQueryFetches(),
+        ),
       );
 
       this.changeMonitorUnsubscribeCallbacks.push(
@@ -82,7 +83,8 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
       } catch (cleanupError) {
         process.exitCode = 1;
         this.logger.error(
-          `Startup lifecycle cleanup failed: ${formatErrorSummary(cleanupError)}`,
+          'Startup lifecycle cleanup failed',
+          cleanupError instanceof Error ? (cleanupError.stack ?? cleanupError.message) : String(cleanupError),
         );
       }
 
@@ -110,11 +112,11 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
     this.databaseWriteShutdownController.abort();
 
     const stoppingEagleRowSync = this.stopAndLogFailure('Eagle row sync', () =>
-      this.eagleRowSync.waitForShutdown(),
+      this.eagleRowSync.waitForSyncToStop(),
     );
 
     const stoppingChangeLogCleanup = this.stopAndLogFailure('Change-log cleanup', () =>
-      this.changeLogCleanup.waitForShutdown(),
+      this.changeLogCleanup.waitForCleanupToStop(),
     );
 
     for (const unsubscribe of this.changeMonitorUnsubscribeCallbacks.splice(0)) {
@@ -126,9 +128,7 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
       stoppingEagleRowSync,
       stoppingChangeLogCleanup,
 
-      this.stopAndLogFailure('Shared query registry', () =>
-        this.sharedQueryRegistry.disposeAllQueries(),
-      ),
+      this.stopAndLogFailure('Shared query registry', () => this.sharedQueryRegistry.disposeAllQueries()),
 
       this.stopAndLogFailure('Entity data version subscriptions', () =>
         this.entityDataVersionSubscriptions.shutdown(),
@@ -136,16 +136,16 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
     ]);
   }
 
-  private async stopAndLogFailure(
-    componentName: string,
-    stop: () => void | Promise<void>,
-  ): Promise<void> {
+  private async stopAndLogFailure(componentName: string, stop: () => void | Promise<void>): Promise<void> {
     try {
       await stop();
     } catch (error) {
       process.exitCode = 1;
 
-      this.logger.error(`${componentName} shutdown failed: ${formatErrorSummary(error)}`);
+      this.logger.error(
+        `${componentName} shutdown failed`,
+        error instanceof Error ? (error.stack ?? error.message) : String(error),
+      );
     }
   }
 }
