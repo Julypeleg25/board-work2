@@ -7,7 +7,9 @@ import {
   type FilterOptions,
   type FilterOptionsQuery,
   hasSelectionFields,
-  normalizeBoardFilters,
+  normalizeBoardCountQuery,
+  normalizeBoardQuery,
+  normalizeSelectionQuery,
 } from '@herd/contract';
 import { createDatabaseReadCancellationError } from '../../database/database-read.errors';
 import type { DatabaseChangeMonitor } from '../../database/change-log/database-change-monitor';
@@ -104,11 +106,8 @@ export class SharedQueryRegistry {
   subscribeToBoardResults(query: BoardQuery, listener: SharedQueryResultListener<BoardResult>): () => void {
     const sharedSelection = this.sharedBoardSelections.getOrCreateSelection(query.selection);
     const normalizedQuery: BoardQuery = {
-      herdEnvironment: query.herdEnvironment,
+      ...normalizeBoardQuery(query),
       selection: sharedSelection.selection,
-      filters: normalizeBoardFilters(query.filters),
-      groupBy: [...query.groupBy],
-      sort: { ...query.sort },
     };
 
     return this.subscribeToQuery(
@@ -129,9 +128,8 @@ export class SharedQueryRegistry {
   subscribeToBoardCount(query: BoardCountQuery, listener: SharedQueryResultListener<number>): () => void {
     const sharedSelection = this.sharedBoardSelections.getOrCreateSelection(query.selection);
     const normalizedQuery: BoardCountQuery = {
-      herdEnvironment: query.herdEnvironment,
+      ...normalizeBoardCountQuery(query),
       selection: sharedSelection.selection,
-      filters: normalizeBoardFilters(query.filters),
     };
 
     return this.subscribeToQuery(
@@ -158,7 +156,7 @@ export class SharedQueryRegistry {
   ): () => void {
     const sharedSelection = this.sharedBoardSelections.getOrCreateSelection(query.selection);
     const normalizedQuery: FilterOptionsQuery = {
-      herdEnvironment: query.herdEnvironment,
+      ...normalizeSelectionQuery(query),
       selection: sharedSelection.selection,
     };
 
@@ -178,7 +176,9 @@ export class SharedQueryRegistry {
 
         return {
           queryDependencies: getFilterOptionsDependencies(normalizedQuery.selection),
-          dependencyKeys: toFilterOptionsDependencyKeys(getSelectionDependencyKeys(normalizedQuery.selection)),
+          dependencyKeys: toFilterOptionsDependencyKeys(
+            getSelectionDependencyKeys(normalizedQuery.selection),
+          ),
           fetchQueryResult: async (requiredWalPosition, signal) => {
             const fetchResult = await this.boardQueryFetcher.fetchFilterOptions(
               normalizedQuery,
