@@ -1,9 +1,9 @@
-import { affectedResultsByImpactCode, changeKindsByCode, changeOperationByCode } from './change-event.constants';
+import { changeKindByCode, changeOperationByCode, queryTypesByImpact } from './change-event.constants';
 import type { ChangeEvent } from './change-event.types';
 import type { ChangeLogRow } from './change-log.queries.types';
 
 export const toChangeEvent = (row: ChangeLogRow): ChangeEvent => {
-  const kind = changeKindsByCode.get(row.kind);
+  const kind = changeKindByCode.get(row.kind);
   if (!kind) {
     throw new Error(`Unknown database change kind: ${row.kind}`);
   }
@@ -13,8 +13,8 @@ export const toChangeEvent = (row: ChangeLogRow): ChangeEvent => {
     throw new Error(`Unknown database change operation: ${row.operation}`);
   }
 
-  const affectedResults = affectedResultsByImpactCode.get(row.impact);
-  if (!affectedResults) {
+  const affectedQueryTypes = queryTypesByImpact.get(row.impact);
+  if (!affectedQueryTypes) {
     throw new Error(`Unknown database change impact: ${row.impact}`);
   }
 
@@ -23,7 +23,7 @@ export const toChangeEvent = (row: ChangeLogRow): ChangeEvent => {
     entityId: row.eagle_id,
     operation,
     changeKeys: row.keys,
-    affectedResults,
+    affectedQueryTypes,
     changedFields: row.changed_fields,
     sourceTable: row.source_table,
   };

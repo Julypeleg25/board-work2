@@ -3,15 +3,14 @@ import type { ChangeLogCleanupHealth } from '../../database/change-log/change-lo
 import type { EagleRowSyncHealth } from '../../database/eagle-row-sync/eagle-row-sync.types';
 
 export interface HealthCheckResponse {
-  readonly status: 'ok';
+  status: 'ok';
 }
 
-// Used only for diagnostic health reporting.
 export interface DependencyHealthResponse {
-  readonly healthy: boolean;
-  readonly isShuttingDown: boolean;
-  readonly walHistoryChanged: boolean;
-  readonly databaseChangeMonitorHealth: DatabaseChangeMonitorHealth;
-  readonly eagleRowSyncHealth: EagleRowSyncHealth;
-  readonly changeLogCleanupHealth: ChangeLogCleanupHealth;
+  isHealthy: boolean;
+  isShuttingDown: boolean;
+  hasWalSourceChanged: boolean;
+  databaseChangeMonitorHealth: DatabaseChangeMonitorHealth;
+  eagleRowSyncHealth: EagleRowSyncHealth;
+  changeLogCleanupHealth: ChangeLogCleanupHealth;
 }

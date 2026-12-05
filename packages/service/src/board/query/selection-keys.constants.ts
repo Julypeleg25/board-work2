@@ -16,8 +16,8 @@ export const SELECTION_KEY_PREFIX = {
 export type SelectionKeyPrefix = (typeof SELECTION_KEY_PREFIX)[keyof typeof SELECTION_KEY_PREFIX];
 
 /**
- * Written for table-wide direct source-row events (every otter change that filter options read); matches queries that
- * show selected labels and filter-options queries.
+ * Written for table-wide direct source-row events (every otter change that filter options read, logged with
+ * FILTER_OPTIONS impact only); only filter-options queries register it.
  */
 export const ALL_DIRECT_SOURCE_ROWS_KEY = 'options:*';
 

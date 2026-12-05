@@ -12,8 +12,8 @@ export interface DatabaseQueryFetchOptions {
 /** A query result with conservative lower and upper WAL visibility boundaries. */
 export interface DatabaseQueryFetchResult<TResult> {
   readonly queryResult: TResult;
-  /** WAL position verified before opening the transaction: a conservative lower visibility boundary. */
+  /** Read-database replay position sampled before opening the transaction; a lower visibility boundary. */
   readonly readWalPosition: WalPosition;
-  /** WAL position sampled when establishing the query's snapshot: a conservative upper visibility boundary. */
+  /** Read-database replay position sampled by the transaction's first statement; an upper boundary for its snapshot. */
   readonly queryWalPosition: WalPosition;
 }

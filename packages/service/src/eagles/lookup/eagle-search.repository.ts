@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Knex } from 'knex';
 import type { Selection } from '@herd/contract';
 import { fetchPresetSelection } from '../../board/query/preset-selection';
-import { toKnexBinding } from '../../database/sql-parameters';
+import { asKnexBinding } from '../../database/sql-parameters';
 import { buildEagleIdsBySelectionStatement, FIND_EAGLE_IDS_BY_MOOSE_CODE_SQL } from './eagle-search.queries';
 
 interface EagleIdRow {
@@ -29,7 +29,7 @@ export class EagleSearchRepository {
     transaction: Knex.Transaction,
   ): Promise<string[]> {
     const { rows } = await transaction.raw<{ rows: EagleIdRow[] }>(FIND_EAGLE_IDS_BY_MOOSE_CODE_SQL, [
-      toKnexBinding(eagleIds),
+      asKnexBinding(eagleIds),
       searchText,
     ]);
 

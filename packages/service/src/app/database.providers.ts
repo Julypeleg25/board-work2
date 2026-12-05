@@ -3,7 +3,7 @@ import { SERVICE_CONFIG } from '../config/config.tokens';
 import type { ServiceConfig } from '../config/service-config.types';
 import { createDatabasePool } from '../database/database-pool.factory';
 import {
-  DATABASE_APPLICATION_NAMES,
+  DATABASE_POOL_NAMES,
   MAX_CHANGE_MONITOR_CONNECTIONS,
   MAX_WRITE_CONNECTIONS,
 } from '../database/database-pool.constants';
@@ -28,7 +28,7 @@ export const DATABASE_PROVIDERS: Provider[] = [
         maxConnections: database.readPoolMax,
         acquireTimeoutMs: database.acquireTimeoutMs,
         statementTimeoutMs: database.readStatementTimeoutMs,
-        applicationName: DATABASE_APPLICATION_NAMES.READ,
+        applicationName: DATABASE_POOL_NAMES.READ,
       }),
   },
   {
@@ -40,7 +40,7 @@ export const DATABASE_PROVIDERS: Provider[] = [
         maxConnections: MAX_CHANGE_MONITOR_CONNECTIONS,
         acquireTimeoutMs: database.acquireTimeoutMs,
         statementTimeoutMs: database.changeMonitorStatementTimeoutMs,
-        applicationName: DATABASE_APPLICATION_NAMES.CHANGE_MONITOR,
+        applicationName: DATABASE_POOL_NAMES.CHANGE_MONITOR,
       }),
   },
   {
@@ -55,7 +55,7 @@ export const DATABASE_PROVIDERS: Provider[] = [
         maxConnections: MAX_WRITE_CONNECTIONS,
         acquireTimeoutMs: database.acquireTimeoutMs,
         statementTimeoutMs: eagleRowSync.statementTimeoutMs,
-        applicationName: DATABASE_APPLICATION_NAMES.WRITE,
+        applicationName: DATABASE_POOL_NAMES.WRITE,
         shutdownSignal: databaseWriteShutdownController.signal,
       }),
   },

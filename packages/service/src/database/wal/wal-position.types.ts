@@ -1,5 +1,5 @@
 export interface WalPosition {
-  /** PostgreSQL system identifier and timeline ID, joined with '/'. */
-  readonly walHistoryId: string;
+  /** Identifies the PostgreSQL system and timeline that produced this WAL. */
+  readonly walSourceId: string;
   readonly lsn: bigint;
 }

@@ -1,7 +1,7 @@
 import { Args, Context, Mutation, Query, Resolver, Subscription } from '@nestjs/graphql';
 import type {
   EntityVersionChange,
-  EntityVersionSubscriptionAck,
+  EntityVersionSubscriptionResponse,
   EntityVersionSubscriptionRequest,
   EagleEntity,
 } from '@herd/contract';
@@ -14,7 +14,7 @@ import {
   EntityVersionStreamAlreadyActiveError,
   EntityVersionStreamRequiredError,
 } from '../../eagles/entities/entity-data-version-subscriptions.errors';
-import { entityIdsSchema, entitySubscriptionChangesSchema } from './graphql-input.schemas';
+import { entityIdsInputSchema, entitySubscriptionChangesInputSchema } from './graphql-input.schemas';
 import { parseGraphQLInput } from './graphql-input.utils';
 import { EntityVersionUpdatesStream } from './entity-version-updates-stream';
 import { ENTITY_VERSION_STREAM_ERROR_CODE } from './graphql.constants';
@@ -23,16 +23,16 @@ import { ENTITY_VERSION_STREAM_ERROR_CODE } from './graphql.constants';
 export class EagleEntityResolver {
   constructor(
     private readonly entityRepository: EagleEntityRepository,
-    private readonly entitySubscriptions: EntityDataVersionSubscriptions,
+    private readonly entityVersionSubscriptions: EntityDataVersionSubscriptions,
     private readonly databaseQueryFetcher: DatabaseQueryFetcher,
   ) {}
 
   @Query('eaglesByIds')
-  async eaglesByIds(
+  async fetchEaglesByIds(
     @Args('ids') ids: string[],
-    @Context('queryAbortSignal') queryAbortSignal: AbortSignal,
+    @Context('queryCancellationSignal') queryCancellationSignal: AbortSignal,
   ): Promise<EagleEntity[]> {
-    const eagleIds = parseGraphQLInput(entityIdsSchema, ids);
+    const eagleIds = parseGraphQLInput(entityIdsInputSchema, ids);
 
     // An empty request needs no database connection or WAL wait.
     if (!eagleIds.length) return [];
@@ -41,22 +41,24 @@ export class EagleEntityResolver {
     return this.databaseQueryFetcher.fetchQueryResult(
       (transaction) => this.entityRepository.fetchEaglesByIds(eagleIds, transaction),
       {
-        cancellationSignal: queryAbortSignal,
-        requiredWalPosition: this.entitySubscriptions.getLatestVersionWalPosition(),
+        cancellationSignal: queryCancellationSignal,
+        requiredWalPosition: this.entityVersionSubscriptions.getLatestVersionWalPosition(),
       },
     );
   }
 
   @Subscription('entityVersionChanges', {
-    resolve: (entityVersions: EntityVersionChange[]) => entityVersions,
+    resolve: (entityVersionChanges: EntityVersionChange[]) => entityVersionChanges,
   })
-  entityVersionChanges(@Context('socket') socket: WebSocket): AsyncIterableIterator<EntityVersionChange[]> {
+  subscribeToEntityVersionChanges(
+    @Context('webSocket') webSocket: WebSocket,
+  ): AsyncIterableIterator<EntityVersionChange[]> {
     const stream = new EntityVersionUpdatesStream(() =>
-      this.entitySubscriptions.closeUpdateStream(socket, stream),
+      this.entityVersionSubscriptions.closeUpdateStream(webSocket, stream),
     );
 
     try {
-      this.entitySubscriptions.openUpdateStream(socket, stream);
+      this.entityVersionSubscriptions.openUpdateStream(webSocket, stream);
     } catch (error) {
       // Nothing was registered: the stream is discarded, and an existing stream on the socket stays open.
       if (error instanceof EntityVersionStreamAlreadyActiveError) {
@@ -73,20 +75,20 @@ export class EagleEntityResolver {
 
   @Mutation('updateEntityVersionSubscriptions')
   updateEntityVersionSubscriptions(
-    @Context('socket') socket: WebSocket | undefined,
+    @Context('webSocket') webSocket: WebSocket | undefined,
     @Args('entitiesToWatch')
     entitiesToWatch: EntityVersionSubscriptionRequest[] | null | undefined,
     @Args('entityIdsToUnwatch')
     entityIdsToUnwatch: string[] | null | undefined,
-  ): EntityVersionSubscriptionAck {
-    const subscriptionChanges = parseGraphQLInput(entitySubscriptionChangesSchema, {
+  ): EntityVersionSubscriptionResponse {
+    const subscriptionChanges = parseGraphQLInput(entitySubscriptionChangesInputSchema, {
       entitiesToWatch,
       entityIdsToUnwatch,
     });
 
     try {
-      const subscribedEntityCount = this.entitySubscriptions.updateSubscribedEntities(
-        socket,
+      const subscribedEntityCount = this.entityVersionSubscriptions.updateSubscribedEntities(
+        webSocket,
         subscriptionChanges.entitiesToWatch,
         subscriptionChanges.entityIdsToUnwatch,
       );

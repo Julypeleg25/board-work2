@@ -1,4 +1,3 @@
-// Used only for metrics collection.
 import { Counter, Gauge, Histogram } from 'prom-client';
 import { CHANGE_POLL_STATUS } from '../../database/change-log/database-change-monitor.constants';
 import { CHANGE_POLL_DURATION_BUCKETS_SECONDS, FETCH_DURATION_BUCKETS_SECONDS } from './metrics.constants';
@@ -15,36 +14,36 @@ new Gauge({
   },
 });
 
-export const boardFetchDuration = new Histogram({
+export const boardFetchDurationMetric = new Histogram({
   name: 'eagles_bff_board_query_duration_seconds',
-  help: 'Total duration of board, count and filter-options fetches.',
-  labelNames: ['kind', 'outcome'] as const,
+  help: 'Duration in seconds of board, count, and filter-options query fetches, by query kind and status.',
+  labelNames: ['kind', 'status'] as const,
   buckets: FETCH_DURATION_BUCKETS_SECONDS,
   registers: [metricsRegistry],
 });
 
-export const entityVersionFetchDuration = new Histogram({
+export const entityVersionFetchDurationMetric = new Histogram({
   name: 'eagles_bff_entity_version_fetch_duration_seconds',
-  help: 'Total duration of watched entity-version fetches.',
-  labelNames: ['outcome'] as const,
+  help: 'Duration in seconds of watched entity-version fetch attempts, by status.',
+  labelNames: ['status'] as const,
   buckets: FETCH_DURATION_BUCKETS_SECONDS,
   registers: [metricsRegistry],
 });
 
-export const databaseChangePollDuration = new Histogram({
+export const databaseChangePollDurationMetric = new Histogram({
   name: 'eagles_bff_database_change_poll_duration_seconds',
-  help: 'Total duration of change-log polling attempts.',
+  help: 'Duration in seconds of each change-log polling attempt.',
   buckets: CHANGE_POLL_DURATION_BUCKETS_SECONDS,
   registers: [metricsRegistry],
 });
 
-export const databaseChangePollCount = new Counter({
+export const databaseChangePollCountMetric = new Counter({
   name: 'eagles_bff_database_change_polls_total',
-  help: 'Change-log polling attempts by status.',
+  help: 'Number of change-log polling attempts by status.',
   labelNames: ['status'] as const,
   registers: [metricsRegistry],
 });
 
 for (const status of Object.values(CHANGE_POLL_STATUS)) {
-  databaseChangePollCount.inc({ status }, 0);
+  databaseChangePollCountMetric.inc({ status }, 0);
 }

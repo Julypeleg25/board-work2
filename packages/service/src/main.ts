@@ -6,7 +6,6 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { AppModule } from './app/app.module';
 import { loadServiceConfig } from './config/service-config';
 import { ConfigurationError } from './config/service-config.errors';
-import { formatErrorSummary } from './common/error-log.utils';
 
 const logger = new Logger('ServiceStartup');
 
@@ -31,7 +30,10 @@ const bootstrap = async (): Promise<void> => {
     try {
       await app.close();
     } catch (cleanupError) {
-      logger.error(`Startup cleanup failed: ${formatErrorSummary(cleanupError)}`);
+      logger.error(
+        'Startup cleanup failed',
+        cleanupError instanceof Error ? (cleanupError.stack ?? cleanupError.message) : String(cleanupError),
+      );
     }
 
     throw error;
@@ -47,6 +49,6 @@ void bootstrap().catch((error) => {
       problems: error.problems,
     });
   } else {
-    logger.error(`Startup failed: ${formatErrorSummary(error)}`);
+    logger.error('Startup failed', error instanceof Error ? (error.stack ?? error.message) : String(error));
   }
 });

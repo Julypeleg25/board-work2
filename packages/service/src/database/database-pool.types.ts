@@ -1,5 +1,3 @@
-import type { Client } from 'pg';
-
 /** Pool and session settings; the timeouts cover separate boundaries, not a whole-query deadline. */
 export interface DatabasePoolConfig {
   readonly url: string;
@@ -13,6 +11,3 @@ export interface DatabasePoolConfig {
   /** Disconnect this pool's connections when the application requests shutdown. */
   readonly shutdownSignal?: AbortSignal;
 }
-
-/** Knex's `afterCreate` completion: an error keeps the new connection out of the pool. */
-export type ConnectionCreatedCallback = (error: Error | null, connection: Client) => void;

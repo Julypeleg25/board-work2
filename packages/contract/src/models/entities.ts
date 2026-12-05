@@ -62,7 +62,7 @@ export interface EntityVersionSubscriptionRequest {
   version?: string | null;
 }
 
-export interface EntityVersionSubscriptionAck {
+export interface EntityVersionSubscriptionResponse {
   /** Distinct entity IDs the socket subscribes to after the mutation. */
   readonly subscribedEntityCount: number;
 }

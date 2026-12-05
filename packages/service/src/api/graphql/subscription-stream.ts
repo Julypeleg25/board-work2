@@ -7,32 +7,32 @@
  * ends a waiting read with `done` and runs `onClose` exactly once. Updates are objects, so a zero count or empty
  * options are never mistaken for "nothing pending".
  */
-export abstract class SubscriptionStream<Update extends object> implements AsyncIterableIterator<Update> {
-  private resolveNextUpdate?: (result: IteratorResult<Update, undefined>) => void;
+export abstract class SubscriptionStream<TUpdate extends object> implements AsyncIterableIterator<TUpdate> {
+  private resolveNextUpdate?: (result: IteratorResult<TUpdate, undefined>) => void;
 
-  private closed = false;
+  private isClosed = false;
 
   constructor(private readonly onClose: () => void) {}
 
   /** Returns and removes the next queued update. */
-  protected abstract getNextUpdate(): Update | undefined;
+  protected abstract getNextUpdate(): TUpdate | undefined;
 
   protected abstract clearPendingUpdates(): void;
 
   /** Supplies an available update to a waiting next() call. */
   protected onUpdateAvailable(): void {
-    const resolve = this.resolveNextUpdate;
-    if (!resolve) return;
+    const resolveNextUpdate = this.resolveNextUpdate;
+    if (!resolveNextUpdate) return;
 
     const update = this.getNextUpdate();
     if (!update) return;
 
     this.resolveNextUpdate = undefined;
-    resolve({ value: update, done: false });
+    resolveNextUpdate({ value: update, done: false });
   }
 
-  async next(): Promise<IteratorResult<Update, undefined>> {
-    if (this.closed) {
+  async next(): Promise<IteratorResult<TUpdate, undefined>> {
+    if (this.isClosed) {
       return { value: undefined, done: true };
     }
 
@@ -45,7 +45,7 @@ export abstract class SubscriptionStream<Update extends object> implements Async
     return new Promise((resolve) => (this.resolveNextUpdate = resolve));
   }
 
-  async return(): Promise<IteratorResult<Update, undefined>> {
+  async return(): Promise<IteratorResult<TUpdate, undefined>> {
     this.close();
     return { value: undefined, done: true };
   }
@@ -55,15 +55,15 @@ export abstract class SubscriptionStream<Update extends object> implements Async
   }
 
   close(): void {
-    if (this.closed) return;
+    if (this.isClosed) return;
 
-    this.closed = true;
+    this.isClosed = true;
     this.clearPendingUpdates();
 
-    const resolve = this.resolveNextUpdate;
+    const resolveNextUpdate = this.resolveNextUpdate;
     this.resolveNextUpdate = undefined;
 
-    resolve?.({ value: undefined, done: true });
+    resolveNextUpdate?.({ value: undefined, done: true });
     this.onClose();
   }
 }

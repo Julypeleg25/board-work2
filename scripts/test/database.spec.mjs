@@ -13,6 +13,7 @@ import {
   sql,
   verifyCatalog,
 } from '../database.mjs';
+import { migrations } from '../hasura-migrations.mjs';
 
 const runner = (command, ...flags) =>
   spawnSync(process.execPath, ['scripts/database.mjs', command, ...flags], {
@@ -170,6 +171,33 @@ describe('disposable Herd installation and verification', { concurrency: false }
       install(sequence.board);
       await main(['build']);
     }
+    check();
+  });
+
+  it('applies the Hasura migrations in transactions to the same catalog and rolls them back', async () => {
+    assert.equal(
+      spawnSync(process.execPath, ['scripts/hasura-migrations.mjs', '--check'], { cwd: root }).status,
+      0,
+    );
+    // Hasura sends each file to the server inside one transaction: no psql commands, nothing transaction-hostile.
+    const apply = (file) => {
+      const text = readFileSync(root + file, 'utf8');
+      assert.doesNotMatch(text, /^\s*\\/m);
+      sql('BEGIN;\n' + text + '\nCOMMIT;');
+    };
+    const expected = runFile('db/checks/catalog-manifest.sql');
+    await main(['uninstall']);
+    const sourceOnly = runFile('db/checks/catalog-manifest.sql');
+    for (const migration of migrations) apply(migration + 'up.sql');
+    assert.equal(runFile('db/checks/catalog-manifest.sql'), expected);
+    for (const migration of migrations) apply(migration + 'up.sql'); // Reapplying changes nothing.
+    await main(['build']);
+    check();
+    for (const migration of [...migrations].reverse()) apply(migration + 'down.sql');
+    assert.equal(sql('SELECT count(*) FROM herd.eagle'), '5');
+    assert.equal(runFile('db/checks/catalog-manifest.sql'), sourceOnly);
+    install(sequence.board);
+    await main(['build']);
     check();
   });
 

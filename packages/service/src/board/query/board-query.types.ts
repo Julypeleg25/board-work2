@@ -2,6 +2,9 @@ import type { Knex } from 'knex';
 import type { GroupOption, BoardGroup } from '@herd/contract';
 import type { GROUP_KEY_COLUMN_PREFIX, FULL_GROUP_COUNT_COLUMN_PREFIX } from './board-query.constants';
 
+/** Live board results, closed-board counts and open filter panels' options. */
+export type BoardQueryKind = 'board' | 'count' | 'filter_options';
+
 /** The fox, owl and boar IDs the selected presets include (not the preset IDs themselves). */
 export interface ExpandedPresetSelection {
   readonly foxIds: readonly string[];

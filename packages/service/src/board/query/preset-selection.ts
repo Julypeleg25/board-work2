@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import { toKnexBinding } from '../../database/sql-parameters';
+import { asKnexBinding } from '../../database/sql-parameters';
 import { EMPTY_PRESET_SELECTION } from './board-query.constants';
 import type { ExpandedPresetSelection } from './board-query.types';
 
@@ -27,7 +27,7 @@ export const fetchPresetSelection = async (
   if (!presetIds?.length) return EMPTY_PRESET_SELECTION;
 
   const { rows } = await transaction.raw<{ rows: [ExpandedPresetSelection] }>(FETCH_PRESET_SELECTION_SQL, [
-    toKnexBinding(presetIds),
+    asKnexBinding(presetIds),
   ]);
 
   return rows[0];

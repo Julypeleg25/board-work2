@@ -1,5 +1,5 @@
 import { Args, Resolver, Subscription } from '@nestjs/graphql';
-import type { BoardCountEvent, BoardSnapshotEvent } from '@herd/contract';
+import type { BoardCountEvent, BoardResultEvent } from '@herd/contract';
 import { SharedQueryRegistry } from '../../board/shared-queries/shared-query-registry';
 import { boardCountQueryInputSchema, boardQueryInputSchema } from './graphql-input.schemas';
 import type { BoardCountQueryInput, BoardQueryInput } from './graphql-input.types';
@@ -8,19 +8,21 @@ import { subscribeToQueryUpdates } from './query-subscription.utils';
 
 @Resolver()
 export class BoardResolver {
-  constructor(private readonly sharedQueries: SharedQueryRegistry) {}
+  constructor(private readonly sharedQueryRegistry: SharedQueryRegistry) {}
 
   @Subscription('board', {
-    resolve: (event: BoardSnapshotEvent) => event,
+    resolve: (queryResult: BoardResultEvent) => queryResult,
   })
   subscribeToBoardResults(
     @Args('boardId') boardId: string,
-    @Args('query') input: BoardQueryInput,
-  ): AsyncIterableIterator<BoardSnapshotEvent> {
-    const query = parseGraphQLInput(boardQueryInputSchema, input);
+    @Args('query') queryInput: BoardQueryInput,
+  ): AsyncIterableIterator<BoardResultEvent> {
+    const query = parseGraphQLInput(boardQueryInputSchema, queryInput);
 
-    return subscribeToQueryUpdates<BoardSnapshotEvent>((listener) =>
-      this.sharedQueries.subscribeToBoardResults(query, (result) => listener({ kind: 'snapshot', boardId, result })),
+    return subscribeToQueryUpdates<BoardResultEvent>((listener) =>
+      this.sharedQueryRegistry.subscribeToBoardResults(query, (queryResult) =>
+        listener({ kind: 'snapshot', boardId, result: queryResult }),
+      ),
     );
   }
 
@@ -29,12 +31,14 @@ export class BoardResolver {
   })
   subscribeToBoardCount(
     @Args('boardId') boardId: string,
-    @Args('query') input: BoardCountQueryInput,
+    @Args('query') queryInput: BoardCountQueryInput,
   ): AsyncIterableIterator<BoardCountEvent> {
-    const query = parseGraphQLInput(boardCountQueryInputSchema, input);
+    const query = parseGraphQLInput(boardCountQueryInputSchema, queryInput);
 
     return subscribeToQueryUpdates<BoardCountEvent>((listener) =>
-      this.sharedQueries.subscribeToBoardCount(query, (total) => listener({ kind: 'count', boardId, total })),
+      this.sharedQueryRegistry.subscribeToBoardCount(query, (queryResult) =>
+        listener({ kind: 'count', boardId, total: queryResult }),
+      ),
     );
   }
 }

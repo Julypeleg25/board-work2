@@ -1,5 +1,4 @@
 import { normalizeSelection, type Selection } from '@herd/contract';
-import { getSelectionDependencyKeys } from '../query/selection-keys.utils';
 import type { SharedBoardSelection } from './shared-board-selections.types';
 import { getSelectionHash } from './shared-board-selections.utils';
 
@@ -45,11 +44,6 @@ export class SharedBoardSelections {
   }
 
   private createSelection(selection: Selection, selectionHash: string): SharedBoardSelection {
-    return {
-      selectionHash,
-      selection,
-      initialDependencyKeys: getSelectionDependencyKeys(selection),
-      queryCount: 0,
-    };
+    return { selectionHash, selection, queryCount: 0 };
   }
 }

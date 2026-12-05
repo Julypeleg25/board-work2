@@ -27,8 +27,8 @@ import { SERVICE_SHUTDOWN_CONTROLLER } from './eagles.tokens';
 const databaseChangeMonitorProvider: FactoryProvider<DatabaseChangeMonitor> = {
   provide: DatabaseChangeMonitor,
   inject: [DATABASE_CHANGE_MONITOR_POOL, SERVICE_CONFIG],
-  useFactory: (changeMonitorDatabasePool: Knex, { databaseChangeMonitor }: ServiceConfig) =>
-    new DatabaseChangeMonitor(changeMonitorDatabasePool, databaseChangeMonitor),
+  useFactory: (database: Knex, { databaseChangeMonitor }: ServiceConfig) =>
+    new DatabaseChangeMonitor(database, databaseChangeMonitor),
 };
 
 const databaseQueryFetcherProvider: FactoryProvider<DatabaseQueryFetcher> = {

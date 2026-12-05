@@ -23,7 +23,7 @@ export class DatabaseModule implements OnApplicationShutdown {
     private readonly readDatabasePool: Knex,
 
     @Inject(DATABASE_CHANGE_MONITOR_POOL)
-    private readonly changeMonitorDatabasePool: Knex,
+    private readonly database: Knex,
 
     @Inject(DATABASE_WRITE_POOL)
     private readonly writeDatabasePool: Knex,
@@ -33,7 +33,7 @@ export class DatabaseModule implements OnApplicationShutdown {
   async onApplicationShutdown(): Promise<void> {
     const poolShutdownResults = await Promise.allSettled([
       this.readDatabasePool.destroy(),
-      this.changeMonitorDatabasePool.destroy(),
+      this.database.destroy(),
       this.writeDatabasePool.destroy(),
     ]);
 

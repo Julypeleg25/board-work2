@@ -7,7 +7,7 @@ import {
   type Selection,
 } from '@herd/contract';
 import {
-  AFFECTED_RESULT,
+  AFFECTED_QUERY_TYPE,
   CHANGE_KIND,
   CHANGE_OPERATION,
 } from '../../database/change-log/change-event.constants';
@@ -132,19 +132,19 @@ export const doesChangeAffectQuery = (change: ChangeEvent, queryDependencies: Qu
   switch (change.kind) {
     case CHANGE_KIND.SOURCE_ROW:
       return (
-        (change.affectedResults.includes(AFFECTED_RESULT.BOARD) &&
+        (change.affectedQueryTypes.includes(AFFECTED_QUERY_TYPE.BOARD) &&
           doesLabelChangeAffectQuery(change, queryDependencies)) ||
-        (change.affectedResults.includes(AFFECTED_RESULT.FILTER_OPTIONS) &&
+        (change.affectedQueryTypes.includes(AFFECTED_QUERY_TYPE.FILTER_OPTIONS) &&
           queryDependencies.isFilterOptionsQuery)
       );
     case CHANGE_KIND.EAGLE:
       return (
-        change.affectedResults.includes(AFFECTED_RESULT.BOARD) &&
+        change.affectedQueryTypes.includes(AFFECTED_QUERY_TYPE.BOARD) &&
         doesEagleChangeAffectQuery(change, queryDependencies)
       );
     // A preset's contents changed: its expansion must be read again.
     case CHANGE_KIND.FINDER_SELECTION:
-      return change.affectedResults.includes(AFFECTED_RESULT.BOARD);
+      return change.affectedQueryTypes.includes(AFFECTED_QUERY_TYPE.BOARD);
   }
 };
 

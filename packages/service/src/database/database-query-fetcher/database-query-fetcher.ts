@@ -3,11 +3,11 @@ import type { Knex } from 'knex';
 import type { Client } from 'pg';
 import type { DatabaseChangeMonitor } from '../change-log/database-change-monitor';
 import { withDatabaseConnection } from '../database-connection.utils';
-import { DATABASE_READ_FAILURE_REASON } from '../database-read.errors.constants';
 import {
-  createDatabaseReadCancelledError,
+  DATABASE_READ_ERROR_REASON,
+  createDatabaseReadCancellationError,
   DatabaseReadError,
-  getDatabaseReadFailureReason,
+  getDatabaseReadErrorReason,
 } from '../database-read.errors';
 import type {
   DatabaseQueryCallback,
@@ -17,9 +17,12 @@ import type {
 import { readDatabaseWalPosition, readQueryWalPosition } from '../wal/database-wal-state';
 import { hasReachedWalPosition, getRequiredWalPosition } from '../wal/wal-position.utils';
 import type { WalPosition } from '../wal/wal-position.types';
-import { REPLICA_LAG_TIMEOUT_MS, REPLICA_LAG_RETRY_DELAY_MS } from './database-query-fetcher.constants';
+import {
+  WAL_POSITION_RETRY_DELAY_MS,
+  WAL_POSITION_RETRY_TIMEOUT_MS,
+} from './database-query-fetcher.constants';
 
-/** Fetches read-only snapshot query results from a standby that applied every change already sent to listeners. */
+/** Fetches read-only results after confirming the read database has reached the required WAL position. */
 export class DatabaseQueryFetcher {
   constructor(
     private readonly readDatabasePool: Knex,
@@ -29,9 +32,9 @@ export class DatabaseQueryFetcher {
 
   async fetchQueryResult<TResult>(
     queryCallback: DatabaseQueryCallback<TResult>,
-    fetchOptions: DatabaseQueryFetchOptions = {},
+    options: DatabaseQueryFetchOptions = {},
   ): Promise<TResult> {
-    const { queryResult } = await this.fetchQueryResultWithWalPositions(queryCallback, fetchOptions);
+    const { queryResult } = await this.fetchQueryResultWithWalPositions(queryCallback, options);
 
     return queryResult;
   }
@@ -39,13 +42,10 @@ export class DatabaseQueryFetcher {
   /** Shared queries use the sampled WAL positions to decide which later updates require another fetch. */
   async fetchQueryResultWithWalPositions<TResult>(
     queryCallback: DatabaseQueryCallback<TResult>,
-    {
-      cancellationSignal: requestCancellationSignal,
-      requiredWalPosition: requestedWalPosition,
-    }: DatabaseQueryFetchOptions = {},
+    options: DatabaseQueryFetchOptions = {},
   ): Promise<DatabaseQueryFetchResult<TResult>> {
-    const cancellationSignal = requestCancellationSignal
-      ? AbortSignal.any([requestCancellationSignal, this.shutdownSignal])
+    const cancellationSignal = options.cancellationSignal
+      ? AbortSignal.any([options.cancellationSignal, this.shutdownSignal])
       : this.shutdownSignal;
 
     try {
@@ -54,57 +54,70 @@ export class DatabaseQueryFetcher {
 
       if (!lastNotifiedWalPosition) {
         throw new DatabaseReadError(
-          DATABASE_READ_FAILURE_REASON.CHANGE_TRACKING_UNAVAILABLE,
+          DATABASE_READ_ERROR_REASON.CHANGE_TRACKING_UNAVAILABLE,
           'Database change WAL position is unavailable',
         );
       }
 
-      const requiredWalPosition = getRequiredWalPosition(requestedWalPosition, lastNotifiedWalPosition);
-      const tryFetch = () => this.tryFetchUnlessReplicaLags(queryCallback, requiredWalPosition, cancellationSignal);
+      const requiredWalPosition = getRequiredWalPosition(
+        options.requiredWalPosition,
+        lastNotifiedWalPosition,
+      );
 
-      const firstResult = await tryFetch();
-      if (firstResult) return firstResult;
+      const initialResult = await this.attemptFetch(
+        queryCallback,
+        requiredWalPosition,
+        cancellationSignal,
+      );
+      if (initialResult) return initialResult;
 
-      // The replica lags behind: retry until it reaches the position, measured from this first miss.
-      const replicaLagDeadline = performance.now() + REPLICA_LAG_TIMEOUT_MS;
+      // Start the retry window after the initial attempt returns no usable WAL position. Its deadline is checked
+      // before each delay, so the final delay and read can extend beyond it.
+      const retryUntil = performance.now() + WAL_POSITION_RETRY_TIMEOUT_MS;
 
-      while (performance.now() < replicaLagDeadline) {
-        await delay(REPLICA_LAG_RETRY_DELAY_MS, undefined, { signal: cancellationSignal });
+      while (performance.now() < retryUntil) {
+        await delay(WAL_POSITION_RETRY_DELAY_MS, undefined, { signal: cancellationSignal });
 
-        const retryResult = await tryFetch();
+        const retryResult = await this.attemptFetch(
+          queryCallback,
+          requiredWalPosition,
+          cancellationSignal,
+        );
         if (retryResult) return retryResult;
       }
 
       throw new DatabaseReadError(
-        DATABASE_READ_FAILURE_REASON.READ_DATABASE_LAGGING,
+        DATABASE_READ_ERROR_REASON.READ_DATABASE_LAGGING,
         'Read database did not reach the required WAL position in time',
       );
     } catch (error) {
       if (
         cancellationSignal.aborted &&
-        getDatabaseReadFailureReason(error) !== DATABASE_READ_FAILURE_REASON.READ_CANCELLED
+        getDatabaseReadErrorReason(error) !== DATABASE_READ_ERROR_REASON.READ_CANCELLED
       ) {
-        throw createDatabaseReadCancelledError(error);
+        throw createDatabaseReadCancellationError(error);
       }
 
       throw error;
     }
   }
 
-  /** One read attempt; undefined when the replica has not yet replayed up to the required WAL position. */
-  private async tryFetchUnlessReplicaLags<TResult>(
+  /** One read attempt; undefined means requiredWalPosition could not yet be verified. Errors are not retried here. */
+  private async attemptFetch<TResult>(
     queryCallback: DatabaseQueryCallback<TResult>,
     requiredWalPosition: WalPosition,
     cancellationSignal: AbortSignal,
   ): Promise<DatabaseQueryFetchResult<TResult> | undefined> {
-    const fetchResult = await withDatabaseConnection(this.readDatabasePool, cancellationSignal, (connection) =>
-      this.fetchOnConnection(connection, queryCallback, requiredWalPosition),
+    const fetchResult = await withDatabaseConnection(
+      this.readDatabasePool,
+      cancellationSignal,
+      (connection) => this.fetchOnConnection(connection, queryCallback, requiredWalPosition),
     );
     cancellationSignal.throwIfAborted();
 
     if (fetchResult) {
-      // Connection cleanup is asynchronous too: the history must still be current once it is done.
-      this.throwIfWalHistoryChanged(fetchResult.readWalPosition.walHistoryId);
+      // Connection cleanup is asynchronous too: the WAL source must still be current once it is done.
+      this.throwIfWalSourceChanged(fetchResult.readWalPosition.walSourceId);
     }
 
     return fetchResult;
@@ -115,17 +128,17 @@ export class DatabaseQueryFetcher {
     queryCallback: DatabaseQueryCallback<TResult>,
     requiredWalPosition: WalPosition,
   ): Promise<DatabaseQueryFetchResult<TResult> | undefined> {
-    // The replication check and the snapshot must use the same physical PostgreSQL session.
+    // The pre-transaction WAL check and the snapshot must use the same physical PostgreSQL session.
     const readWalPosition = await readDatabaseWalPosition(connection);
     if (!readWalPosition) return undefined;
 
-    this.throwIfWalHistoryChanged(readWalPosition.walHistoryId);
+    this.throwIfWalSourceChanged(readWalPosition.walSourceId);
 
     if (!hasReachedWalPosition(readWalPosition, requiredWalPosition)) return undefined;
 
     return this.readDatabasePool.transaction(
       async (transaction) => {
-        const queryWalPosition = await readQueryWalPosition(transaction, readWalPosition.walHistoryId);
+        const queryWalPosition = await readQueryWalPosition(transaction, readWalPosition.walSourceId);
         const queryResult = await queryCallback(transaction);
 
         return { queryResult, readWalPosition, queryWalPosition };
@@ -134,15 +147,11 @@ export class DatabaseQueryFetcher {
     );
   }
 
-  /**
-   * Fails the read when the database it came from no longer has the WAL history (system and timeline) the change
-   * monitor follows, for example after a failover. Positions from another history cannot be compared, so the result
-   * cannot be tied to the change log. The monitor reports the change and liveness restarts the pod.
-   */
-  private throwIfWalHistoryChanged(walHistoryId: string): void {
-    if (!this.databaseChangeMonitor.isCurrentWalHistory(walHistoryId)) {
+  /** Rejects results from a WAL source the change monitor no longer accepts; different sources cannot be compared. */
+  private throwIfWalSourceChanged(walSourceId: string): void {
+    if (!this.databaseChangeMonitor.isCurrentWalSource(walSourceId)) {
       throw new DatabaseReadError(
-        DATABASE_READ_FAILURE_REASON.DATABASE_SOURCE_CHANGED,
+        DATABASE_READ_ERROR_REASON.DATABASE_SOURCE_CHANGED,
         'Database WAL history is not current',
       );
     }

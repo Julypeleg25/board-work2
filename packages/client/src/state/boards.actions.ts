@@ -1,5 +1,5 @@
 import { createAction, createActionGroup, props } from '@ngrx/store';
-import type { BoardQuery, BoardSnapshotEvent } from '@herd/contract';
+import type { BoardQuery, BoardResultEvent } from '@herd/contract';
 
 /** At most this many boards are open at once (normal use is 2–4); the boards and saved-boards states both apply it. */
 export const MAX_OPEN_BOARDS = 10;
@@ -19,7 +19,7 @@ export interface RequestIdentity {
 const events = createActionGroup({
   source: 'Boards',
   events: {
-    'Board Event Received': props<RequestIdentity & { event: BoardSnapshotEvent }>(),
+    'Board Event Received': props<RequestIdentity & { event: BoardResultEvent }>(),
     'Board Stream Started': props<RequestIdentity & { boardId: string; operationGeneration: number }>(),
     'Board Stream Failed': props<
       RequestIdentity & { boardId: string; operationGeneration: number; message: string }

@@ -8,16 +8,15 @@ import {
   type Selection,
 } from '@herd/contract';
 import type { Knex } from 'knex';
-import { boardFetchDuration } from '../../common/metrics/metrics';
-import { getDatabaseReadFailureReason } from '../../database/database-read.errors';
+import { boardFetchDurationMetric } from '../../common/metrics/metrics';
+import { getDatabaseReadErrorReason } from '../../database/database-read.errors';
 import type { DatabaseQueryFetcher } from '../../database/database-query-fetcher/database-query-fetcher';
 import type { WalPosition } from '../../database/wal/wal-position.types';
 import type { FilterOptionsRepository } from '../filter-options/filter-options.repository';
-import type { SharedQueryKind } from '../shared-queries/shared-query-registry.types';
 import type { SharedQueryFetchResult } from '../shared-queries/shared-query.types';
 import type { BoardQueryRepository } from './board-query.repository';
 import { EMPTY_PRESET_SELECTION, MAX_BOARD_ITEMS } from './board-query.constants';
-import type { BoardRowsResult, ExpandedPresetSelection } from './board-query.types';
+import type { BoardQueryKind, BoardRowsResult, ExpandedPresetSelection } from './board-query.types';
 import { fetchPresetSelection } from './preset-selection';
 import { getSelectionDependencyKeys } from './selection-keys.utils';
 import { buildBoardTree } from './tree-assembler';
@@ -99,7 +98,7 @@ export class BoardQueryFetcher {
    * registered keys. The fetch duration covers all of it.
    */
   private async fetchSelectionResult<DatabaseResult, QueryResult>(
-    queryKind: SharedQueryKind,
+    queryKind: BoardQueryKind,
     selection: Selection,
     requiredWalPosition: WalPosition | undefined,
     cancellationSignal: AbortSignal,
@@ -110,7 +109,7 @@ export class BoardQueryFetcher {
     createEmptyResult: () => DatabaseResult,
     buildQueryResult: (databaseResult: DatabaseResult) => QueryResult,
   ): Promise<SharedQueryFetchResult<QueryResult>> {
-    const finishFetchTimer = boardFetchDuration.startTimer({ kind: queryKind });
+    const finishFetchTimer = boardFetchDurationMetric.startTimer({ kind: queryKind });
 
     try {
       const {
@@ -141,11 +140,11 @@ export class BoardQueryFetcher {
           }
         : { queryResult, readWalPosition, queryWalPosition };
 
-      finishFetchTimer({ outcome: 'ok' });
+      finishFetchTimer({ status: 'ok' });
 
       return fetchResult;
     } catch (error) {
-      finishFetchTimer({ outcome: getDatabaseReadFailureReason(error) ?? 'error' });
+      finishFetchTimer({ status: getDatabaseReadErrorReason(error) ?? 'error' });
       throw error;
     }
   }
