@@ -44,6 +44,11 @@ export class IncrementalBoard {
     this.state = new IncrementalBoardState(query.groupBy, query.sort);
   }
 
+  /** Whether changes noted since the last fetch started still wait to be read. */
+  get hasPendingWork(): boolean {
+    return this.isFullReadRequired || this.pendingEagleIds.size > 0;
+  }
+
   /** Records what the next fetch must read; without named changes, everything. */
   noteInvalidation(changes: readonly ChangeEvent[] | undefined): void {
     if (!changes) {

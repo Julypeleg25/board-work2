@@ -12,6 +12,8 @@ export const EMPTY_PRESET_SELECTION: ExpandedPresetSelection = {
 export const GROUP_KEY_COLUMN_PREFIX = 'g';
 export const FULL_GROUP_COUNT_COLUMN_PREFIX = 'n';
 export const MAX_BOARD_ITEMS = 10_000;
+/** Rows per message of a board rows snapshot. */
+export const BOARD_ROW_CHUNK_SIZE = 2_000;
 
 /** WITH tables holding the names of selected wolves/hawks, read in the same database transaction as the board rows. */
 export const SELECTED_GROUP_LABEL_TABLE = {

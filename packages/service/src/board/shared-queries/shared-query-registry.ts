@@ -15,9 +15,12 @@ import type { DatabaseChangeMonitor } from '../../database/change-log/database-c
 import type { ChangeBatch } from '../../database/change-log/change-event.types';
 import type { WalPosition } from '../../database/wal/wal-position.types';
 import { IncrementalBoard } from '../incremental/incremental-board';
+import { BoardRowSync } from '../row-sync/board-row-sync';
+import type { BoardRowChanges } from '../row-sync/board-row-sync.types';
 import type { BoardQueryFetcher } from '../query/board-query-fetcher';
 import {
   getBoardDependencies,
+  getBoardRowsDependencies,
   getCountDependencies,
   getFilterOptionsDependencies,
 } from '../query/query-dependencies.utils';
@@ -37,6 +40,9 @@ import type { SharedQueryContext, SharedQueryResultListener } from './shared-que
 const logger = new Logger('SharedQueryRegistry');
 
 /** The selection is identified by its hash, so its ID arrays are never serialized again. */
+const toQueryKey = (serializedQuery: string): string =>
+  createHash('sha256').update(serializedQuery).digest('base64url');
+
 const getSerializedQuery = (query: object, sharedSelection: SharedBoardSelection): string =>
   stringifyWithSortedKeys({ ...query, selection: sharedSelection.selectionHash });
 
@@ -52,6 +58,9 @@ export class SharedQueryRegistry {
     count: new Map<string, SharedQuery<number>>(),
     filter_options: new Map<string, SharedQuery<FilterOptions>>(),
   };
+  /** Boards whose rows are kept by their clients; not counted with the result queries above. */
+  private readonly boardRowQueries = new Map<string, SharedQuery<BoardRowChanges>>();
+  private readonly boardRowSyncsByQueryKey = new Map<string, BoardRowSync>();
   private readonly sharedQueryContext: SharedQueryContext;
 
   constructor(
@@ -145,10 +154,53 @@ export class SharedQueryRegistry {
           fetchQueryResult: (requiredWalPosition, signal) =>
             incrementalBoard.fetchBoardResult(requiredWalPosition, signal),
           onInvalidated: (changes) => incrementalBoard.noteInvalidation(changes),
+          hasPendingWork: () => incrementalBoard.hasPendingWork,
           onDisposed: () => incrementalBoard.dispose(),
         };
       },
     );
+  }
+
+  /**
+   * Subscribes to the changed rows of a board built by the client, and returns the board's row source for the
+   * subscriber's snapshot. Grouping and sort do not identify the query: membership does not depend on them.
+   */
+  subscribeToBoardRows(
+    query: BoardCountQuery,
+    listener: SharedQueryResultListener<BoardRowChanges>,
+  ): { readonly rowSync: BoardRowSync; unsubscribe(): void } {
+    const sharedSelection = this.boardSelections.getOrCreateSelection(query.selection);
+    const normalizedQuery: BoardCountQuery = {
+      herdEnvironment: query.herdEnvironment,
+      selection: sharedSelection.selection,
+      filters: normalizeBoardFilters(query.filters),
+    };
+    const serializedQuery = getSerializedQuery(normalizedQuery, sharedSelection);
+    const queryKey = toQueryKey(serializedQuery);
+    const unsubscribe = this.subscribe(this.boardRowQueries, sharedSelection, listener, serializedQuery, () => {
+      const rowSync = new BoardRowSync(
+        normalizedQuery,
+        this.boardQueryFetcher,
+        this.sharedQueryContext.getLastNotifiedWalPosition,
+        this.shutdownSignal,
+      );
+      this.boardRowSyncsByQueryKey.set(queryKey, rowSync);
+
+      return {
+        queryDependencies: getBoardRowsDependencies(normalizedQuery),
+        fetchQueryResult: (requiredWalPosition, signal) => rowSync.fetchChanges(requiredWalPosition, signal),
+        onInvalidated: (changes) => rowSync.noteInvalidation(changes),
+        hasPendingWork: () => rowSync.hasPendingWork,
+        onDisposed: () => {
+          if (this.boardRowSyncsByQueryKey.get(queryKey) === rowSync) {
+            this.boardRowSyncsByQueryKey.delete(queryKey);
+          }
+        },
+      };
+    });
+
+    // The subscription above joined or created the query, so its row source exists.
+    return { rowSync: this.boardRowSyncsByQueryKey.get(queryKey)!, unsubscribe };
   }
 
   /** Subscribes to a closed board's exact total; listeners are notified only when the total changes. */
@@ -211,7 +263,7 @@ export class SharedQueryRegistry {
     serializedQuery: string,
     createRequest: () => SharedQueryRequest<QueryResult>,
   ): () => void {
-    const queryKey = createHash('sha256').update(serializedQuery).digest('base64url');
+    const queryKey = toQueryKey(serializedQuery);
     const query =
       queries.get(queryKey) ?? this.createSharedQuery(queries, queryKey, sharedSelection, createRequest);
 
@@ -240,6 +292,7 @@ export class SharedQueryRegistry {
       {
         queryDependencies: request.queryDependencies,
         onInvalidated: request.onInvalidated,
+        hasPendingWork: request.hasPendingWork,
         fetchQueryResult: async (requiredWalPosition, signal) => {
           const fetchResult = await request.fetchQueryResult(requiredWalPosition, signal);
           // Absent keys leave the registered keys, including the table-wide key, in place.
@@ -267,11 +320,17 @@ export class SharedQueryRegistry {
     return query;
   }
 
-  private getAllQueries(): (SharedQuery<BoardResult> | SharedQuery<number> | SharedQuery<FilterOptions>)[] {
+  private getAllQueries(): (
+    | SharedQuery<BoardResult>
+    | SharedQuery<number>
+    | SharedQuery<FilterOptions>
+    | SharedQuery<BoardRowChanges>
+  )[] {
     return [
       ...this.queriesByKind.board.values(),
       ...this.queriesByKind.count.values(),
       ...this.queriesByKind.filter_options.values(),
+      ...this.boardRowQueries.values(),
     ];
   }
 }

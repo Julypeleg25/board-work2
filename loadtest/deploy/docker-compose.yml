@@ -34,6 +34,8 @@ services:
       # statement in every fetch and counts mismatches.
       HERD_INCREMENTAL_BOARDS: ${HERD_INCREMENTAL_BOARDS:-1}
       HERD_INCREMENTAL_BOARD_SHADOW: ${HERD_INCREMENTAL_BOARD_SHADOW:-0}
+      # Logs each board rows stream's snapshot reads and resyncs.
+      HERD_BOARD_ROWS_DEBUG: ${HERD_BOARD_ROWS_DEBUG:-0}
       TZ: UTC
     networks: [lab]
 

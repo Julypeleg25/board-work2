@@ -4,6 +4,7 @@ export * from './board-query.constants';
 export type * from './models/board-query';
 export type * from './models/board-result';
 export type * from './models/board-delta';
+export * from './models/board-rows';
 export type * from './models/filter-options';
 export type * from './models/entities';
 

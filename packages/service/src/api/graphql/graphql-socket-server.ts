@@ -123,6 +123,13 @@ export class GraphQLSocketServer implements OnApplicationBootstrap, BeforeApplic
       this.handleQueryCancellation(activeQueries, data);
     });
 
+    if (process.env.HERD_BOARD_ROWS_DEBUG === '1') {
+      socket.on('error', (error) => this.logger.warn(`Socket error: ${formatErrorSummary(error)}`));
+      socket.on('close', (code, reason) =>
+        this.logger.warn(`Socket closed: ${code} ${reason.toString()} buffered=${socket.bufferedAmount}`),
+      );
+    }
+
     socket.once('close', () => {
       for (const { abortController } of activeQueries.values()) {
         abortController.abort();

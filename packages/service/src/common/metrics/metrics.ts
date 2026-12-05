@@ -81,3 +81,17 @@ export const boardUpdateEvents = new Counter({
   labelNames: ['kind'] as const,
   registers: [metricsRegistry],
 });
+
+export const boardRowFetches = new Counter({
+  name: 'eagles_bff_board_row_fetches_total',
+  help: 'Reads for boards built by the client: full snapshots, reads of changed eagles, and reads that asked every subscriber for a new snapshot.',
+  labelNames: ['mode'] as const,
+  registers: [metricsRegistry],
+});
+
+export const boardRowsSent = new Counter({
+  name: 'eagles_bff_board_rows_sent_total',
+  help: 'Rows sent on board rows streams, by message kind, and ids sent for removal.',
+  labelNames: ['kind'] as const,
+  registers: [metricsRegistry],
+});

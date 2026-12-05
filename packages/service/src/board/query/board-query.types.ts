@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import type { GroupOption, BoardGroup } from '@herd/contract';
+import type { GroupOption, BoardGroup, BoardRowLabels } from '@herd/contract';
 import type { GROUP_KEY_COLUMN_PREFIX, FULL_GROUP_COUNT_COLUMN_PREFIX } from './board-query.constants';
 
 /** The fox, owl and boar IDs the selected presets include (not the preset IDs themselves). */
@@ -67,4 +67,30 @@ export interface BoardMembersResult {
   readonly members: readonly BoardMemberRow[];
   readonly expandedPresetSelection: ExpandedPresetSelection;
   readonly shadowRows?: BoardRowsResult;
+}
+
+/** One chunk of a board rows snapshot: its rows as JSON text. */
+export interface BoardRowChunk {
+  readonly row_count: number;
+  readonly rows: string;
+}
+
+/** A changed eagle that is a member now, with its row as JSON text. */
+export interface ChangedBoardRow {
+  readonly id: string;
+  readonly row: string;
+}
+
+/** The changed eagles that are members now, and the selected labels when they were asked for. */
+export interface ChangedBoardRows {
+  readonly rows: readonly ChangedBoardRow[];
+  readonly labels?: BoardRowLabels;
+}
+
+/** Every member of a board in one snapshot of the read database. */
+export interface BoardRowSnapshot {
+  readonly total: number;
+  /** JSON text per chunk, in the board's eagle order; at least one chunk, `[]` for a board without members. */
+  readonly chunks: readonly string[];
+  readonly labels?: BoardRowLabels;
 }

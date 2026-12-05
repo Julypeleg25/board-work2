@@ -1,10 +1,10 @@
-import { GroupOption } from '@herd/contract';
+import { BOARD_ROW_COLUMNS, GroupOption } from '@herd/contract';
 import type { BoardCountQuery, BoardQuery, Selection } from '@herd/contract';
 import { getGroupFields } from './query-dependencies.utils';
 import { FLAT_FIELD, SORT_FIELDS } from './query-dependencies.constants';
 import type { FlatField } from './query-dependencies.types';
 import type { ExpandedPresetSelection, FlatStatement, GroupKeyColumn } from './board-query.types';
-import { MAX_BOARD_ITEMS, SELECTED_GROUP_LABEL_TABLE } from './board-query.constants';
+import { BOARD_ROW_CHUNK_SIZE, MAX_BOARD_ITEMS, SELECTED_GROUP_LABEL_TABLE } from './board-query.constants';
 import { toFullGroupCountColumn, toGroupKeyColumn } from './board-query.utils';
 import { SqlParameterBinder } from '../../database/sql-parameters';
 import { buildSelectionConditions } from './board-selection.sql';
@@ -167,6 +167,51 @@ export const buildBoardMembersStatement = (
   if (eagleIds) rowConditions.push(`eagle_row.eagle_id = ANY(${sql.bind(eagleIds)}::text[])`);
   return {
     sql: `${selectedLabelTables.length ? `WITH ${selectedLabelTables.join(',\n')}\n` : ''}SELECT coalesce(json_agg(json_build_array(${memberColumns.join(', ')})), '[]'::json) AS members
+  FROM board.eagle_row eagle_row
+ WHERE ${rowConditions.join('\n   AND ')}`,
+    bindings: sql.bindings,
+  };
+};
+
+/** One board row as JSON text, values in `BOARD_ROW_COLUMNS` order; text, so the pod passes it on without parsing. */
+const BOARD_ROW_JSON_SQL = `json_build_array(${BOARD_ROW_COLUMNS.map((column) => `eagle_row.${column}`).join(', ')})::text`;
+
+/**
+ * Every member's row for a client that builds the board itself, as ready JSON text in chunks of
+ * BOARD_ROW_CHUNK_SIZE rows in the board's eagle order, so the first chunk holds the top of an ungrouped board. A
+ * board without members returns no chunk.
+ */
+export const buildBoardRowChunksStatement = (
+  query: BoardQuery,
+  expandedPresetSelection: ExpandedPresetSelection,
+): FlatStatement => {
+  const sql = new SqlParameterBinder();
+  const rowConditions = buildBoardRowConditions(query, expandedPresetSelection, sql);
+
+  return {
+    sql: `SELECT count(*)::int AS row_count, '[' || string_agg(member.row_json, ',' ORDER BY member.position) || ']' AS rows
+  FROM (SELECT ${BOARD_ROW_JSON_SQL} AS row_json,
+               row_number() OVER (ORDER BY ${buildEagleSortSql(query.sort)}) AS position
+          FROM board.eagle_row eagle_row
+         WHERE ${rowConditions.join('\n           AND ')}) member
+ GROUP BY (member.position - 1) / ${BOARD_ROW_CHUNK_SIZE}
+ ORDER BY (member.position - 1) / ${BOARD_ROW_CHUNK_SIZE}`,
+    bindings: sql.bindings,
+  };
+};
+
+/** The rows of those of the given eagles that are members now; the others are to be removed from the client's board. */
+export const buildChangedBoardRowsStatement = (
+  query: BoardCountQuery,
+  expandedPresetSelection: ExpandedPresetSelection,
+  eagleIds: readonly string[],
+): FlatStatement => {
+  const sql = new SqlParameterBinder();
+  const rowConditions = buildBoardRowConditions(query, expandedPresetSelection, sql);
+  rowConditions.push(`eagle_row.eagle_id = ANY(${sql.bind(eagleIds)}::text[])`);
+
+  return {
+    sql: `SELECT eagle_row.eagle_id AS id, ${BOARD_ROW_JSON_SQL} AS row
   FROM board.eagle_row eagle_row
  WHERE ${rowConditions.join('\n   AND ')}`,
     bindings: sql.bindings,

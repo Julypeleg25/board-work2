@@ -176,6 +176,26 @@ type BoardUpdateEvent {
   delta: JSON
 }
 
+"""
+One message of a board rows stream, for a client that builds the board itself. `rows` is JSON text: an array of rows,
+each an array of values in the contract's BOARD_ROW_COLUMNS order. A snapshot is every member, in chunks (`reset`
+starts a new membership, `complete` ends it); `changes` carries changed members and the ids to remove if present.
+"""
+type BoardRowsEvent {
+  "snapshot or changes"
+  kind: String!
+  boardId: ID!
+  sequence: Int!
+  reset: Boolean
+  complete: Boolean
+  total: Int
+  rows: String!
+  removedIds: [ID!]
+  asOf: String
+  rowAsOf: [String!]
+  labels: JSON
+}
+
 "A closed board's exact total: sent on subscribe and only when the total changes."
 type BoardCountEvent {
   "Always count"
@@ -247,6 +267,8 @@ type Subscription {
   board(boardId: ID!, query: BoardQueryInput!): BoardSnapshotEvent!
   "The same board as `board`, sent as one snapshot followed by deltas."
   boardUpdates(boardId: ID!, query: BoardQueryInput!): BoardUpdateEvent!
+  "The board's member rows for a client that groups, sorts and pages locally; `groupBy` is ignored."
+  boardRows(boardId: ID!, query: BoardQueryInput!): BoardRowsEvent!
   "A closed board's exact total: a count event on subscribe and whenever the total changes."
   boardCount(boardId: ID!, query: BoardCountQueryInput!): BoardCountEvent!
   "An open filter panel's complete options: on subscribe and whenever they change. Equal selections share one query."

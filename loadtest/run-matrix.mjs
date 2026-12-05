@@ -208,6 +208,7 @@ async function runMatrix() {
         'FIRST_PAINT_P95_MS',
         'CHANGE_P95_MS',
         'BOARD_DELTAS',
+        'BOARD_ROWS',
       ];
       const k6Env = exportedKeys
         .filter((key) => env[key] !== undefined)

@@ -1,4 +1,5 @@
 import {
+  BOARD_ROW_COLUMNS,
   GroupOption,
   isTimeCriticalFilterActive,
   type BoardCountQuery,
@@ -118,6 +119,25 @@ export const getBoardDependencies = (query: BoardQuery): QueryDependencies => {
     if (groupOption === GroupOption.HAWK && query.selection.hawkIds?.length) {
       addSelectedLabelIds(LABEL_SOURCE_TABLE.HAWK, query.selection.hawkIds);
     }
+  }
+
+  return { flatFields: boardFields, selectedLabelIdsBySourceTable, isFilterOptionsQuery: false };
+};
+
+/**
+ * A board whose rows are sent to the client: a change to any sent column matters, whatever the client groups or
+ * sorts by, and so do the names of the selected wolves and hawks.
+ */
+export const getBoardRowsDependencies = (query: BoardCountQuery): QueryDependencies => {
+  const boardFields = getBoardRowFields(query);
+  for (const column of BOARD_ROW_COLUMNS) boardFields.add(column);
+
+  let selectedLabelIdsBySourceTable: Map<LabelSourceTable, ReadonlySet<string>> | undefined;
+  if (query.selection.wolfIds?.length) {
+    (selectedLabelIdsBySourceTable ??= new Map()).set(LABEL_SOURCE_TABLE.WOLF, new Set(query.selection.wolfIds));
+  }
+  if (query.selection.hawkIds?.length) {
+    (selectedLabelIdsBySourceTable ??= new Map()).set(LABEL_SOURCE_TABLE.HAWK, new Set(query.selection.hawkIds));
   }
 
   return { flatFields: boardFields, selectedLabelIdsBySourceTable, isFilterOptionsQuery: false };

@@ -7,6 +7,10 @@ export const HERD_BOARD = `subscription($id: ID!, $q: BoardQueryInput!) {
 export const HERD_BOARD_UPDATES = `subscription($id: ID!, $q: BoardQueryInput!) {
   boardUpdates(boardId: $id, query: $q) { kind boardId version baseVersion result delta }
 }`;
+// `rows` is last, so a client can tell a snapshot chunk from changes by the start of the message without parsing it.
+export const HERD_BOARD_ROWS = `subscription($id: ID!, $q: BoardQueryInput!) {
+  boardRows(boardId: $id, query: $q) { kind boardId sequence reset complete total removedIds asOf rowAsOf labels rows }
+}`;
 export const HERD_BOARD_COUNT = `subscription($id: ID!, $q: BoardCountQueryInput!) {
   boardCount(boardId: $id, query: $q) { kind boardId total }
 }`;
@@ -16,4 +20,4 @@ export const HERD_CHANGES = `subscription { entityVersionChanges { id version } 
 export const HERD_WATCH = `mutation($watch: [EntityVersionSubscriptionInput!], $unwatch: [ID!]) {
   updateEntityVersionSubscriptions(entitiesToWatch: $watch, entityIdsToUnwatch: $unwatch) { subscribedEntityCount }
 }`;
-export const HERD_DOCUMENTS = { HERD_BOARD, HERD_BOARD_UPDATES, HERD_BOARD_COUNT, HERD_OPTIONS, HERD_EAGLES, HERD_CHANGES, HERD_WATCH };
+export const HERD_DOCUMENTS = { HERD_BOARD, HERD_BOARD_UPDATES, HERD_BOARD_ROWS, HERD_BOARD_COUNT, HERD_OPTIONS, HERD_EAGLES, HERD_CHANGES, HERD_WATCH };

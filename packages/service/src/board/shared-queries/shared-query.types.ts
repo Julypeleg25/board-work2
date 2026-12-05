@@ -36,6 +36,12 @@ export interface SharedQueryOptions<QueryResult> {
    * anything may have changed. Incrementally maintained boards use it to read only what changed.
    */
   onInvalidated?(changes: readonly ChangeEvent[] | undefined): void;
+  /**
+   * Whether work noted by `onInvalidated` still waits for a fetch. A fetch takes the noted work when it starts, but
+   * may read a snapshot that includes later changes too; their work was noted after the fetch took its own, and
+   * the query would otherwise consider them fetched.
+   */
+  hasPendingWork?(): boolean;
   /** Called once, after the query released its dependency keys and saved result. */
   onDisposed(): void;
 }

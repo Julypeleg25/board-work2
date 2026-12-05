@@ -105,6 +105,9 @@ const paintedRate = new Rate('boards_painted_rate');
 const boardErrors = new Counter('board_errors');
 const boardUpdates = new Counter('board_updates');
 const boardUpdateBytes = new Counter('board_update_bytes');
+// BOARD_ROWS=1 only: snapshot chunks after the first, and the time from opening a board to its last chunk.
+const snapshotBytes = new Counter('board_snapshot_bytes');
+const snapshotComplete = new Trend('board_snapshot_complete_ms', true);
 const statusEvents = new Counter('board_status_events');
 const staleEvents = new Counter('board_stale_events');
 const unknownSelections = new Counter('unknown_selection_errors');
@@ -228,6 +231,10 @@ function openOne(scenarioContext, socket, virtualUser, index) {
         boardUpdates.add(1, tags);
         boardUpdateBytes.add(bytes, tags);
       }
+    },
+    onSnapshotChunk: (bytes, complete) => {
+      snapshotBytes.add(bytes, tags);
+      if (complete) snapshotComplete.add(Date.now() - opened, tags);
     },
     onStatus: (_bytes, stale) => {
       statusEvents.add(1, tags);

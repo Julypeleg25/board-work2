@@ -1,0 +1,9 @@
+{
+  "name": "herd-client-boards-prototype",
+  "private": true,
+  "type": "module",
+  "description": "Prototype of boards built by the client from rows the service sends: a PGlite store and an in-memory store.",
+  "dependencies": {
+    "@electric-sql/pglite": "0.5.17"
+  }
+}

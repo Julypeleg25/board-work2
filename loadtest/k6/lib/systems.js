@@ -20,6 +20,7 @@ import { applyBoardDelta } from './board-delta.js';
 import {
   HERD_BOARD,
   HERD_BOARD_COUNT,
+  HERD_BOARD_ROWS,
   HERD_BOARD_UPDATES,
   HERD_CHANGES,
   HERD_EAGLES,
@@ -29,6 +30,59 @@ import {
 
 // BOARD_DELTAS=1: herd-board boards use the boardUpdates stream (one snapshot, then deltas) instead of `board`.
 const BOARD_DELTAS = __ENV.BOARD_DELTAS === '1';
+// BOARD_ROWS=1: herd-board boards use the boardRows stream: the client is sent every member's row (a snapshot in
+// chunks, then changed rows and removed ids) and builds the board itself. k6 cannot run the client's store, so this
+// client only receives: it paints on the first chunk and counts what follows. A client that parses every message
+// keeps the members and reports the keys of the first grouping when that is a plain column.
+const BOARD_ROWS = __ENV.BOARD_ROWS === '1';
+// Index in a board row (the contract's BOARD_ROW_COLUMNS) of the groupings whose key is one column.
+const ROW_GROUP_COLUMN = {
+  TRAIL_STEP: 6, TANGLE: 7, TANGLE_REASON: 8, CLAN: 9, TETHER_STATUS: 10, CHOSEN_WOLVES_STATUS: 11, FANG: 12,
+  HUNT_STATUS: 13, OWL_CALL: 14, FOX_NAME: 15, MOOSE_MEADOW: 16, BITE_CAUSE: 17, OTTER_NAME: 18,
+};
+
+/**
+ * A board on the boardRows stream. Besides `onResult`, `handlers.onSnapshotChunk(bytes, complete)` is called for
+ * every snapshot chunk after the first, so snapshot traffic is not counted as board updates.
+ */
+function openRowsBoard(socket, spec, boardId, handlers, parseEvery) {
+  let painted = false;
+  const members = parseEvery ? new Map() : null;
+  const keyColumn = ROW_GROUP_COLUMN[spec.groupBy[0]];
+  return socket.operate(
+    HERD_BOARD_ROWS,
+    { id: boardId, q: herdQuery(spec) },
+    {
+      onNext: (raw) => {
+        if (painted && !parseEvery) {
+          const head = raw.slice(0, 200);
+          if (head.indexOf('"kind":"snapshot"') < 0) return handlers.onResult(null, raw.length);
+          if (handlers.onSnapshotChunk) handlers.onSnapshotChunk(raw.length, head.indexOf('"complete":true') >= 0);
+          return undefined;
+        }
+        const payload = payloadOf(raw);
+        if (payload.errors) return handlers.onError(JSON.stringify(payload.errors).slice(0, 200));
+        const event = payload.data.boardRows;
+        const rows = JSON.parse(event.rows);
+        const isFirst = !painted;
+        painted = true;
+        if (!parseEvery) {
+          handlers.onResult({ total: event.total, ids: rows.map((row) => row[0]), keys: [] }, raw.length);
+          if (handlers.onSnapshotChunk && event.complete) handlers.onSnapshotChunk(0, true);
+          return undefined;
+        }
+        if (event.kind === 'snapshot' && event.reset) members.clear();
+        for (const row of rows) members.set(row[0], row);
+        for (const id of event.removedIds || []) members.delete(id);
+        const keys = [];
+        if (keyColumn !== undefined) for (const row of members.values()) keys.push(row[keyColumn]);
+        handlers.onResult({ total: members.size, ids: [...members.keys()], keys }, raw.length);
+        return isFirst;
+      },
+      onError: (raw) => handlers.onError(String(raw).slice(0, 200)),
+    },
+  );
+}
 
 // The board lab's baseline API (apps/board-api/src/graphql/schema.graphql): `input`, a typed tree, filter options
 // by a separate query, details by id list, and the version feed `eagleVersionUpdates`. The lab has no search-box
@@ -251,6 +305,7 @@ export const after = {
    * or with BOARD_DELTAS=1 one snapshot followed by deltas, which a parsing client applies to the result it holds.
    */
   openBoard(socket, spec, boardId, handlers, parseEvery = false) {
+    if (BOARD_ROWS) return openRowsBoard(socket, spec, boardId, handlers, parseEvery);
     let painted = false;
     let held = null; // { version, result }: only kept by a client that parses every message
     const parse = (value) => (typeof value === 'string' ? JSON.parse(value) : value);

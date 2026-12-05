@@ -17,7 +17,13 @@ import type { SharedQueryKind } from '../shared-queries/shared-query-registry.ty
 import type { SharedQueryFetchResult } from '../shared-queries/shared-query.types';
 import type { BoardQueryRepository } from './board-query.repository';
 import { EMPTY_PRESET_SELECTION, MAX_BOARD_ITEMS } from './board-query.constants';
-import type { BoardMembersResult, BoardRowsResult, ExpandedPresetSelection } from './board-query.types';
+import type {
+  BoardMembersResult,
+  BoardRowSnapshot,
+  BoardRowsResult,
+  ChangedBoardRows,
+  ExpandedPresetSelection,
+} from './board-query.types';
 import { fetchPresetSelection } from './preset-selection';
 import { getSelectionDependencyKeys } from './selection-keys.utils';
 import { buildBoardTree } from './tree-assembler';
@@ -90,6 +96,53 @@ export class BoardQueryFetcher {
     );
   }
 
+  /** Every member's row, for a client that builds the board itself. */
+  fetchBoardRowSnapshot(
+    query: BoardQuery,
+    requiredWalPosition: WalPosition | undefined,
+    cancellationSignal: AbortSignal,
+  ): Promise<SharedQueryFetchResult<BoardRowSnapshot>> {
+    return this.fetchSelectionResult(
+      'board_rows_snapshot',
+      query.selection,
+      requiredWalPosition,
+      cancellationSignal,
+      (transaction, expandedPresetSelection) =>
+        this.boardRepository.fetchBoardRowSnapshot(query, transaction, expandedPresetSelection),
+      (): BoardRowSnapshot => ({ total: 0, chunks: ['[]'] }),
+      (snapshot) => snapshot,
+    );
+  }
+
+  /**
+   * The rows of those of the changed eagles that are members now. Without eagles it reads no rows, but still expands
+   * the presets and reports the snapshot's WAL positions.
+   */
+  fetchChangedBoardRows(
+    query: BoardCountQuery,
+    eagleIds: readonly string[],
+    includeLabels: boolean,
+    requiredWalPosition: WalPosition | undefined,
+    cancellationSignal: AbortSignal,
+  ): Promise<SharedQueryFetchResult<ChangedBoardRows>> {
+    return this.fetchSelectionResult(
+      'board_rows_changes',
+      query.selection,
+      requiredWalPosition,
+      cancellationSignal,
+      (transaction, expandedPresetSelection) =>
+        this.boardRepository.fetchChangedBoardRows(
+          query,
+          transaction,
+          expandedPresetSelection,
+          eagleIds,
+          includeLabels,
+        ),
+      (): ChangedBoardRows => ({ rows: [] }),
+      (rows) => rows,
+    );
+  }
+
   fetchBoardCount(
     query: BoardCountQuery,
     requiredWalPosition: WalPosition | undefined,
@@ -132,7 +185,7 @@ export class BoardQueryFetcher {
    * registered keys. The fetch duration covers all of it.
    */
   private async fetchSelectionResult<DatabaseResult, QueryResult>(
-    queryKind: SharedQueryKind | 'board_full' | 'board_delta',
+    queryKind: SharedQueryKind | 'board_full' | 'board_delta' | 'board_rows_snapshot' | 'board_rows_changes',
     selection: Selection,
     requiredWalPosition: WalPosition | undefined,
     cancellationSignal: AbortSignal,

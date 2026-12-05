@@ -47,7 +47,11 @@ export class SharedQuery<QueryResult> implements QueryChangeListener {
 
   // A count of zero is a saved result, so absence is checked explicitly.
   private get isFetchRequired(): boolean {
-    return this.savedResult === undefined || this.requiredWalPosition !== undefined;
+    return (
+      this.savedResult === undefined ||
+      this.requiredWalPosition !== undefined ||
+      this.options.hasPendingWork?.() === true
+    );
   }
 
   addResultListener(listener: SharedQueryResultListener<QueryResult>): () => void {
