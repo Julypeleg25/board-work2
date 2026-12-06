@@ -1,8 +1,8 @@
 import { ROOT_GROUP_ID, type BoardResult, type GroupOption } from '@herd/contract';
-import type { BuildBoardTreeInput, MutableBoardGroup } from './board-query.types';
-import { toFullGroupCountColumn, toGroupKeyColumn } from './board-query.utils';
+import type { BoardGroupBuildState, BuildBoardTreeInput } from './board-query.types';
+import { getFullGroupCountColumnName, getGroupKeyColumnName } from './board-query.utils';
 
-type GroupsById = Record<string, MutableBoardGroup>;
+type GroupsById = Record<string, BoardGroupBuildState>;
 
 const NULL_GROUP_VALUE = '~';
 const ENCODED_TILDE = '%7E';
@@ -31,17 +31,17 @@ export const buildBoardTree = ({ total, limit, groupBy, rows }: BuildBoardTreeIn
   const groupColumns = groupBy.map((option, depth) => ({
     option,
     depth,
-    keyColumn: toGroupKeyColumn(depth),
-    fullEagleCountColumn: toFullGroupCountColumn(depth),
+    keyColumn: getGroupKeyColumnName(depth),
+    fullEagleCountColumn: getFullGroupCountColumnName(depth),
   }));
   const groups: GroupsById = {};
   const rootGroupIds: string[] = [];
   const ungroupedEagleIds: string[] = [];
   // The previous row's group at each depth.
-  const previousGroupPath: MutableBoardGroup[] = [];
+  const previousGroupPath: BoardGroupBuildState[] = [];
 
   for (const row of rows) {
-    let parentGroup: MutableBoardGroup | undefined;
+    let parentGroup: BoardGroupBuildState | undefined;
     let isPreviousGroupPath = true;
 
     for (const { option, depth, keyColumn, fullEagleCountColumn } of groupColumns) {
@@ -81,14 +81,14 @@ export const buildBoardTree = ({ total, limit, groupBy, rows }: BuildBoardTreeIn
 const getOrAddGroup = (
   groups: GroupsById,
   siblingGroupIds: string[],
-  groupLevel: Pick<MutableBoardGroup, 'parentId' | 'depth' | 'option' | 'key' | 'fullEagleCount'>,
-): MutableBoardGroup => {
+  groupLevel: Pick<BoardGroupBuildState, 'parentId' | 'depth' | 'option' | 'key' | 'fullEagleCount'>,
+): BoardGroupBuildState => {
   const groupId = buildChildGroupId(groupLevel.parentId, groupLevel.option, groupLevel.key);
   const existingGroup = groups[groupId];
 
   if (existingGroup) return existingGroup;
 
-  const newGroup: MutableBoardGroup = {
+  const newGroup: BoardGroupBuildState = {
     id: groupId,
     ...groupLevel,
     eagleCount: 0,

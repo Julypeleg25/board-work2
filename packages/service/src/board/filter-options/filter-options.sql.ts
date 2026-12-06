@@ -1,8 +1,9 @@
 import type { Selection } from '@herd/contract';
 import { buildSelectedRowsSql } from '../query/board-query.sql';
-import type { ExpandedPresetSelection, FlatStatement } from '../query/board-query.types';
+import type { ExpandedPresetSelection } from '../query/board-query.types';
 import { FLAT_FIELD } from '../query/query-dependencies.constants';
 import { SqlParameterBinder } from '../../database/sql-parameters';
+import type { SqlStatement } from '../../database/sql.types';
 
 /**
  * The `{ id, name }` options of one source table matching any of the conditions, ordered by name then ID. Without a
@@ -31,7 +32,7 @@ const buildSourceOptionsSql = (
 export const buildFilterOptionsStatement = (
   selection: Selection,
   expandedPresetSelection: ExpandedPresetSelection,
-): FlatStatement => {
+): SqlStatement => {
   const { wolfIds, hawkIds, boarIds } = selection;
   const sql = new SqlParameterBinder();
   const selectedEaglesSql = buildSelectedRowsSql(

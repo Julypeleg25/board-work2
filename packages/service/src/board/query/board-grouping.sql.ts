@@ -2,12 +2,12 @@ import { GroupOption, SortDirection, SortOption } from '@herd/contract';
 import type { Selection, Sort } from '@herd/contract';
 import { getGroupFields } from './query-dependencies.utils';
 import { GROUP_FIELDS, SORT_FIELDS } from './query-dependencies.constants';
-import type { BoardRowAlias } from './board-query.types';
+import type { BoardRowSqlAlias } from './board-query.types';
 import type { SqlParameterBinder } from '../../database/sql-parameters';
-import { SELECTED_GROUP_LABEL_TABLE } from './board-query.constants';
+import { SELECTED_GROUP_LABEL_CTE_NAMES } from './board-query.constants';
 
 /** Eagle order within a leaf group: the requested field with nulls last in both directions, then ascending eagle ID. */
-export const buildEagleSortSql = (sort: Sort, alias: BoardRowAlias = 'eagle_row'): string => {
+export const buildEagleSortSql = (sort: Sort, alias: BoardRowSqlAlias = 'eagle_row'): string => {
   const sortDirection = sort.direction === SortDirection.DESC ? 'DESC' : 'ASC';
 
   if (sort.field === SortOption.EAGLE_ID) {
@@ -43,11 +43,11 @@ export const buildGroupValueSql = (
   switch (option) {
     case GroupOption.WOLF:
       return selection.wolfIds?.length
-        ? buildSelectedGroupNameSql(`eagle_row.${groupFields[0]}`, SELECTED_GROUP_LABEL_TABLE.WOLF)
+        ? buildSelectedGroupNameSql(`eagle_row.${groupFields[0]}`, SELECTED_GROUP_LABEL_CTE_NAMES.WOLF)
         : buildCombinedGroupNameSql(`eagle_row.${groupFields[0]}`);
     case GroupOption.HAWK:
       return selection.hawkIds?.length
-        ? buildSelectedGroupNameSql(`eagle_row.${groupFields[0]}`, SELECTED_GROUP_LABEL_TABLE.HAWK)
+        ? buildSelectedGroupNameSql(`eagle_row.${groupFields[0]}`, SELECTED_GROUP_LABEL_CTE_NAMES.HAWK)
         : buildCombinedGroupNameSql(`eagle_row.${groupFields[0]}`);
     case GroupOption.BOAR: {
       const [membershipField, nameField] = GROUP_FIELDS[option];

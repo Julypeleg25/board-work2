@@ -8,21 +8,21 @@ import {
   type Selection,
 } from '@herd/contract';
 import type { Knex } from 'knex';
-import { boardFetchDurationMetric } from '../../common/metrics/metrics';
+import { boardQueryFetchDurationMetric } from '../../common/metrics/metrics';
 import { getDatabaseReadErrorReason } from '../../database/database-read.errors';
 import type { DatabaseQueryFetcher } from '../../database/database-query-fetcher/database-query-fetcher';
 import type { WalPosition } from '../../database/wal/wal-position.types';
 import type { FilterOptionsRepository } from '../filter-options/filter-options.repository';
 import type { SharedQueryFetchResult } from '../shared-queries/shared-query.types';
 import type { BoardQueryRepository } from './board-query.repository';
-import { EMPTY_PRESET_SELECTION, MAX_BOARD_ITEMS } from './board-query.constants';
+import { EMPTY_EXPANDED_PRESET_SELECTION, MAX_BOARD_RESULT_ITEMS } from './board-query.constants';
 import type { BoardQueryKind, BoardRowsResult, ExpandedPresetSelection } from './board-query.types';
 import { fetchPresetSelection } from './preset-selection';
 import { getSelectionDependencyKeys } from './selection-keys.utils';
 import { buildBoardTree } from './tree-assembler';
 
 /** The options of a selection that names no eagles, groups or presets. */
-const emptyFilterOptions = (): FilterOptions => {
+const createEmptyFilterOptions = (): FilterOptions => {
   return { otters: [], fangs: [], tangles: [], tangleReasons: [], wolves: [], hawks: [], boars: [] };
 };
 
@@ -33,7 +33,7 @@ const emptyFilterOptions = (): FilterOptions => {
  */
 export class BoardQueryFetcher {
   constructor(
-    private readonly boardRepository: BoardQueryRepository,
+    private readonly boardQueryRepository: BoardQueryRepository,
     private readonly filterOptionsRepository: FilterOptionsRepository,
     private readonly databaseQueryFetcher: DatabaseQueryFetcher,
   ) {}
@@ -42,32 +42,32 @@ export class BoardQueryFetcher {
   fetchBoardResult(
     query: BoardQuery,
     requiredWalPosition: WalPosition | undefined,
-    cancellationSignal: AbortSignal,
+    signal: AbortSignal,
   ): Promise<SharedQueryFetchResult<BoardResult>> {
     return this.fetchSelectionResult(
       'board',
       query.selection,
       requiredWalPosition,
-      cancellationSignal,
+      signal,
       (transaction, expandedPresetSelection) =>
-        this.boardRepository.fetchBoardRows(query, transaction, expandedPresetSelection),
+        this.boardQueryRepository.fetchBoardRows(query, transaction, expandedPresetSelection),
       (): BoardRowsResult => ({ total: 0, rows: [] }),
-      (boardRows) => buildBoardTree({ ...boardRows, groupBy: query.groupBy, limit: MAX_BOARD_ITEMS }),
+      (boardRows) => buildBoardTree({ ...boardRows, groupBy: query.groupBy, limit: MAX_BOARD_RESULT_ITEMS }),
     );
   }
 
   fetchBoardCount(
     query: BoardCountQuery,
     requiredWalPosition: WalPosition | undefined,
-    cancellationSignal: AbortSignal,
+    signal: AbortSignal,
   ): Promise<SharedQueryFetchResult<number>> {
     return this.fetchSelectionResult(
       'count',
       query.selection,
       requiredWalPosition,
-      cancellationSignal,
+      signal,
       (transaction, expandedPresetSelection) =>
-        this.boardRepository.fetchBoardCount(query, transaction, expandedPresetSelection),
+        this.boardQueryRepository.fetchBoardCount(query, transaction, expandedPresetSelection),
       () => 0,
       (count) => count,
     );
@@ -76,40 +76,37 @@ export class BoardQueryFetcher {
   fetchFilterOptions(
     query: FilterOptionsQuery,
     requiredWalPosition: WalPosition | undefined,
-    cancellationSignal: AbortSignal,
+    signal: AbortSignal,
   ): Promise<SharedQueryFetchResult<FilterOptions>> {
     return this.fetchSelectionResult(
       'filter_options',
       query.selection,
       requiredWalPosition,
-      cancellationSignal,
+      signal,
       (transaction, expandedPresetSelection) =>
         this.filterOptionsRepository.fetchFilterOptions(query, transaction, expandedPresetSelection),
-      emptyFilterOptions,
+      createEmptyFilterOptions,
       (filterOptions) => filterOptions,
     );
   }
 
   /**
-   * Fetches from a read replica that has reached the required WAL position, so it contains every database change
-   * already sent to listeners. Inside the read transaction, presets are expanded and the database result fetched;
-   * a selection that names no eagles, groups or presets gives an empty result and runs no SQL. Once the connection is released, the database result becomes the query result and, for a
-   * selection with presets, the dependency keys of that same expansion are built; any other selection keeps its
-   * registered keys. The fetch duration covers all of it.
+   * Fetches from a read replica at the required WAL position. Presets and database rows are read in one transaction;
+   * after the connection is released, the result and any preset dependency keys are built.
    */
-  private async fetchSelectionResult<DatabaseResult, QueryResult>(
+  private async fetchSelectionResult<TDatabaseResult, TQueryResult>(
     queryKind: BoardQueryKind,
     selection: Selection,
     requiredWalPosition: WalPosition | undefined,
-    cancellationSignal: AbortSignal,
+    signal: AbortSignal,
     fetchDatabaseResult: (
       transaction: Knex.Transaction,
       expandedPresetSelection: ExpandedPresetSelection,
-    ) => Promise<DatabaseResult>,
-    createEmptyResult: () => DatabaseResult,
-    buildQueryResult: (databaseResult: DatabaseResult) => QueryResult,
-  ): Promise<SharedQueryFetchResult<QueryResult>> {
-    const finishFetchTimer = boardFetchDurationMetric.startTimer({ kind: queryKind });
+    ) => Promise<TDatabaseResult>,
+    createEmptyResult: () => TDatabaseResult,
+    buildQueryResult: (databaseResult: TDatabaseResult) => TQueryResult,
+  ): Promise<SharedQueryFetchResult<TQueryResult>> {
+    const finishFetchTimer = boardQueryFetchDurationMetric.startTimer({ kind: queryKind });
 
     try {
       const {
@@ -119,7 +116,7 @@ export class BoardQueryFetcher {
       } = await this.databaseQueryFetcher.fetchQueryResultWithWalPositions(
         async (transaction) => {
           if (!hasSelectionFields(selection)) {
-            return { databaseResult: createEmptyResult(), expandedPresetSelection: EMPTY_PRESET_SELECTION };
+            return { databaseResult: createEmptyResult(), expandedPresetSelection: EMPTY_EXPANDED_PRESET_SELECTION };
           }
           const expandedPresetSelection = await fetchPresetSelection(selection.presetIds, transaction);
 
@@ -128,10 +125,10 @@ export class BoardQueryFetcher {
             expandedPresetSelection,
           };
         },
-        { cancellationSignal, requiredWalPosition },
+        { cancellationSignal: signal, requiredWalPosition },
       );
       const queryResult = buildQueryResult(databaseResult);
-      const fetchResult: SharedQueryFetchResult<QueryResult> = selection.presetIds?.length
+      const fetchResult: SharedQueryFetchResult<TQueryResult> = selection.presetIds?.length
         ? {
             queryResult,
             readWalPosition,

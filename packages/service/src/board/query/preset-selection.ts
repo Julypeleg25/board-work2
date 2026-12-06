@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import { asKnexBinding } from '../../database/sql-parameters';
-import { EMPTY_PRESET_SELECTION } from './board-query.constants';
+import { EMPTY_EXPANDED_PRESET_SELECTION } from './board-query.constants';
 import type { ExpandedPresetSelection } from './board-query.types';
 
 // Each requested preset is read once; each family is expanded on its own so array members do not multiply. The
@@ -24,7 +24,7 @@ export const fetchPresetSelection = async (
   presetIds: readonly string[] | undefined,
   transaction: Knex.Transaction,
 ): Promise<ExpandedPresetSelection> => {
-  if (!presetIds?.length) return EMPTY_PRESET_SELECTION;
+  if (!presetIds?.length) return EMPTY_EXPANDED_PRESET_SELECTION;
 
   const { rows } = await transaction.raw<{ rows: [ExpandedPresetSelection] }>(FETCH_PRESET_SELECTION_SQL, [
     asKnexBinding(presetIds),
