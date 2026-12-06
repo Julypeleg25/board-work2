@@ -11,7 +11,7 @@ CALL board.rebuild();
 DO $$ BEGIN LOOP EXIT WHEN board.sync_queued_eagles() = 0; COMMIT; END LOOP; END $$;
 TRUNCATE board.change_log;
 
-CLUSTER board.eagle_row USING eagle_row_fox;
+-- The indexes on board.eagle_row are created next, by 22-board-row-indexes.sql.
 ANALYZE board.eagle_row;
 SELECT * FROM board.health;
 SELECT * FROM board.missing_and_leftover_rows();

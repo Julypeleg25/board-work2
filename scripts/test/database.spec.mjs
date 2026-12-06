@@ -28,9 +28,10 @@ describe('disposable Herd installation and verification', { concurrency: false }
     await main(['reset', '--reset-local']);
     install([...sequence.source, ...sequence.board]);
     assert.equal(sql('SELECT count(*) FROM board.eagle_row'), '0');
-    check(true);
     await main(['seed']);
     await main(['build']);
+    // The flat-row indexes exist only after the build, so the catalog matches from here on.
+    check(true);
     assert.equal(sql('SELECT count(*) FROM herd.eagle'), '5');
     assert.equal(sql('SELECT count(*) FROM board.eagle_row'), '5');
     assert.equal(runner('check').status, 0);
@@ -59,7 +60,7 @@ describe('disposable Herd installation and verification', { concurrency: false }
     try {
       assert.equal(runner('check', '--catalog-only').status, 1);
     } finally {
-      runFile('db/board/10-board-tables.sql');
+      runFile('db/board/22-board-row-indexes.sql');
     }
     sql('ALTER TABLE herd.otter ALTER COLUMN name TYPE varchar(128)');
     try {
@@ -86,7 +87,7 @@ describe('disposable Herd installation and verification', { concurrency: false }
       assert.equal(runner('check').status, 1);
     } finally {
       sql('DROP INDEX IF EXISTS board.eagle_row_fox');
-      runFile('db/board/10-board-tables.sql');
+      runFile('db/board/22-board-row-indexes.sql');
     }
   });
 

@@ -16,7 +16,8 @@ Hasura CLI project (config v3, Hasura v2) that installs the board objects onto a
 
 - **Initial build** (`db/board/20-board-initial-build.sql`). It calls procedures that commit between batches,
   which cannot run inside the transaction Hasura wraps a migration in. Run it through `psql` after
-  `hasura migrate apply`; the board tables are empty until then.
+  `hasura migrate apply`; the board tables are empty until then. Then run
+  `db/board/22-board-row-indexes.sql`, which creates the indexes on the filled flat table.
 - **Concurrent index build.** `board_source_index` builds the index non-concurrently and blocks writes to
   `herd.eagle` meanwhile. On a busy database run `db/board/14-board-source-indexes.sql` through `psql` first;
   the migration then does nothing.
