@@ -34,11 +34,6 @@ import type { SharedQueryContext, SharedQueryResultListener } from './shared-que
 
 const logger = new Logger('SharedQueryRegistry');
 
-/**
- * One `SharedQuery` per distinct active board, count or filter-options query on this pod. Every subscription to the
- * same query shares one fetch, one result in memory and one set of dependency associations, so memory grows with
- * distinct queries, not with subscriptions. A query exists only while it has subscriptions.
- */
 export class SharedQueryRegistry {
   private readonly queryChangeNotifier: QueryChangeNotifier;
   private readonly queriesByKind = {
@@ -66,12 +61,10 @@ export class SharedQueryRegistry {
     };
   }
 
-  /** Sends database changes to the shared queries they affect. */
   notifyAffectedQueries(notification: DatabaseChangeNotification): void {
     this.queryChangeNotifier.notifyAffectedQueries(notification);
   }
 
-  /** Every active query must fetch again from a snapshot including this position. */
   invalidateAllQueries(requiredWalPosition: WalPosition): void {
     for (const query of this.getAllQueries()) query.invalidate(requiredWalPosition);
   }
@@ -102,7 +95,6 @@ export class SharedQueryRegistry {
     };
   }
 
-  /** Subscribes to a board's full result. */
   subscribeToBoardResults(query: BoardQuery, listener: SharedQueryResultListener<BoardResult>): () => void {
     const sharedSelection = this.sharedBoardSelections.getOrCreateSelection(query.selection);
     const normalizedQuery: BoardQuery = {
@@ -124,7 +116,6 @@ export class SharedQueryRegistry {
     );
   }
 
-  /** Subscribes to a closed board's exact total; listeners are notified only when the total changes. */
   subscribeToBoardCount(query: BoardCountQuery, listener: SharedQueryResultListener<number>): () => void {
     const sharedSelection = this.sharedBoardSelections.getOrCreateSelection(query.selection);
     const normalizedQuery: BoardCountQuery = {
@@ -146,10 +137,6 @@ export class SharedQueryRegistry {
     );
   }
 
-  /**
-   * Subscribes to the options of an open filter panel. Only the herdEnvironment and the selection identify the query, so
-   * boards that differ in filters, grouping or sort share it; listeners are notified only when the options change.
-   */
   subscribeToFilterOptions(
     query: FilterOptionsQuery,
     listener: SharedQueryResultListener<FilterOptions>,
@@ -166,9 +153,6 @@ export class SharedQueryRegistry {
       listener,
       serializeQuery(normalizedQuery, sharedSelection.selectionHash),
       () => {
-        // Filter options list otter rows straight from herd.otter, and every otter change is logged with the
-        // table-wide key, so the query registers it too. Without selection fields the result is always empty, so no
-        // change can affect it and the key is left out.
         const toFilterOptionsDependencyKeys = (selectionKeys: readonly string[]): readonly string[] =>
           hasSelectionFields(normalizedQuery.selection)
             ? [...selectionKeys, ALL_DIRECT_SOURCE_ROWS_KEY]
@@ -186,7 +170,6 @@ export class SharedQueryRegistry {
               signal,
             );
 
-            // Absent keys leave the registered keys, including the table-wide key, in place.
             return fetchResult.dependencyKeys
               ? { ...fetchResult, dependencyKeys: toFilterOptionsDependencyKeys(fetchResult.dependencyKeys) }
               : fetchResult;
@@ -196,10 +179,6 @@ export class SharedQueryRegistry {
     );
   }
 
-  /**
-   * Joins the stored query with this key, or creates it; `createQueryDefinition` runs only on creation. A stored query already
-   * counts toward `sharedSelection` (its key contains the selection hash), so joining it changes no count.
-   */
   private subscribeToQuery<TQueryResult extends NonNullable<unknown>>(
     queries: Map<string, SharedQuery<TQueryResult>>,
     sharedSelection: SharedBoardSelection,
@@ -215,11 +194,6 @@ export class SharedQueryRegistry {
     return query.addResultListener(listener);
   }
 
-  /**
-   * Registers dependency keys and adds the query to its selection until the query is disposed. Everything that can
-   * throw runs before the query is added to its selection; the first result listener, which can start a fetch or dispose the query, is
-   * added only afterwards.
-   */
   private createSharedQuery<TQueryResult extends NonNullable<unknown>>(
     queries: Map<string, SharedQuery<TQueryResult>>,
     queryKey: string,
@@ -232,7 +206,6 @@ export class SharedQueryRegistry {
       {
         queryDependencies,
         fetchQueryResult,
-        // Runs once, since disposal is idempotent, and only after `addSelectionQuery` and `queries.set` below.
         onDisposed: () => {
           queries.delete(queryKey);
           this.queryChangeNotifier.unregisterQuery(query);

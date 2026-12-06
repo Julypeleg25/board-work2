@@ -1,5 +1,4 @@
 import { createEagleViewCache } from '../src/eagle-views/eagle-view-cache';
-// NgRx injectables need Angular's JIT compiler outside an Angular build.
 import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
 import { Action } from '@ngrx/store';
@@ -23,7 +22,6 @@ import {
 } from '../src';
 
 const reducer = mapVisibilityFeature.reducer;
-/** A visibility state with the given eyes and folder policies (policies stamped at seq 1). */
 const vs = (
   shownOnMap: Record<string, boolean>,
   showChildren: Record<string, boolean> = {},
@@ -37,7 +35,6 @@ const vs = (
   ...extra,
 });
 
-/** Root → WOLF=A (leaf: e1, e2) and WOLF=B → FANG=x (leaf: e3). */
 const result: BoardResult = {
   total: 3,
   limit: 5000,
@@ -120,7 +117,7 @@ describe('map visibility reducer', () => {
     expect(after.shownOnMap).toEqual({});
     expect(after.showChildren).toEqual({});
     expect(after.allAction).toEqual({ show: false, seq: 2 });
-    expect(after.saved).toEqual(['s1']); // saved map ids are not board state
+    expect(after.saved).toEqual(['s1']);
   });
 
   it('saves map eagles independently of boards, shows them, and unsaves them', () => {
@@ -179,7 +176,7 @@ describe('map selectors', () => {
 
   it('puts each board display-ordered eagles on the map, then saved ids, when their eye is open', () => {
     const candidates = selectMapCandidates.projector([result, undefined], ['s1', 'e2']);
-    expect(candidates).toEqual(['e1', 'e2', 'e3', 's1']); // display order, de-duplicated
+    expect(candidates).toEqual(['e1', 'e2', 'e3', 's1']);
     expect(selectMapEagleIds.projector(candidates, { e3: true, e1: true, s1: true, gone: true })).toEqual([
       'e1',
       'e3',
@@ -235,7 +232,7 @@ describe('newEagleVisibilityActions', () => {
   it('shows eagles that newly appear under a folder whose policy shows children', () => {
     const { boards$, visibility$, actions } = run();
     boards$.next({ b1: board('b1', before) });
-    expect(actions).toEqual([]); // nothing applies: nothing changes
+    expect(actions).toEqual([]);
     visibility$.next(vs({}, { 'b1/A': true }));
     boards$.next({ b1: board('b1', result) });
     expect(actions).toEqual([

@@ -3,14 +3,10 @@ import { GraphQLError, type GraphQLFormattedError } from 'graphql';
 const INTERNAL_ERROR_MESSAGE = 'Request failed';
 const INTERNAL_ERROR_EXTENSIONS = { code: 'INTERNAL_SERVER_ERROR' };
 
-/**
- * Unwrapped GraphQL errors and errors wrapping another GraphQLError are public; all other errors are internal.
- */
 const isInternalGraphQLError = (error: unknown): boolean =>
   !(error instanceof GraphQLError) ||
   (error.originalError !== undefined && !(error.originalError instanceof GraphQLError));
 
-/** WebSocket execution results: queries, mutations, subscription setup and subscription events. */
 export const formatWebSocketGraphQLError = (error: GraphQLError): GraphQLError =>
   isInternalGraphQLError(error)
     ? new GraphQLError(INTERNAL_ERROR_MESSAGE, {
@@ -23,7 +19,6 @@ export const formatWebSocketGraphQLError = (error: GraphQLError): GraphQLError =
       })
     : error;
 
-/** HTTP responses (Apollo `formatError`); called only for errors. */
 export const formatHttpGraphQLError = (
   formattedError: GraphQLFormattedError,
   error: unknown,

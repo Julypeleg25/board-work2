@@ -44,7 +44,6 @@ describe('OperationBudget (SVC-09)', () => {
     expect(refused?.[0].extensions['code']).toBe('TOO_MANY_OPERATIONS');
     hooks.onComplete(ctx, '1');
     expect(hooks.onSubscribe(ctx, '3')).toBeUndefined();
-    // graphql-ws 5 passes the message instead of the id
     hooks.onComplete(ctx, { id: '2' });
     expect(hooks.onSubscribe(ctx, '4')).toBeUndefined();
   });

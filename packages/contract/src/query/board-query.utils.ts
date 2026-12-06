@@ -1,6 +1,5 @@
 import type { BoardCountQuery, BoardQuery, Filters, Selection } from '../models/board-query';
 
-/** A campaignId alone does not select any entities. Empty lists are inactive. */
 export const hasSelectionFields = (selection: Selection): boolean => {
   return Boolean(
     selection.foxIds?.length ||
@@ -14,9 +13,6 @@ export const hasSelectionFields = (selection: Selection): boolean => {
   );
 };
 
-/**
- * Time-critical filtering applies only alongside one of these activating filters. Empty lists are inactive.
- */
 export const isTimeCriticalFilterActive = (
   filters: Filters,
 ): filters is Filters & { readonly isTimeCritical: boolean } =>

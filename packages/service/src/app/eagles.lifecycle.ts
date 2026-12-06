@@ -93,7 +93,6 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
   }
 
   onModuleDestroy(): void {
-    // Cancel query work before closing the transports.
     this.serviceShutdownController.abort();
   }
 
@@ -104,7 +103,6 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
   private async shutdown(): Promise<void> {
     this.serviceShutdownController.abort();
 
-    // Stop monitoring before removing its listeners.
     const stoppingChangeMonitor = this.stopAndLogFailure('Database change monitor', () =>
       this.databaseChangeMonitor.stop(),
     );

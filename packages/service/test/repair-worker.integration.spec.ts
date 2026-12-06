@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isBoardDataUpdaterHealthy, BOARD_UPDATE_BATCH_SIZE, BoardDataUpdater } from '../src/database/refresh-queue/board-data-updater';
 import { createTestKnex, ID, loadHerdFixture } from './fixtures/herd-fixture';
 
-/** The repair worker against PostgreSQL 14: oversize work queued by the triggers, full rebuilds, the lease. */
 const db = createTestKnex(3);
 const options = { enabled: true, intervalMs: 60_000, batch: 20, statementTimeoutMs: 60_000 };
 
@@ -56,7 +55,7 @@ describe('RepairWorker', () => {
   });
   it('projects the work a trigger queued as oversize, and marks it done', async () => {
     await db.transaction(async (trx) => {
-      await trx.raw(`SET LOCAL board.inline_limit = 1`); // a fox has 3 eagles: queued, not projected
+      await trx.raw(`SET LOCAL board.inline_limit = 1`);
       await trx.raw(`UPDATE herd.fox SET name = 'Queued Den' WHERE id = ?`, [ID.f1]);
     });
     expect(await foxName(ID.e1)).not.toBe('Queued Den');
@@ -102,7 +101,6 @@ describe('RepairWorker', () => {
   });
 
   it('updates a large queued item list in committed batches', async () => {
-    // ids that do not exist pad the row past two slices; the real eagle is in the last slice
     await db.raw(`UPDATE board.eagle_row SET fox_name = 'sliced' WHERE kind = 0 AND eagle_id = ?`, [ID.e2]);
     const queued = await db.raw<{ rows: { id: string }[] }>(
       `INSERT INTO board.queued_row_refresh (kind, eagle_ids, reason, source)
@@ -116,7 +114,6 @@ describe('RepairWorker', () => {
       `SELECT done_at IS NOT NULL AS done, attempts, processed_count, cardinality(eagle_ids) AS total FROM board.queued_row_refresh WHERE id = ?::bigint`,
       [queued.rows[0].id],
     );
-    // Every slice advances a small cursor; the original work array stays intact for recovery and scope.
     expect(row.rows[0]).toMatchObject({ done: true, attempts: 1, processed_count: 111, total: 111 });
   });
 
@@ -134,7 +131,7 @@ describe('RepairWorker', () => {
     try {
       await db.raw('BEGIN').connection(holder);
       await db.raw('LOCK TABLE board.eagle_row IN EXCLUSIVE MODE').connection(holder);
-      await worker.runOnce(); // the slice waits for the lock and hits its statement timeout
+      await worker.runOnce();
     } finally {
       await db.raw('ROLLBACK').connection(holder);
       await db.client.releaseConnection(holder);
@@ -157,7 +154,7 @@ describe('RepairWorker', () => {
   it('a rebuild uses its own lease, so it never blocks row repairs', async () => {
     const holder = await db.client.acquireConnection();
     try {
-      await db.raw('SELECT pg_advisory_lock(?)', [0x6865726462]).connection(holder); // another pod rebuilding
+      await db.raw('SELECT pg_advisory_lock(?)', [0x6865726462]).connection(holder);
       await db.raw(
         `INSERT INTO board.queued_row_refresh (kind, eagle_ids, reason, source) VALUES (0, NULL, 'manual', 'test')`,
       );
@@ -168,7 +165,7 @@ describe('RepairWorker', () => {
       const worker = new BoardDataUpdater(db, options);
       expect(await worker.runOnce()).toBe(true);
       expect(await foxName(ID.e1)).toBe('Beside Rebuild');
-      expect(worker.health()).toMatchObject({ rebuilds: 0, pending: 1 }); // the rebuild waits for the other pod
+      expect(worker.health()).toMatchObject({ rebuilds: 0, pending: 1 });
     } finally {
       await db.raw('SELECT pg_advisory_unlock(?)', [0x6865726462]).connection(holder);
       await db.client.releaseConnection(holder);

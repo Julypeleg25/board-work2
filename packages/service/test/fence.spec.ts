@@ -8,7 +8,6 @@ import {
 } from '../src/consistency/database-replication-state';
 import type { DatabaseReplicationState } from '../src/consistency/database-replication-state.types';
 
-/** Replication state for cluster S, timeline 2, on a replica unless overridden. */
 const createReplicationState = (
   overrides: Partial<DatabaseReplicationState> = {},
 ): DatabaseReplicationState => ({
@@ -79,7 +78,7 @@ describe('pinned database source', () => {
       60_000,
       (observed) => divergences.push(observed),
     );
-    expect(guard.checkDatabaseSource(createReplicationState())).toBe('rejected'); // startup source not known yet
+    expect(guard.checkDatabaseSource(createReplicationState())).toBe('rejected');
     await guard.start();
     expect(guard.acceptedDatabaseSourceId).toBe('S/2');
     expect(guard.checkDatabaseSource(createReplicationState())).toBe('accepted');

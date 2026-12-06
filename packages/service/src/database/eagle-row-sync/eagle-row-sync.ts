@@ -18,14 +18,9 @@ import type { EagleRowSyncConfig, EagleRowSyncHealth, EagleSyncQueueStats } from
 
 const logger = new Logger('EagleRowSync');
 
-/**
- * Database triggers enqueue eagles whose source data changed; this loop syncs queued rows in batches. PostgreSQL
- * coordinates concurrent pods and retries failed rows.
- */
 export class EagleRowSync {
   private syncLoopPromise?: Promise<void>;
   private syncQueueStats?: EagleSyncQueueStats;
-  /** Start of the last fetch attempt; failed attempts also delay the next attempt by one sync interval. */
   private lastSyncQueueStatsFetchStartedAt?: number;
 
   constructor(
@@ -46,7 +41,6 @@ export class EagleRowSync {
     );
   }
 
-  /** Waits for the loop to settle after the shared shutdown signal was aborted. */
   async waitForSyncToStop(): Promise<void> {
     await this.syncLoopPromise;
   }
@@ -71,22 +65,16 @@ export class EagleRowSync {
     };
   }
 
-  /** Syncs queued rows until shutdown, waiting one interval whenever an iteration does not reach its batch limit. */
   private async runSyncLoop(): Promise<void> {
     while (!this.shutdownSignal.aborted) {
       const isSyncBatchLimitReached = await this.syncQueuedRowsInBatches();
       await this.updateSyncQueueStats();
 
       if (this.shutdownSignal.aborted) return;
-      // A zero delay still yields to the event loop.
       await this.waitForNextSync(isSyncBatchLimitReached ? 0 : this.config.syncIntervalMs);
     }
   }
 
-  /**
-   * Attempts stats no more often than once per sync interval from the prior attempt start; failures preserve prior
-   * stats.
-   */
   private async updateSyncQueueStats(): Promise<void> {
     const now = Date.now();
     const isStatsFetchRequired =
@@ -103,7 +91,6 @@ export class EagleRowSync {
     }
   }
 
-  /** Resolves after delayMs, or early and without error on shutdown. */
   private async waitForNextSync(delayMs: number): Promise<void> {
     await delay(delayMs, undefined, { signal: this.shutdownSignal, ref: false }).catch((error) => {
       if (
@@ -117,10 +104,6 @@ export class EagleRowSync {
     });
   }
 
-  /**
-   * Syncs up to MAX_BATCHES_PER_ITERATION batches. Returns true only when the batch limit was reached with full
-   * batches, so the loop immediately checks for more work. A short batch or failed sync returns false.
-   */
   private async syncQueuedRowsInBatches(): Promise<boolean> {
     try {
       for (
@@ -132,8 +115,6 @@ export class EagleRowSync {
           rows: [{ synced_row_count: syncedRowCount }],
         } = await this.writeDatabasePool.transaction(
           async (transaction) => {
-            // Also set on the pool's connections as a startup parameter, which an intermediary such as PgBouncer may
-            // not pass on; kept until the deployed connection path is verified.
             await transaction.raw(SET_TRANSACTION_STATEMENT_TIMEOUT_SQL, [
               `${this.config.statementTimeoutMs}ms`,
             ]);
@@ -172,10 +153,6 @@ export class EagleRowSync {
     };
   }
 
-  /**
-   * The shared shutdown signal ends the write pool's connections, which fails the active transaction. The pool gives
-   * no reliable way to tell that interruption from a genuine failure, so errors during shutdown are logged too.
-   */
   private logError(message: string, error: unknown): void {
     logger.warn(`${message}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
   }

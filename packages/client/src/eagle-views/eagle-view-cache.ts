@@ -1,4 +1,3 @@
-/** One immutable renderer document and its freshness. Fetch identities reject superseded responses. */
 export interface CachedEagleView {
   readonly version: string;
   readonly data: Record<string, unknown>;
@@ -6,7 +5,6 @@ export interface CachedEagleView {
   readonly failed?: boolean;
 }
 
-/** Fixed partitioning reduces copies and comparisons without retaining previous state versions. */
 const CACHE_BUCKET_COUNT = 4096;
 const FNV1A_OFFSET_BASIS = 2166136261;
 const FNV1A_PRIME = 16777619;
@@ -31,7 +29,6 @@ export function* cachedEagleViewEntries(cache: EagleViewCache): IterableIterator
     for (const [key, value] of Object.entries(bucket)) yield [key.slice(1), value];
 }
 
-/** Arbitrarily coalesced state emissions remain comparable through unchanged bucket references. */
 export function* changedCachedEagleIds(
   before: EagleViewCache,
   after: EagleViewCache,
@@ -54,7 +51,6 @@ export function* changedCachedEagleIds(
   }
 }
 
-/** Copy each touched bucket once; untouched documents and buckets retain their identity. */
 export const editEagleViewCache = (
   cache: EagleViewCache,
   ids: Iterable<string>,
@@ -64,7 +60,6 @@ export const editEagleViewCache = (
   const copied = new Map<number, Record<string, CachedEagleView>>();
   for (const id of ids) {
     const index = bucketOf(id);
-    // Prefixes avoid prototype keys and V8 sparse numeric-element copying for bigint strings.
     const key = `$${id}`;
     const previous = buckets[index]?.[key];
     const value = edit(id, previous);
@@ -73,7 +68,6 @@ export const editEagleViewCache = (
     }
     let bucket = copied.get(index);
     if (!bucket) {
-      // A dictionary avoids creating a different V8 property shape for every bucket's ID set.
       const dictionary: Record<string, CachedEagleView> = Object.create(null);
       bucket = Object.assign(dictionary, buckets[index]);
       copied.set(index, bucket);
@@ -88,7 +82,6 @@ export const editEagleViewCache = (
   return copied.size === 0 ? cache : { buckets };
 };
 
-/** Build a cache from documents, including fixtures and non-persisted initial state. */
 export const createEagleViewCache = (
   entries: Readonly<Record<string, CachedEagleView>> = {},
 ): EagleViewCache => editEagleViewCache({ buckets: {} }, Object.keys(entries), (id) => entries[id]);

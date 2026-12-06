@@ -9,17 +9,13 @@ import {
 import { QueryDependencyIndex, type IndexedQuerySubscriber } from '../src/registry/board-registry';
 import { createTestKnex, ID, loadHerdFixture } from './fixtures/herd-fixture';
 
-/**
- * The keyed change feed against PostgreSQL 14: `board.change_log` is written by the triggers inside every source
- * write; the feed reads it on the primary with a cursor, watched transactions and an LSN fence (§9.5, T9).
- */
 const db = createTestKnex();
 let feed: ChangeJournalReader;
 
 beforeAll(async () => {
   await loadHerdFixture(db);
   feed = new ChangeJournalReader(db, { pollMs: 10_000, pageSize: 1000 });
-  await feed.poll(); // bootstrap at the end of the log
+  await feed.poll();
 });
 
 afterAll(async () => {
@@ -360,8 +356,6 @@ describe('ChangeFeed', () => {
       await first.commit();
       const pages = await Promise.all(candidates.map((candidate) => candidate.poll()));
       expect(pages.every((page) => page?.rows.some((row) => row.eagleId === '1'))).toBe(true);
-      // Only the already delivered first transaction is pruned. Its xid is below the second writer's;
-      // the retention generation must not reset unrelated newer watches during bounded cleanup.
       await pool.raw('SELECT board.delete_old_change_log_rows()');
       const gaps = candidates.map(() => 0);
       candidates.forEach((candidate, i) =>
@@ -449,7 +443,6 @@ describe('ChangeFeed', () => {
       `INSERT INTO board.queued_row_refresh(kind,eagle_ids,source,reason) VALUES(0, ARRAY[1]::text[], 'test-health','manual')`,
     );
     await candidate.poll();
-    // projection lag is reported, never an outage: a reset per queued repair row stormed every board (A/B 2026-11-18)
     expect(candidate.healthReport()).toMatchObject({
       healthy: true,
       available: true,
@@ -558,7 +551,7 @@ describe('ChangeFeed', () => {
     const batch = await feed.poll();
     expect(batch).toBeDefined();
     const eagles = batch!.rows.map((row) => row.eagleId).sort();
-    expect(eagles).toEqual([ID.e1, ID.e2, ID.e4]); // den1: e1, e2 and the moose-less e4
+    expect(eagles).toEqual([ID.e1, ID.e2, ID.e4]);
     for (const row of batch!.rows) expect(row.keys).toContain(`fox:${ID.f1}`);
     expect(batch!.requiredReadVisibility.observedOnStandby).toBe(false);
     expect(batch!.requiredReadVisibility.lsn > 0n).toBe(true);
@@ -575,17 +568,15 @@ describe('ChangeFeed', () => {
   });
 
   it('does not lose a transaction that commits after a later one was already read (T9)', async () => {
-    // transaction A takes its change_log seq first but commits last
     const a = await db.transaction();
     await a.raw(`UPDATE herd.eagle SET remark = 'A' WHERE id = ?`, [ID.e1]);
     await db.raw(`UPDATE herd.eagle SET remark = 'B' WHERE id = ?`, [ID.e3]);
-    const first = await feed.poll(); // sees B, watches A
+    const first = await feed.poll();
     expect(first!.rows.map((r) => r.eagleId)).toEqual([ID.e3]);
     expect(feed.healthReport().watchedTransactions).toBeGreaterThan(0);
     await a.commit();
-    const second = await feed.poll(); // the probe finds A's row below the cursor
+    const second = await feed.poll();
     expect(second!.rows.map((r) => r.eagleId)).toEqual([ID.e1]);
-    // A prior incomplete late read may defer another completed transaction until the following poll.
     expect(await feed.poll()).toBeUndefined();
     expect(feed.healthReport().watchedTransactions).toBe(0);
   });
@@ -602,7 +593,7 @@ describe('ChangeFeed', () => {
     await rolled.raw(`UPDATE herd.fox SET name = 'never' WHERE id = ?`, [ID.f2]);
     await rolled.rollback();
     expect(await feed.poll()).toBeUndefined();
-    await db.raw(`UPDATE herd.eagle SET remark = remark WHERE id = ?`, [ID.e3]); // same values: projector no-op
+    await db.raw(`UPDATE herd.eagle SET remark = remark WHERE id = ?`, [ID.e3]);
     expect(await feed.poll()).toBeUndefined();
   });
 
@@ -667,8 +658,8 @@ describe('ChangeFeed', () => {
   it('a restarted consumer starts at the end of the log: what it missed is covered by the re-reads on start', async () => {
     await db.raw(`UPDATE herd.eagle SET remark = 'before restart' WHERE id = ?`, [ID.e3]);
     const restarted = new ChangeJournalReader(db, { pollMs: 10_000, pageSize: 1000 });
-    expect(await restarted.poll()).toBeUndefined(); // bootstrap: the cursor is the end of the log
-    expect(restarted.latestRequiredReadVisibility()).toBeDefined(); // every entry opened after this reads at or past this fence
+    expect(await restarted.poll()).toBeUndefined();
+    expect(restarted.latestRequiredReadVisibility()).toBeDefined();
     await db.raw(`UPDATE herd.eagle SET remark = 'after restart' WHERE id = ?`, [ID.e3]);
     expect((await restarted.poll())!.rows.map((r) => r.eagleId)).toEqual([ID.e3]);
     await feed.poll();

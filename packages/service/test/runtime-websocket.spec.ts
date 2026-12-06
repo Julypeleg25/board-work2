@@ -20,7 +20,6 @@ import { socketLifecycle } from '../src/graphql/socket-lifecycle';
 import type { EntityChange } from '@herd/contract';
 import { MAX_ENTITY_VERSION_CHANGES_PER_MESSAGE } from '@herd/contract';
 
-// Match the installed server adapter's native GraphQL module rather than Vite's transformed copy.
 const { buildSchema } = createRequire(import.meta.url)('graphql') as typeof import('graphql');
 
 const socketCount = async () => (await openSockets.get()).values[0]?.value ?? 0;

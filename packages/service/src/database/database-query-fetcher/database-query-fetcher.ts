@@ -22,7 +22,6 @@ import {
   WAL_POSITION_RETRY_TIMEOUT_MS,
 } from './database-query-fetcher.constants';
 
-/** Fetches read-only results after confirming the read database has reached the required WAL position. */
 export class DatabaseQueryFetcher {
   constructor(
     private readonly readDatabasePool: Knex,
@@ -39,7 +38,6 @@ export class DatabaseQueryFetcher {
     return queryResult;
   }
 
-  /** Shared queries use the sampled WAL positions to decide which later updates require another fetch. */
   async fetchQueryResultWithWalPositions<TResult>(
     queryCallback: DatabaseQueryCallback<TResult>,
     options: DatabaseQueryFetchOptions = {},
@@ -71,8 +69,6 @@ export class DatabaseQueryFetcher {
       );
       if (initialResult) return initialResult;
 
-      // Start the retry window after the initial attempt returns no usable WAL position. Its deadline is checked
-      // before each delay, so the final delay and read can extend beyond it.
       const retryUntil = performance.now() + WAL_POSITION_RETRY_TIMEOUT_MS;
 
       while (performance.now() < retryUntil) {
@@ -102,7 +98,6 @@ export class DatabaseQueryFetcher {
     }
   }
 
-  /** One read attempt; undefined means requiredWalPosition could not yet be verified. Errors are not retried here. */
   private async attemptFetch<TResult>(
     queryCallback: DatabaseQueryCallback<TResult>,
     requiredWalPosition: WalPosition,
@@ -116,7 +111,6 @@ export class DatabaseQueryFetcher {
     cancellationSignal.throwIfAborted();
 
     if (fetchResult) {
-      // Connection cleanup is asynchronous too: the WAL source must still be current once it is done.
       this.throwIfWalSourceChanged(fetchResult.readWalPosition.walSourceId);
     }
 
@@ -128,7 +122,6 @@ export class DatabaseQueryFetcher {
     queryCallback: DatabaseQueryCallback<TResult>,
     requiredWalPosition: WalPosition,
   ): Promise<DatabaseQueryFetchResult<TResult> | undefined> {
-    // The pre-transaction WAL check and the snapshot must use the same physical PostgreSQL session.
     const readWalPosition = await readDatabaseWalPosition(connection);
     if (!readWalPosition) return undefined;
 
@@ -147,7 +140,6 @@ export class DatabaseQueryFetcher {
     );
   }
 
-  /** Rejects results from a WAL source the change monitor no longer accepts; different sources cannot be compared. */
   private throwIfWalSourceChanged(walSourceId: string): void {
     if (!this.databaseChangeMonitor.isCurrentWalSource(walSourceId)) {
       throw new DatabaseReadError(

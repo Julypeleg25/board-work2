@@ -1,9 +1,3 @@
-/**
- * Distinct, sorted planning names of one eagle: wolves whose "preyIds" contain the eagle's feather code and that list
- * at least one existing hawk, those hawks, and their existing campaigns. An aggregate without GROUP BY always returns
- * exactly one row, with empty arrays when the eagle is absent or nothing qualifies. wolf.name is NOT NULL; hawk and
- * campaign names are nullable (and campaign is left-joined), so only those two are filtered.
- */
 export const FETCH_EAGLE_PLANNING_NAMES_SQL = `SELECT
        coalesce(array_agg(DISTINCT wolf_row.name ORDER BY wolf_row.name), '{}') AS "wolfNames",
        coalesce(array_agg(DISTINCT hawk_row.name ORDER BY hawk_row.name)

@@ -14,7 +14,6 @@ afterEach(() => {
 
 const options = { enabled: true, intervalMs: 1000, batch: 20, statementTimeoutMs: 60_000 };
 
-/** A Knex stand-in whose every statement fails (an unreachable primary). */
 function unreachable(): { db: Knex; calls: () => number } {
   let calls = 0;
   const fail = async () => {
@@ -60,10 +59,10 @@ describe('RepairWorker (no database)', () => {
     await vi.advanceTimersByTimeAsync(0);
     const health = worker.health();
     expect(health.lastErrorCode).toBe('ECONNREFUSED');
-    expect(JSON.stringify(health)).not.toContain('10.0.0.1'); // no raw error text on /health/dependencies
+    expect(JSON.stringify(health)).not.toContain('10.0.0.1');
     expect(isBoardDataUpdaterHealthy(health, Date.now(), options.intervalMs)).toBe(false);
     const afterFirst = calls();
-    expect(afterFirst).toBe(2); // the work and, separately, the backlog read
+    expect(afterFirst).toBe(2);
     await vi.advanceTimersByTimeAsync(1000);
     expect(calls()).toBe(2 * afterFirst);
     expect(errors).toHaveLength(4);
@@ -100,10 +99,10 @@ describe('RepairWorker (no database)', () => {
     } as unknown as Knex;
     const worker = new BoardDataUpdater(db, options);
     worker.start();
-    await vi.advanceTimersByTimeAsync(10); // round 1: the row, then empty; round 2 at once: empty
+    await vi.advanceTimersByTimeAsync(10);
     expect(picks).toBe(3);
     await vi.advanceTimersByTimeAsync(options.intervalMs - 100);
-    expect(picks).toBe(3); // no spinning on an empty queue
+    expect(picks).toBe(3);
     await vi.advanceTimersByTimeAsync(200);
     expect(picks).toBe(4);
     await worker.stop();

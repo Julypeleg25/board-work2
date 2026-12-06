@@ -3,13 +3,8 @@ import { AFFECTED_QUERY_TYPE } from '../../database/change-log/change-event.cons
 import type { DatabaseChangeNotification } from '../../database/change-log/change-event.types';
 import type { ChangeNotifiedQuery } from './query-change-notifier.types';
 
-/**
- * Identifies shared queries affected by database changes and notifies them. Dependency keys identify matching
- * queries; dependency predicates determine which matching queries are affected.
- */
 export class QueryChangeNotifier {
   private readonly queriesByDependencyKey = new Map<string, Set<ChangeNotifiedQuery>>();
-  /** Supplied keys are unique and retained by reference; callers must not mutate them. */
   private readonly dependencyKeysByQuery = new Map<ChangeNotifiedQuery, readonly string[]>();
 
   registerQuery(query: ChangeNotifiedQuery, dependencyKeys: readonly string[]): void {
@@ -41,9 +36,6 @@ export class QueryChangeNotifier {
     }
   }
 
-  /**
-   * Updates the registered dependency keys and returns whether any previously absent keys were introduced.
-   */
   updateDependencyKeys(query: ChangeNotifiedQuery, dependencyKeys: readonly string[]): boolean {
     const currentDependencyKeys = new Set(this.dependencyKeysByQuery.get(query));
     const hasNewDependencyKeys = dependencyKeys.some(
@@ -58,12 +50,10 @@ export class QueryChangeNotifier {
     return hasNewDependencyKeys;
   }
 
-  /** Identifies affected queries and notifies them of the database changes. */
   notifyAffectedQueries(notification: DatabaseChangeNotification): void {
     const affectedQueries = new Set<ChangeNotifiedQuery>();
 
     for (const change of notification.changes) {
-      // Changes affecting only entity data belong to entity-version subscriptions.
       if (
         !change.affectedQueryTypes.includes(AFFECTED_QUERY_TYPE.BOARD) &&
         !change.affectedQueryTypes.includes(AFFECTED_QUERY_TYPE.FILTER_OPTIONS)

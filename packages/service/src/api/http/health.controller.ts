@@ -14,7 +14,6 @@ export class HealthController {
     @Inject(SERVICE_SHUTDOWN_CONTROLLER) private readonly serviceShutdownController: AbortController,
   ) {}
 
-  /** A WAL source change fails liveness. */
   @Get('liveness')
   checkLiveness(): HealthCheckResponse {
     if (this.databaseChangeMonitor.hasWalSourceChanged()) {

@@ -21,16 +21,10 @@ import { fetchPresetSelection } from './preset-selection';
 import { getSelectionDependencyKeys } from './selection-keys.utils';
 import { buildBoardTree } from './tree-assembler';
 
-/** The options of a selection that names no eagles, groups or presets. */
 const createEmptyFilterOptions = (): FilterOptions => {
   return { otters: [], fangs: [], tangles: [], tangleReasons: [], wolves: [], hawks: [], boars: [] };
 };
 
-/**
- * Fetches a board, its count or its filter options in one read-replica database transaction, with the selection keys
- * the result depends on. Presets are expanded in the same transaction, and a failed expansion fails the fetch (never
- * an empty result). A query without a selection runs only the fetcher's consistency checks, no board SQL.
- */
 export class BoardQueryFetcher {
   constructor(
     private readonly boardQueryRepository: BoardQueryRepository,
@@ -38,7 +32,6 @@ export class BoardQueryFetcher {
     private readonly databaseQueryFetcher: DatabaseQueryFetcher,
   ) {}
 
-  /** The board tree is built from the displayed rows after the database connection is released. */
   fetchBoardResult(
     query: BoardQuery,
     requiredWalPosition: WalPosition | undefined,
@@ -90,10 +83,6 @@ export class BoardQueryFetcher {
     );
   }
 
-  /**
-   * Fetches from a read replica at the required WAL position. Presets and database rows are read in one transaction;
-   * after the connection is released, the result and any preset dependency keys are built.
-   */
   private async fetchSelectionResult<TDatabaseResult, TQueryResult>(
     queryKind: BoardQueryKind,
     selection: Selection,

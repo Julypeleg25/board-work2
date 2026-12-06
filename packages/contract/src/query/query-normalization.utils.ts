@@ -8,11 +8,6 @@ import type {
 } from '../models/board-query';
 import { isTimeCriticalFilterActive } from './board-query.utils';
 
-/**
- * Normalized board query: the same intent always produces the same value.
- * Value lists are de-duplicated and sorted, empty lists are dropped; text is kept exactly.
- * Group-by order and polygon corners are meaningful and are kept as given.
- */
 export const normalizeBoardQuery = (query: BoardQuery): BoardQuery => {
   return {
     ...normalizeBoardCountQuery(query),
@@ -21,7 +16,6 @@ export const normalizeBoardQuery = (query: BoardQuery): BoardQuery => {
   };
 };
 
-/** Normalized count query (see `normalizeBoardQuery` for the rules); a board query loses its grouping and sort. */
 export const normalizeBoardCountQuery = (query: BoardCountQuery): BoardCountQuery => {
   return {
     ...normalizeSelectionQuery(query),
@@ -29,16 +23,11 @@ export const normalizeBoardCountQuery = (query: BoardCountQuery): BoardCountQuer
   };
 };
 
-/**
- * The herdEnvironment and the normalized selection only: a count or board query passed here leaves its filters, grouping
- * and sort behind, so they never enter a selection-query identity.
- */
 export const normalizeSelectionQuery = (query: SelectionQuery): SelectionQuery => ({
   herdEnvironment: query.herdEnvironment,
   selection: normalizeSelection(query.selection),
 });
 
-/** Value lists de-duplicated and sorted, empty lists and absent values dropped. */
 export const normalizeSelection = (selection: Selection): Selection => {
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(selection)) {
@@ -72,24 +61,20 @@ export const normalizeBoardFilters = (filters: Filters): Filters => {
         result[key] = ORDERED_FILTERS.has(key) ? value : [...new Set(value)].sort(compareValues);
       }
     } else {
-      // Texts are kept exactly: the source matches LIKE '%text%' with the text as given, '' included.
       result[key] = value;
     }
   }
-  // These inputs add no WHERE predicate. Equal effective queries must share their live entry.
   if (result.onlyExistingSites !== true) delete result.onlyExistingSites;
   if (!isTimeCriticalFilterActive(filters)) delete result.isTimeCritical;
   return result as Filters;
 };
 
-/** Filters whose list order carries meaning. */
 const ORDERED_FILTERS: ReadonlySet<string> = new Set<keyof Filters>(['polygons', 'latestEventAt']);
 
 const sortedUnique = (values: readonly string[]): string[] => {
   return [...new Set(values)].sort(compareValues);
 };
 
-/** A corner without its `serialNumber` when it has none: `null` and absent mean the same to the WKT. */
 const normalizePolygonPoint = (point: PolygonPoint): PolygonPoint => {
   return point.serialNumber == null
     ? { x: point.x, y: point.y }
@@ -98,10 +83,6 @@ const normalizePolygonPoint = (point: PolygonPoint): PolygonPoint => {
 
 const TYPE_ORDER = ['object', 'boolean', 'number', 'string'];
 
-/**
- * A total, locale-free order (DATA-06): `null` first, then booleans, numbers and strings, each in its natural
- * order; strings by UTF-16 code units. `null` and `'null'` stay distinct, and the order is the same on every host.
- */
 export type SortableScalar = null | boolean | number | string;
 
 export const compareValues = (left: SortableScalar, right: SortableScalar): number => {
@@ -116,7 +97,6 @@ export const compareValues = (left: SortableScalar, right: SortableScalar): numb
   return left < right ? -1 : 1;
 };
 
-/** Sorts object keys at every level so equivalent objects produce the same JSON. Array order is preserved. */
 export const stringifyWithSortedKeys = (value: unknown): string => {
   if (value === null || typeof value !== 'object') {
     const serializedValue = JSON.stringify(value);
@@ -125,7 +105,6 @@ export const stringifyWithSortedKeys = (value: unknown): string => {
     }
     return serializedValue;
   }
-  // Visit sparse entries too, so missing array values are rejected.
   if (Array.isArray(value)) {
     return `[${Array.from(value, stringifyWithSortedKeys).join(',')}]`;
   }

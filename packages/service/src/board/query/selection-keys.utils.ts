@@ -5,7 +5,6 @@ import { SELECTION_KEY_PREFIX, type SelectionKeyPrefix } from './selection-keys.
 
 export const toSelectionKey = (prefix: SelectionKeyPrefix, id: string): string => `${prefix}:${id}`;
 
-/** The keys a recorded update must carry to affect a query with this selection (presets expanded). */
 export const getSelectionDependencyKeys = (
   selection: Selection,
   expandedPresetSelection: ExpandedPresetSelection = EMPTY_EXPANDED_PRESET_SELECTION,

@@ -1,7 +1,6 @@
 import { Action } from '@ngrx/store';
 import { BoardQuery, boardCountCacheKey, countQueryOf, boardQueryCacheKey } from '@herd/contract';
 
-/** Legacy scenario fixtures simulate a delivery from the currently open request. Race tests supply identity explicitly. */
 export function withCurrentRequest<
   S extends { boards: Record<string, { query: BoardQuery; requestGeneration: number }> },
 >(reducer: (state: S | undefined, action: Action) => S): (state: S | undefined, action: Action) => S {

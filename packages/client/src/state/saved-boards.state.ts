@@ -19,26 +19,16 @@ import { BoardsActions, nextRequestGeneration, type RequestIdentity } from './bo
 import { MAX_OPEN_BOARDS } from './boards.actions';
 import { createEqualSelector, selectorPerKey } from './memo';
 
-/**
- * A board the user keeps, open or closed. A closed board watches its exact total; it shows a badge exactly when
- * the latest confirmed total differs from the total the user last saw (`acknowledgedTotal`).
- */
 export interface SavedBoard {
   boardId: string;
   rootLabel: string;
   query: BoardQuery;
-  /**
-   * Keys of `query` and of its count query, set in the same update as `query` (and derived again on restore, never
-   * read from storage), so stream events compare stored strings instead of normalizing the query again.
-   */
   boardQueryKey: string;
   countQueryKey: string;
   open: boolean;
   requestGeneration: number;
   operationGeneration?: number;
-  /** The total the user last saw: set when an open board presents a snapshot. */
   acknowledgedTotal?: number;
-  /** The newest exact total from the count stream while closed. */
   latestTotal?: number;
   countRequestPending?: boolean;
   countError?: string;
@@ -50,7 +40,6 @@ export interface SavedBoardsState {
 
 export const initialSavedBoardsState: SavedBoardsState = { boards: {} };
 
-/** What is persisted per board: its definition and what the user last saw. */
 export type PersistedBoard = Pick<
   SavedBoard,
   'boardId' | 'rootLabel' | 'query' | 'open' | 'acknowledgedTotal'
@@ -128,8 +117,6 @@ export const savedBoardsFeature = createFeature({
           operationGeneration: undefined,
         });
       }
-      // Another count query: the total the user saw belongs to the old one. Until the new query presents a snapshot
-      // (or, once closed, sends its first count) there is nothing to compare with, so no badge.
       return withBoard(state, {
         ...board,
         query,
@@ -180,7 +167,6 @@ export const savedBoardsFeature = createFeature({
         ) {
           return state;
         }
-        // An open board presents its snapshot: that total is what the user has seen.
         return withBoard(state, {
           ...board,
           acknowledgedTotal: event.result.total,
@@ -234,7 +220,6 @@ export const savedBoardsFeature = createFeature({
           latestTotal: event.total,
           countRequestPending: false,
           countError: undefined,
-          // a board restored without a remembered total starts from the first confirmed one
           acknowledgedTotal: board.acknowledgedTotal ?? event.total,
         });
       },
@@ -276,7 +261,6 @@ export const selectSavedBoard = selectorPerKey((boardId: string) =>
   ),
 );
 
-/** True when a closed board's exact total changed since the user last saw it. */
 export function hasBadge(board: SavedBoard | undefined): boolean {
   return (
     !!board &&
@@ -316,7 +300,6 @@ const sameRequests = (
       request.requestGeneration === nextRequests[requestIndex].requestGeneration,
   );
 
-/** One count stream per closed board; unchanged unless a closed board's count query changes. */
 export const selectCountSubscriptionRequests = createEqualSelector(sameRequests)(
   selectSavedBoardMap,
   (boards: Record<string, SavedBoard>): readonly CountSubscriptionRequest[] =>
@@ -331,7 +314,6 @@ export const selectCountSubscriptionRequests = createEqualSelector(sameRequests)
       })),
 );
 
-/** What persistence writes: definitions and acknowledged totals, never results. */
 export const selectPersistedBoards = createSelector(selectSavedBoardMap, (boards): PersistedBoard[] =>
   Object.values(boards).map(({ boardId, rootLabel, query, open, acknowledgedTotal }) => ({
     boardId,

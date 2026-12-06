@@ -9,7 +9,6 @@ import {
   sortSchema,
 } from '@herd/contract';
 
-/** GraphQL inputs of the board, count and filter-options subscriptions, built from the shared contract schemas. */
 export const boardCountQueryInputSchema = selectionQuerySchema.extend({
   filters: filtersSchema.nullish().transform((filters) => filters ?? {}),
 });
@@ -30,7 +29,6 @@ export const eagleCodeSearchInputSchema = z.object({
     .regex(EAGLE_CODE_SEARCH_TEXT_PATTERN, 'Search text must contain valid Unicode without NUL'),
 });
 
-/** Versions are opaque: `null` watches a missing entity, an absent version requests an initial check. */
 export const entitySubscriptionChangesInputSchema = z.object({
   entitiesToWatch: z
     .array(

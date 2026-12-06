@@ -17,7 +17,6 @@ const changedIds = async () =>
     )
   ).rows.map((row) => row.id);
 
-/** Independent source query: join membership keys, then deduplicate source entities before aggregation. */
 const referenceComponents = async (id: string) =>
   (
     await db.raw<{ rows: { components: unknown[] }[] }>(

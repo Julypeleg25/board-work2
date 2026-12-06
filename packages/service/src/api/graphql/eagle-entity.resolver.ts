@@ -34,10 +34,8 @@ export class EagleEntityResolver {
   ): Promise<EagleEntity[]> {
     const eagleIds = parseGraphQLInput(entityIdsInputSchema, ids);
 
-    // An empty request needs no database connection or WAL wait.
     if (!eagleIds.length) return [];
 
-    // Documents are at least as recent as the versions already sent to clients; each carries its own version.
     return this.databaseQueryFetcher.fetchQueryResult(
       (transaction) => this.entityRepository.fetchEaglesByIds(eagleIds, transaction),
       {
@@ -60,7 +58,6 @@ export class EagleEntityResolver {
     try {
       this.entityVersionSubscriptions.openUpdateStream(webSocket, stream);
     } catch (error) {
-      // Nothing was registered: the stream is discarded, and an existing stream on the socket stays open.
       if (error instanceof EntityVersionStreamAlreadyActiveError) {
         throw new GraphQLError(error.message, {
           extensions: { code: ENTITY_VERSION_STREAM_ERROR_CODE.ALREADY_ACTIVE },

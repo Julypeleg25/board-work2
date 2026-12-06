@@ -5,10 +5,6 @@ import { FLAT_FIELD } from '../query/query-dependencies.constants';
 import { SqlParameterBinder } from '../../database/sql-parameters';
 import type { SqlStatement } from '../../database/sql.types';
 
-/**
- * The `{ id, name }` options of one source table matching any of the conditions, ordered by name then ID. Without a
- * condition nothing can match, so the table is not read.
- */
 const buildSourceOptionsSql = (
   sourceTable: 'herd.wolf' | 'herd.hawk' | 'herd.boar',
   selectionConditions: readonly string[],
@@ -21,14 +17,6 @@ const buildSourceOptionsSql = (
            WHERE ${selectionConditions.join(' OR ')})`;
 };
 
-/**
- * Selection-scoped options, always one row; board filters, grouping, sorting and the display cap do not participate.
- * - Otters, fangs, tangles and tangle reasons come from the selected eagles whose otter row exists (one pass over
- *   them for the three scalar lists). Fangs keep an empty string; tangles and tangle reasons drop it.
- * - Wolves: the selected wolves plus the wolves listing a selected hawk. Hawks: the selected hawks. Boars: the
- *   selected boars plus the boars of the selected presets, expanded in the same transaction.
- * Values are bound in SQL text order: the selected-eagle conditions, then wolves, hawks and boars.
- */
 export const buildFilterOptionsStatement = (
   selection: Selection,
   expandedPresetSelection: ExpandedPresetSelection,
@@ -59,7 +47,6 @@ export const buildFilterOptionsStatement = (
   }
   const boarsSql = buildSourceOptionsSql('herd.boar', boarConditions);
 
-  // herd.otter.id is the primary key, so joining selected_otters keeps one row per selected eagle with an otter.
   return {
     sql: `WITH selected_eagles AS MATERIALIZED (${selectedEaglesSql}),
        selected_otters AS MATERIALIZED (

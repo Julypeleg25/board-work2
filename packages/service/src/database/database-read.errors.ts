@@ -9,7 +9,6 @@ export const DATABASE_READ_ERROR_REASON = {
 export type DatabaseReadErrorReason =
   (typeof DATABASE_READ_ERROR_REASON)[keyof typeof DATABASE_READ_ERROR_REASON];
 
-/** A database read failed for a reason the service reports to callers and metrics by `reason`. */
 export class DatabaseReadError extends Error {
   override readonly name = 'DatabaseReadError';
 
@@ -27,6 +26,5 @@ export const getDatabaseReadErrorReason = (
 ): DatabaseReadErrorReason | undefined =>
   error instanceof DatabaseReadError ? error.reason : undefined;
 
-/** The caller cancelled or the service is shutting down; `cause` is whatever the interrupted step threw. */
 export const createDatabaseReadCancellationError = (cause?: unknown): DatabaseReadError =>
   new DatabaseReadError(DATABASE_READ_ERROR_REASON.READ_CANCELLED, 'Database read cancelled', { cause });

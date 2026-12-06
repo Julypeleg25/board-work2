@@ -236,7 +236,6 @@ describe('fenced attempts share admission', () => {
     const read = reader.read(fence, async () => 'fallback');
     await sleeping.promise;
     expect(gate.running).toBe(0);
-    // A normal unfenced detail can use the only slot while another read waits for WAL.
     expect((await reader.read(undefined, async () => 'detail')).value).toBe('detail');
     const active = gate.run(async () => {
       occupied.resolve();

@@ -1,4 +1,3 @@
-/** The `board.change_log` columns the service reads. */
 export interface ChangeLogRow {
   readonly kind: number;
   readonly eagle_id: string;

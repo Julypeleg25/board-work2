@@ -275,7 +275,6 @@ describe('change feed snapshot parsing', () => {
   });
 });
 
-// ---- SharedQuery ---------------------------------------------------------------------------------------------
 
 const result = (ids: string[]): BoardResult => ({
   total: ids.length,
@@ -366,7 +365,7 @@ describe('SharedQuery', () => {
     h.entry.notify(batch([['fox:1']], 15n));
     await vi.advanceTimersByTimeAsync(1000);
     expect(h.evaluate).toHaveBeenCalledTimes(2);
-    expect(values(a.updates)).toHaveLength(1); // same content: only freshness status changes
+    expect(values(a.updates)).toHaveLength(1);
     expect(a.updates.at(-1)).toEqual({ kind: 'status', state: BoardState.READY });
 
     h.entry.notify(batch([['fox:1']], 25n));
@@ -459,7 +458,7 @@ describe('SharedQuery', () => {
     a.release();
     expect(h.signals[0].aborted).toBe(false);
     b.release();
-    expect(h.signals[0].aborted).toBe(true); // no subscriber owns queued/running work any more
+    expect(h.signals[0].aborted).toBe(true);
     await vi.advanceTimersByTimeAsync(100);
     expect(h.signals[0].aborted).toBe(true);
     expect(h.closed).toEqual(['board:k']);
@@ -470,7 +469,7 @@ describe('SharedQuery', () => {
     const a = h.subscriber();
     await vi.advanceTimersByTimeAsync(0);
     a.release();
-    h.entry.notify(batch([['fox:1']], 20n)); // no subscriber: nothing runs
+    h.entry.notify(batch([['fox:1']], 20n));
     await vi.advanceTimersByTimeAsync(2000);
     expect(h.evaluate).toHaveBeenCalledTimes(1);
     const b = h.subscriber();
@@ -494,7 +493,7 @@ describe('SharedQuery', () => {
         }),
     );
     h.entry.notify(batch([['fox:1']], 20n));
-    await vi.advanceTimersByTimeAsync(1000); // a refresh is in flight
+    await vi.advanceTimersByTimeAsync(1000);
     h.entry.resetQueryResultsAndTrackedChanges();
     expect(h.signals.at(-1)?.aborted).toBe(true);
     expect(a.updates.at(-1)).toEqual({ kind: 'status', state: BoardState.STALE, reason: 'source_reset' });
@@ -521,7 +520,6 @@ describe('SharedQuery', () => {
   });
 });
 
-// ---- SharedQueryRegistry -------------------------------------------------------------------------------------
 
 describe('SharedQueryRegistry', () => {
   const query = (foxIds: string[], extra: Partial<BoardQuery> = {}): BoardQuery => ({
@@ -601,9 +599,9 @@ describe('SharedQueryRegistry', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(evaluators.count).toHaveBeenCalledTimes(1);
     const entry = [...(r as unknown as { entries: Map<string, SharedQuery<number>> }).entries.values()][0];
-    entry.notify(batch([['fox:1']], 5n)); // same total (a membership swap): no count event
+    entry.notify(batch([['fox:1']], 5n));
     await vi.advanceTimersByTimeAsync(1000);
-    entry.notify(batch([['fox:1']], 6n)); // 812 → 813: one count event
+    entry.notify(batch([['fox:1']], 6n));
     await vi.advanceTimersByTimeAsync(1000);
     expect(seen.filter((u) => u.kind === 'value').map((u) => (u as { value: number }).value)).toEqual([
       812, 813,
@@ -616,7 +614,7 @@ describe('SharedQueryRegistry', () => {
     r.openBoard({ query: query(['2']) }, () => undefined);
     await vi.advanceTimersByTimeAsync(0);
     release();
-    r.openBoard({ query: query(['3']) }, () => undefined); // evicts the idle ['1'] entry
+    r.openBoard({ query: query(['3']) }, () => undefined);
     expect(r.stats().entries).toBe(2);
     expect(() => r.openBoard({ query: query(['4']) }, () => undefined)).toThrow(SharedQueryCapacityError);
   });
@@ -628,7 +626,7 @@ describe('SharedQueryRegistry', () => {
     expect(evaluators.readBoardResult).toHaveBeenCalledTimes(3);
     r.resetQueryResultsAndTrackedChanges('source_recovered');
     await vi.advanceTimersByTimeAsync(0);
-    expect(evaluators.readBoardResult).toHaveBeenCalledTimes(4); // the first entry at once
+    expect(evaluators.readBoardResult).toHaveBeenCalledTimes(4);
     await vi.advanceTimersByTimeAsync(10);
     expect(evaluators.readBoardResult).toHaveBeenCalledTimes(5);
     await vi.advanceTimersByTimeAsync(10);
@@ -645,7 +643,7 @@ describe('SharedQueryRegistry', () => {
     await vi.advanceTimersByTimeAsync(0);
     const pendingUpdates: PendingBoardUpdates = { pending: true, unknown: false, keys: ['fox:1'] };
     r.setPendingBoardUpdates(pendingUpdates);
-    r.setPendingBoardUpdates(pendingUpdates); // no repeat while still pending
+    r.setPendingBoardUpdates(pendingUpdates);
     await vi.advanceTimersByTimeAsync(1000);
     r.setPendingBoardUpdates(NO_PENDING_BOARD_UPDATES);
     await vi.advanceTimersByTimeAsync(1000);
@@ -730,7 +728,6 @@ describe('SharedQueryRegistry', () => {
   });
 });
 
-// ---- SelectedItemsStore --------------------------------------------------------------------------------------
 
 describe('SelectedItemsStore', () => {
   it('interns equal selections from any socket once, shares the frozen value, and releases with the last holder', () => {

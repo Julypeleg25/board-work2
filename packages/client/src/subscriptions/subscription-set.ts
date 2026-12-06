@@ -1,13 +1,9 @@
-/** One wanted subscription: `key` identifies it, `queryKey` decides when it must be reopened. */
 export interface SubscriptionRequest {
   key: string;
   queryKey: string;
   requestGeneration?: number;
 }
 
-/**
- * Keeps exactly one open subscription per requested key and touches only the keys whose request changed.
-  */
 export class SubscriptionSet<Request extends SubscriptionRequest> {
   private version = 0;
   private disposed = false;
@@ -16,16 +12,11 @@ export class SubscriptionSet<Request extends SubscriptionRequest> {
     { queryKey: string; requestGeneration?: number; close: () => void }
   >();
 
-  /**
-   * @param open opens the subscription for one request and returns its close function.
-   * @param released called when a key is no longer requested at all (not when it is reopened or disposed).
-   */
   constructor(
     private readonly open: (request: Request, isCurrent: () => boolean) => () => void,
     private readonly released: (key: string) => void = () => undefined,
   ) {}
 
-  /** Opens, reopens or closes subscriptions so that they match `requests`. */
   sync(requests: readonly Request[]): void {
     if (this.disposed) {
       return;
@@ -45,8 +36,6 @@ export class SubscriptionSet<Request extends SubscriptionRequest> {
       this.active.delete(key);
       removed.push({ key, close: subscription.close, released: !request });
     }
-    // Detach every affected operation before calling its teardown, which can reenter sync. The callbacks do not throw:
-    // they only subscribe, unsubscribe or emit through RxJS 7, which reports consumer errors instead of throwing them.
     for (const operation of removed) {
       operation.close();
       if (operation.released && !this.active.has(operation.key)) {
@@ -65,11 +54,9 @@ export class SubscriptionSet<Request extends SubscriptionRequest> {
         requestGeneration: request.requestGeneration,
         close: (): void => undefined,
       };
-      // Install before opening: observables may emit synchronously and trigger reentrant sync/dispose.
       this.active.set(request.key, operation);
       const close = this.open(request, () => this.active.get(request.key) === operation);
       operation.close = close;
-      // A reentrant sync or dispose during open replaced this entry: close what open just started.
       if (this.active.get(request.key) !== operation) {
         close();
       }

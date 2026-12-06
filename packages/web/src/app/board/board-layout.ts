@@ -2,7 +2,6 @@ import type { BoardRow, BoardCardVirtualRow } from '@herd/client';
 
 export type DisplayRow = BoardRow | BoardCardVirtualRow;
 
-/** CSS dimensions and physical offsets share this owner; clientWidth already excludes the scrollbar gutter. */
 export const BOARD_LAYOUT = {
   cardMinWidth: 220,
   cardGap: 12,
@@ -17,7 +16,6 @@ export type BoardFocusTarget =
 export const rowEntityIds = (row: DisplayRow | undefined): readonly string[] =>
   row?.kind === 'eagle' ? [row.eagleId] : row?.kind === 'eagles' ? row.eagleIds : [];
 
-/** Prefer the first visible entity, then its deepest surviving ancestor, then a safe top. */
 export const anchoredRowIndex = (
   previous: readonly DisplayRow[],
   current: readonly DisplayRow[],
@@ -47,7 +45,6 @@ export const anchoredRowIndex = (
   return 0;
 };
 
-/** Native controls keep editing, menu navigation and scroll ownership inside the active board. */
 export const hasNativeKeyboardOwner = (target: EventTarget | null): boolean =>
   target instanceof Element &&
   target.closest(

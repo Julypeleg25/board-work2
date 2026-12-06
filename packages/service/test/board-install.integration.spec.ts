@@ -4,11 +4,6 @@ import type { Knex } from 'knex';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestKnex, ID, loadHerdFixture } from './fixtures/herd-fixture';
 
-/**
- * The current board install, by its current names: source write -> trigger -> flat row and change log, the sync
- * queue, the rebuild, the change-log cleanup record and the rollout checks. Replaces the assertions that the older
- * specs made against the removed queue, refresh and deletion-progress objects.
- */
 const LAB = join(__dirname, '../../..');
 const EXPECTED_TRIGGERS_SQL = readFileSync(join(LAB, 'db/checks/board-expected-triggers.sql'), 'utf8');
 const ENTITY_DATA_COMPLETION_KEY = 'entities:*';
@@ -19,7 +14,6 @@ interface FixtureConnection {
   query<Row>(sql: string): Promise<{ rows: Row[] }>;
 }
 
-/** Runs SQL through the pg driver directly: the check files contain `?` operators that knex reads as bindings. */
 async function queryRaw<Row>(sql: string): Promise<Row[]> {
   const connection: FixtureConnection = await db.client.acquireConnection();
 
@@ -160,7 +154,6 @@ describe('board.rebuild', () => {
   it('restores a missing flat row, removes a leftover one and repairs a stale one', async () => {
     await db.raw('DELETE FROM board.eagle_row WHERE eagle_id = ?', [ID.e2]);
     await db.raw(`UPDATE board.eagle_row SET remark = 'stale flat value' WHERE eagle_id = ?`, [ID.e3]);
-    // a source eagle deleted while its trigger was disabled leaves its flat row behind
     await db.raw('ALTER TABLE herd.eagle DISABLE TRIGGER board_after_delete');
     await db.raw('DELETE FROM herd.eagle WHERE id = ?', [ID.e5]);
     await db.raw('ALTER TABLE herd.eagle ENABLE ALWAYS TRIGGER board_after_delete');

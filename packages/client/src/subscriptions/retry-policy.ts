@@ -10,7 +10,6 @@ const PERMANENT_GRAPHQL_FAILURE_CODES: ReadonlySet<string> = new Set([
   'ENTITY_VERSION_CHANGES_STREAM_ALREADY_ACTIVE',
 ]);
 
-/** These failures occur before the atomic watch mutation changes socket ownership. */
 const WATCH_REJECTION_CODES: ReadonlySet<string> = new Set([
   'BAD_USER_INPUT',
   'GRAPHQL_VALIDATION_FAILED',

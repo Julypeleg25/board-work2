@@ -7,7 +7,6 @@ type GroupsById = Record<string, BoardGroupBuildState>;
 const NULL_GROUP_VALUE = '~';
 const ENCODED_TILDE = '%7E';
 
-/** A group's id is its path from the root: `OPTION=value/OPTION=value`, with `~` standing for a null value. */
 export const buildChildGroupId = (
   parentGroupId: string,
   groupOption: GroupOption,
@@ -19,14 +18,6 @@ export const buildChildGroupId = (
   return parentGroupId === ROOT_GROUP_ID ? groupSegment : `${parentGroupId}/${groupSegment}`;
 };
 
-/**
- * Builds the group tree directly from the board statement's rows, which arrive in board order: group paths in their
- * ranked traversal order (sibling keys compared bytewise in the database, a null key before a literal 'null'), then
- * the eagle sort within each leaf. Groups are therefore listed among their siblings in final order when their first
- * row arrives, and are not sorted again here. Each row adds one eagle to every group on its path, so `eagleCount`
- * counts displayed eagles and `fullEagleCount` comes from the database. Consecutive rows usually share their path: a
- * level whose key and ancestors equal the previous row's reuses that group without building its id again.
- */
 export const buildBoardTree = ({ total, limit, groupBy, rows }: BuildBoardTreeInput): BoardResult => {
   const groupColumns = groupBy.map((option, depth) => ({
     option,
@@ -37,7 +28,6 @@ export const buildBoardTree = ({ total, limit, groupBy, rows }: BuildBoardTreeIn
   const groups: GroupsById = {};
   const rootGroupIds: string[] = [];
   const ungroupedEagleIds: string[] = [];
-  // The previous row's group at each depth.
   const previousGroupPath: BoardGroupBuildState[] = [];
 
   for (const row of rows) {
@@ -77,7 +67,6 @@ export const buildBoardTree = ({ total, limit, groupBy, rows }: BuildBoardTreeIn
   };
 };
 
-/** The group with this path, created on first use and listed once among its siblings. */
 const getOrAddGroup = (
   groups: GroupsById,
   siblingGroupIds: string[],

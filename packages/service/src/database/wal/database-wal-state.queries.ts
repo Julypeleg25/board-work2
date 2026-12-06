@@ -3,7 +3,6 @@ import type { Client } from 'pg';
 
 interface PrimaryWalPositionRow {
   system_id: string;
-  /** Null when the endpoint is a standby. */
   lsn: string | null;
   timeline: number | null;
 }
@@ -25,17 +24,12 @@ interface QueryWalPositionRow {
   current_lsn: string | null;
 }
 
-/** The primary's current WAL insert position and timeline; both are null on a standby. */
 const READ_PRIMARY_WAL_POSITION = `
   SELECT (SELECT system_identifier::text FROM pg_control_system()) AS system_id,
          primary_wal.insert_lsn::text AS lsn,
          ('x' || substr(pg_walfile_name(primary_wal.insert_lsn), 1, 8))::bit(32)::bigint::float8 AS timeline
     FROM (SELECT CASE WHEN NOT pg_is_in_recovery() THEN pg_current_wal_insert_lsn() END AS insert_lsn) primary_wal`;
 
-/**
- * PG14 has no SQL function for the timeline a standby applied WAL on, so the applied position is bracketed between
- * the last checkpoint and a later WAL receiver sample. MATERIALIZED and OFFSET 0 keep that order.
- */
 const READ_DATABASE_WAL_STATE = `
   WITH checkpoint AS MATERIALIZED (
     SELECT timeline_id, checkpoint_lsn FROM pg_control_checkpoint()
@@ -71,7 +65,6 @@ export const queryPrimaryWalPosition = async (
   return row;
 };
 
-/** The read database's replay state and receiver status, sampled in one statement. */
 export const queryReadDatabaseWalState = async (
   connection: Client,
 ): Promise<ReadDatabaseWalStateRow> => {

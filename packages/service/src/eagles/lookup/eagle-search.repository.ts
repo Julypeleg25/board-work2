@@ -9,10 +9,6 @@ interface EagleIdRow {
   readonly id: string;
 }
 
-/**
- * Finds eagle IDs in the synchronized flat board rows of the caller's snapshot. A source change whose flat-row refresh
- * is still queued is not visible yet; a returned result is never updated afterwards.
- */
 @Injectable()
 export class EagleSearchRepository {
   async findEagleIdsBySelection(selection: Selection, transaction: Knex.Transaction): Promise<string[]> {

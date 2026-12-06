@@ -7,10 +7,6 @@ import { FilterOptionsRepository } from '../src/board/filter-options/filter-opti
 import { Knex } from 'knex';
 import { createTestKnex, loadHerdFixture } from './fixtures/herd-fixture';
 
-/**
- * Runs the board SQL against PostgreSQL 14. Start the database with `npm run db:test:up`.
- * Connection: HERD_PG_URL, default postgres://postgres@127.0.0.1:55433/postgres.
- */
 const db = createTestKnex();
 const presets = new PresetExpander(db);
 const createBoardQueryReader = () =>
@@ -111,7 +107,6 @@ describe('ranking', () => {
 });
 
 describe('filters (source semantics, P14)', () => {
-  // foxes f1, f2 and wolf w2 select e1, e2, e3 and e5; by grove rank: e2 (1), e3 (1), e5 (2), e1 (3).
   const both = { foxIds: ['301', '302'], wolfIds: ['702'] };
 
   it.each<[string, Filters, string[]]>([
@@ -163,9 +158,9 @@ describe('filters (source semantics, P14)', () => {
     const codes = async (mooseCode: string[]) =>
       (await eagles(board({ wolfIds: ['701', '702'] }, { filters: { mooseCode } }))).ids;
     expect(await codes(['B-1'])).toEqual(['105', '101']);
-    expect(await codes(['B_1'])).toEqual(['105', '101']); // '_' matches any one character
+    expect(await codes(['B_1'])).toEqual(['105', '101']);
     expect(await codes(['50%'])).toEqual(['102']);
-    expect(await codes(['ZZ', 'B-1'])).toEqual(['105', '101']); // any of the texts
+    expect(await codes(['ZZ', 'B-1'])).toEqual(['105', '101']);
   });
 });
 

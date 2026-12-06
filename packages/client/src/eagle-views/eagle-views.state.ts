@@ -10,10 +10,6 @@ import {
 } from './eagle-view-cache';
 export type { CachedEagleView } from './eagle-view-cache';
 
-/**
- * One shared cache of eagle views for all boards and the map, keyed by view and eagle id.
- * A pushed version that differs from the cached one marks the entry stale; the app refetches it.
- */
 export type EagleViewsState = Record<EagleView, EagleViewCache>;
 
 export const initialEagleViewsState: EagleViewsState = {
@@ -28,9 +24,7 @@ export const EagleViewsActions = createActionGroup({
     'Views Received': props<{ views: EagleViewData[] }>(),
     'Changes Received': props<{ changes: EagleViewChange[] }>(),
     'Views Released': props<{ view: EagleView; eagleIds: string[] }>(),
-    /** After a reconnect the server forgot this socket's subscriptions: cached views may be outdated. */
     'All Marked Stale': emptyProps(),
-    /** A list, card or map reports the eagles it currently shows in one view. */
     'Viewport Changed': props<{
       consumerId: string;
       view: EagleView;
@@ -39,7 +33,6 @@ export const EagleViewsActions = createActionGroup({
     }>(),
     'Viewport Closed': props<{ consumerId: string }>(),
     'Sync Failed': props<{ message: string; at: number }>(),
-    /** The service has no eagle with these ids in this view. */
     'Views Missing': props<{ view: EagleView; eagleIds: string[] }>(),
     'Views Failed': props<{ view: EagleView; eagleIds: string[] }>(),
   },
@@ -50,8 +43,6 @@ export const eagleViewsFeature = createFeature({
   reducer: createReducer(
     initialEagleViewsState,
     on(EagleViewsActions.viewsReceived, (state, { views }) => {
-      // The synchronizer admits only responses not superseded by a push or session replacement.
-      // Opaque hashes cannot be ordered: a later fenced response can legitimately be newer than the last push.
       return editViews(state, views, ({ version, data }) => ({ version, data, stale: false }));
     }),
     on(EagleViewsActions.changesReceived, (state, { changes }) => {

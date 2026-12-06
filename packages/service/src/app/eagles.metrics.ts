@@ -15,7 +15,6 @@ export const registerEaglesMetrics = (
   readDatabasePool: Knex,
   eagleRowSync: EagleRowSync,
 ): void => {
-  // This service creates Knex's native Tarn pool.
   const readDatabaseClient = readDatabasePool.client as Knex.Client & { pool: Pool<unknown> | undefined };
 
   registerGaugeWithCollector(

@@ -53,23 +53,16 @@ export const UPDATE_ENTITY_VERSION_SUBSCRIPTIONS_MUTATION = `mutation UpdateEnti
     }
   }`;
 
-/** Concurrent eaglesByIds requests across all renderer consumers; further requests wait in a bounded queue. */
 const ENTITY_REQUEST_CONCURRENCY = 4;
 const MAX_QUEUED_ENTITY_REQUESTS = 128;
 const MAX_ENTITY_REQUEST_QUEUE_WAIT_MS = 10_000;
 
-/**
- * Typed herd operations over one socket. Board, count and filter-options operations send their selection inline;
- * the service shares equal selections, so nothing is registered or released here.
- */
 export class HerdApi {
   private disposed = false;
   private readonly abort = new AbortController();
-  /** Staged additions receive early pushes; acknowledged coverage belongs to the synchronizer. */
   private readonly eagleViewsReceivingChanges = new Map<string, Set<EagleView>>();
   private entityChangesStreamOpen = false;
   private eagleWatchAbort = new AbortController();
-  /** The in-flight request of each eagle; a version change or session reset removes its entry. */
   private readonly pendingEagleFetches = new Map<string, Promise<EagleEntitiesFetch>>();
   private runningEntityRequests = 0;
   private readonly queuedEntityRequests = new Set<() => void>();
@@ -83,7 +76,6 @@ export class HerdApi {
     });
   }
 
-  /** Unknown mutation acknowledgements require a fresh socket, including its board streams. */
   restartConnection(): void {
     if (!this.disposed) {
       this.socket.restart();
@@ -94,7 +86,6 @@ export class HerdApi {
     this.connectionGeneration += 1;
     const previousConnectionAbort = this.connectionAbort;
     this.connectionAbort = new AbortController();
-    // Invalidate connection-owned work on loss, before graphql-ws can replay it on another socket.
     previousConnectionAbort.abort();
     this.entityChangesStreamOpen = false;
     this.clearEagleWatchState();
@@ -124,7 +115,6 @@ export class HerdApi {
     ).pipe(map((event) => checkBoardIdentity(event, boardId)));
   }
 
-  /** A closed board's exact total: a count event on subscribe and whenever it changes. */
   boardCount(boardId: string, query: BoardCountQuery): Observable<BoardCountEvent> {
     return this.subscribeUntilDisposed<BoardCountEvent>(
       BOARD_COUNT_SUBSCRIPTION,
@@ -133,9 +123,7 @@ export class HerdApi {
     ).pipe(map((event) => checkBoardIdentity(event, boardId)));
   }
 
-  /** A selection's complete filter options: on subscribe and whenever they change. */
   boardFilterOptions(query: FilterOptionsQuery): Observable<FilterOptions> {
-    // Only the selection query is sent, never other board fields a caller's object may carry.
     return this.subscribeUntilDisposed<FilterOptions>(
       BOARD_FILTER_OPTIONS_SUBSCRIPTION,
       { query: { herdEnvironment: query.herdEnvironment, selection: query.selection } },
@@ -143,7 +131,6 @@ export class HerdApi {
     );
   }
 
-  /** A stream on this socket that ends with ABORTED when the API is disposed. */
   private subscribeUntilDisposed<Value>(
     document: string,
     variables: Variables,
@@ -205,10 +192,6 @@ export class HerdApi {
     this.pendingEagleFetches.clear();
   }
 
-  /**
-   * Fetches one renderer view of these eagles. Eagles already being fetched share that request; the others are
-   * fetched by one new request. `onEagleViewsFetched` receives each request's eagles as soon as it settles.
-   */
   fetchEagles(
     view: EagleView,
     eagleIds: readonly string[],
@@ -235,7 +218,6 @@ export class HerdApi {
           const fetched: FetchedViews = { views: [], failedIds: [] };
           for (const eagleId of fetchedEagleIds) {
             const entity = entitiesById.get(eagleId);
-            // An invalidated result is retried, never reported as missing.
             if (!currentEagleIds.has(eagleId)) fetched.failedIds.push(eagleId);
             else if (entity) fetched.views.push(toEagleViewData(view, entity));
           }
@@ -251,7 +233,6 @@ export class HerdApi {
     }
   }
 
-  /** Registers the request for its eagles; on settling it releases only entries that still belong to it. */
   private startEagleEntitiesFetch(eagleIds: readonly string[]): Promise<EagleEntitiesFetch> {
     const releaseCurrentEagleIds = (): Set<string> => {
       const currentEagleIds = new Set<string>();
@@ -273,7 +254,6 @@ export class HerdApi {
     return fetch;
   }
 
-  /** Runs the request when a concurrency slot is free; otherwise it waits in the bounded queue. */
   private requestEagleEntities(eagleIds: readonly string[]): Promise<ReadonlyMap<string, EagleEntity>> {
     const signal = AbortSignal.any([
       this.abort.signal,
@@ -339,7 +319,6 @@ export class HerdApi {
     }
   }
 
-  /** A socket owns one subscription per entity, regardless of how many renderers use it. The caller sends one at a time. */
   async updateEntityVersionSubscriptions(
     viewsToWatch: readonly EntityVersionViewSubscriptionRequest[],
     viewsToUnwatch: readonly EagleViewRef[],
@@ -410,11 +389,9 @@ export class HerdApi {
           'INCOMPATIBLE_SCHEMA',
         ]);
       }
-      // An unwatched eagle receives no invalidating pushes, so its in-flight result can no longer be trusted.
       for (const eagleId of entityIdsToUnwatch) this.pendingEagleFetches.delete(eagleId);
       return subscribedEntityCount;
     } catch (error) {
-      // Reconnect/dispose clears ownership. An old request must never restore it.
       if (isDefiniteWatchRejection(error)) {
         if (session === this.eagleWatchAbort) {
           for (const [id, views] of previousEagleViews) {
@@ -426,7 +403,6 @@ export class HerdApi {
           }
         }
       } else if (connectionGeneration === this.connectionGeneration) {
-        // Even closing/reopening the stream on a surviving socket cannot roll back a sent mutation.
         this.restartConnection();
       }
       throw error;
@@ -437,7 +413,6 @@ export class HerdApi {
 const isCancelledRequest = (error: unknown): boolean =>
   error instanceof HerdGraphQLError && error.codes.includes('ABORTED');
 
-/** A board stream must answer for the board it was opened for. */
 const checkBoardIdentity = <Event extends { readonly boardId: string }>(
   event: Event,
   boardId: string,

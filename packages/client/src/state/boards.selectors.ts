@@ -20,9 +20,6 @@ const selectExpandedGroupIds = selectorPerKey((boardId: string) =>
   createSelector(selectBoard(boardId), (board): readonly string[] => board?.expandedGroupIds ?? EMPTY),
 );
 
-/**
- * Rows of one board for the virtual-scroll list: recomputed only when that board's result or expansion changes.
- */
 export const selectBoardRows = selectorPerKey((boardId: string) =>
   createSelector(
     selectBoardResult(boardId),
@@ -33,7 +30,6 @@ export const selectBoardRows = selectorPerKey((boardId: string) =>
 
 export interface BoardSubscriptionRequest {
   requestGeneration: number;
-  /** The board id. */
   key: string;
   boardId: string;
   query: BoardQuery;
@@ -52,7 +48,6 @@ const sameRequests = (
       request.requestGeneration === nextRequests[requestIndex].requestGeneration,
   );
 
-/** What the subscription layer must keep open: one request per open board; unchanged unless a query changes. */
 export const selectBoardSubscriptionRequests = createEqualSelector(sameRequests)(
   selectBoards,
   (boards: Record<string, BoardEntry>): readonly BoardSubscriptionRequest[] =>
@@ -65,14 +60,12 @@ export const selectBoardSubscriptionRequests = createEqualSelector(sameRequests)
     })),
 );
 
-/** The current result of every open board; unchanged unless one of them changes. */
 const selectResults = createEqualSelector(shallowArrayEqual)(
   selectBoards,
   (boards: Record<string, BoardEntry>): readonly (BoardResult | undefined)[] =>
     Object.values(boards).map((board) => board.result),
 );
 
-/** Eagles currently listed by any open board (the map's candidate set in the current behaviour). */
 export const selectListedEagleIds = createEqualSelector(setEqual)(
   selectResults,
   (results: readonly (BoardResult | undefined)[]): ReadonlySet<string> => {

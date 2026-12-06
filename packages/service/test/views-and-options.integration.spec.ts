@@ -17,16 +17,15 @@ afterAll(async () => {
 
 describe('filter options', () => {
   it('draws values from the selected eagles that join an existing otter, as the source', async () => {
-    // f1 and f2 select e1 (otter t1), e2 (no otter), e3 (otter t2) and e4 (no otter, no moose).
     const result = await options.readFilterOptions({ herdEnvironment: 'LOCAL', selection: { foxIds: ['301', '302'] } });
     expect(result).toEqual({
       otters: [
         { id: '601', name: 'River' },
-        { id: '602', name: null }, // listed although it has no name
+        { id: '602', name: null },
       ],
-      fangs: ['bite'], // 'claw' (e2) and 'tooth' (e4) come from eagles without an otter
-      tangles: ['core'], // empty strings are dropped
-      tangleReasons: [], // 'deep' belongs to e2
+      fangs: ['bite'],
+      tangles: ['core'],
+      tangleReasons: [],
       wolves: [],
       hawks: [],
       boars: [],

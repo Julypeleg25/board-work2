@@ -1,7 +1,6 @@
 import { GraphQLError } from 'graphql';
 import type { ZodType } from 'zod';
 
-/** Validates an external GraphQL value and returns the schema's (possibly transformed) output. */
 export const parseGraphQLInput = <TOutput>(schema: ZodType<TOutput>, input: unknown): TOutput => {
   const parseResult = schema.safeParse(input);
 

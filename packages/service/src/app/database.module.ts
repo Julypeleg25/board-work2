@@ -29,7 +29,6 @@ export class DatabaseModule implements OnApplicationShutdown {
     private readonly writeDatabasePool: Knex,
   ) {}
 
-  /** Destroy the database pools after the service lifecycle has stopped their consumers. */
   async onApplicationShutdown(): Promise<void> {
     const poolShutdownResults = await Promise.allSettled([
       this.readDatabasePool.destroy(),

@@ -6,7 +6,6 @@ import type { BoardRowSqlAlias } from './board-query.types';
 import type { SqlParameterBinder } from '../../database/sql-parameters';
 import { SELECTED_GROUP_LABEL_CTE_NAMES } from './board-query.constants';
 
-/** Eagle order within a leaf group: the requested field with nulls last in both directions, then ascending eagle ID. */
 export const buildEagleSortSql = (sort: Sort, alias: BoardRowSqlAlias = 'eagle_row'): string => {
   const sortDirection = sort.direction === SortDirection.DESC ? 'DESC' : 'ASC';
 
@@ -17,23 +16,13 @@ export const buildEagleSortSql = (sort: Sort, alias: BoardRowSqlAlias = 'eagle_r
   return `${alias}.${SORT_FIELDS[sort.field]} ${sortDirection} NULLS LAST, ${alias}.eagle_id ASC`;
 };
 
-/**
- * One label from a stored names array; an empty array (or only empty names) is a null group. Wolf, hawk and elephant
- * names are stored sorted and distinct; hornet trumpets are stored one per hornet in ID order, so a shared trumpet
- * repeats.
- */
 const buildCombinedGroupNameSql = (namesColumn: string): string =>
   `NULLIF(array_to_string(${namesColumn}, ', '), '')`;
 
-/** The sorted, distinct names of the selected wolves/hawks among a row's IDs, read from the statement's label table. */
 const buildSelectedGroupNameSql = (idsColumn: string, selectedLabelTable: string): string =>
   `(SELECT NULLIF(string_agg(DISTINCT selected_label.name, ', ' ORDER BY selected_label.name), '')
       FROM unnest(${idsColumn}) AS member(id) JOIN ${selectedLabelTable} selected_label ON selected_label.id = member.id)`;
 
-/**
- * A row's group key. Selected wolf/hawk names are read from their source rows within the same database query; only
- * directly selected boar IDs (not preset-expanded ones) restrict the boar label.
- */
 export const buildGroupValueSql = (
   option: GroupOption,
   selection: Selection,

@@ -2,12 +2,6 @@ import type { Knex } from 'knex';
 import type { ChangeLogReadStateRow, ChangeLogRow } from './change-log.queries.types';
 import type { ChangeLogReadPosition, ChangeLogReadState } from './read-change-log.types';
 
-/**
- * The current native transaction snapshot and whether cleanup may have deleted rows from transactions the previous
- * read could not see yet: at or beyond its xmax, or listed in progress that have since finished. The deletion
- * watermark is the highest deleted transaction ID, not the deleted set, so `has_missed_changes` is conservative.
- * The previous read position is NULL for the initial read.
- */
 const READ_CHANGE_LOG_STATE_SQL = `
   WITH read_positions AS (
     SELECT pg_current_snapshot() AS current_read_position, ?::pg_snapshot AS previous_read_position
@@ -29,10 +23,6 @@ const READ_CHANGE_LOG_STATE_SQL = `
          END AS has_missed_changes
     FROM read_positions CROSS JOIN cleanup_progress`;
 
-/**
- * Rows of transactions the previous read could not see: at or beyond its xmax, or listed in progress. The surrounding
- * repeatable-read transaction returns only the ones visible now. Both bindings are the previous read position.
- */
 const READ_CHANGE_LOG_ROWS_SQL = `
   SELECT kind, eagle_id::text AS eagle_id, operation, keys, impact, changed_fields, source_table
     FROM board.change_log

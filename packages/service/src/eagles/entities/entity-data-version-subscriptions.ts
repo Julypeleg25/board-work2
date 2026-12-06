@@ -17,11 +17,6 @@ import type {
 } from './entity-data-version-subscriptions.types';
 import { getEntitySubscriptionChanges } from './entity-data-version-subscriptions.utils';
 
-/**
- * Which entity IDs each connection subscribes to, and its entityVersionChanges stream. When an entity's data version differs
- * from the one its client is expected to have, the new version is passed to that client's stream. One fetcher
- * fetches the versions for all connections.
- */
 export class EntityDataVersionSubscriptions {
   private readonly subscribersBySocket = new Map<EntitySubscriberSocket, EntityDataVersionSubscriber>();
   private readonly subscribersByEntityId = new Map<string, Set<EntityDataVersionSubscriber>>();
@@ -34,12 +29,10 @@ export class EntityDataVersionSubscriptions {
     );
   }
 
-  /** Metrics only. */
   get openStreamCount(): number {
     return this.subscribersBySocket.size;
   }
 
-  /** Metrics only: entity-to-connection subscriptions; an entity subscribed by two connections counts twice. */
   get entitySubscriptionCount(): number {
     let count = 0;
 
@@ -66,11 +59,6 @@ export class EntityDataVersionSubscriptions {
     });
   }
 
-  /**
-   * Closes the socket's stream and drops all its entity subscriptions. A stream may release only its own
-   * registration, so an old or unregistered `versionStream` never closes a newer one. The subscriber is removed
-   * before its stream closes, so the stream's close callback finds nothing left to release.
-   */
   closeUpdateStream(socket: EntitySubscriberSocket, versionStream?: EntityVersionUpdateStream): void {
     const subscriber = this.subscribersBySocket.get(socket);
     if (!subscriber || (versionStream && subscriber.versionStream !== versionStream)) return;
@@ -84,10 +72,6 @@ export class EntityDataVersionSubscriptions {
     subscriber.versionStream.close();
   }
 
-  /**
-   * Applies one subscription change for a socket with an open stream. Returns how many distinct entity IDs the
-   * connection subscribes to afterwards.
-   */
   updateSubscribedEntities(
     socket: EntitySubscriberSocket | undefined,
     entitiesToSubscribe: readonly EntityVersionSubscriptionRequest[],
@@ -106,7 +90,6 @@ export class EntityDataVersionSubscriptions {
       entitiesToSubscribe,
       entityIdsToUnsubscribe,
     );
-    // Pending versions of unsubscribed IDs must not be sent; resubscribed IDs start again from the client's version.
     subscriber.versionStream.removePendingEntityVersions(changes.entityIdsToUnsubscribe);
     subscriber.versionStream.removePendingEntityVersions(changes.currentVersionsToSubscribe.keys());
     
@@ -123,11 +106,6 @@ export class EntityDataVersionSubscriptions {
     return subscriber.currentVersionsByEntityId.size;
   }
 
-  /**
-   * Subscribed eagles whose entity data may have changed are fetched again from a snapshot including the updates. A
-   * table-wide entity-data event (written when the flat table was rebuilt) names no eagle: every subscribed entity
-   * is fetched again.
-   */
   onDatabaseChanges(notification: DatabaseChangeNotification): void {
     const changedEntityIds = new Set<string>();
 
@@ -148,7 +126,6 @@ export class EntityDataVersionSubscriptions {
     this.versionFetcher.requestEntityDataVersions(changedEntityIds, notification.requiredWalPosition);
   }
 
-  /** Every subscribed entity is fetched again from a snapshot including this position; expected versions are kept. */
   invalidateAllEntityDataVersions(requiredWalPosition: WalPosition): void {
     this.versionFetcher.requestEntityDataVersions(this.subscribersByEntityId.keys(), requiredWalPosition);
   }
@@ -157,10 +134,6 @@ export class EntityDataVersionSubscriptions {
     this.versionFetcher.resumePendingFetch();
   }
 
-  /**
-   * A minimum position for documents fetched for clients: at least as recent as the latest processed versions, not
-   * necessarily the exact documents those versions describe.
-   */
   getLatestVersionWalPosition(): WalPosition | undefined {
     return this.versionFetcher.getLatestVersionWalPosition();
   }
@@ -189,7 +162,6 @@ export class EntityDataVersionSubscriptions {
     subscriber.currentVersionsByEntityId.set(entityId, currentVersion);
   }
 
-  /** The last subscriber of an entity also removes it from the pending and active fetches. */
   private removeEntitySubscriber(entityId: string, subscriber: EntityDataVersionSubscriber): void {
     const subscribers = this.subscribersByEntityId.get(entityId);
     if (!subscribers?.delete(subscriber) || subscribers.size) return;
@@ -198,11 +170,6 @@ export class EntityDataVersionSubscriptions {
     this.versionFetcher.removePendingEntity(entityId);
   }
 
-  /**
-   * Adds each changed version to the stream of every subscriber expecting another one, then notifies each affected
-   * stream once, so a waiting reader receives them as one update. Nothing here closes a stream, and a closed stream is
-   * never registered, so the subscriber collections do not change while they are iterated.
-   */
   private notifyChangedVersions(
     versionByEntityId: ReadonlyMap<string, string>,
     entityIds: ReadonlySet<string>,
@@ -212,7 +179,6 @@ export class EntityDataVersionSubscriptions {
     for (const entityId of entityIds) {
       const subscribers = this.subscribersByEntityId.get(entityId);
       if (!subscribers) continue;
-      // A requested entity without a hash no longer exists.
       const version = versionByEntityId.get(entityId) ?? null;
 
       for (const subscriber of subscribers) {
@@ -220,7 +186,6 @@ export class EntityDataVersionSubscriptions {
    
         changedSubscribers.add(subscriber);
         subscriber.versionStream.setPendingEntityVersion(entityId, version);
-        // Accepted, not confirmed: the client receives it, or reconnects and subscribes again.
         subscriber.currentVersionsByEntityId.set(entityId, version);
       }
     }

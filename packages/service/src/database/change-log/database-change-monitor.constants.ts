@@ -3,7 +3,6 @@ export const POLL_RETRY_DELAY_MS = 1_000;
 export const CHANGE_POLL_STATUS = {
   SUCCESS: 'success',
   FAILED: 'failed',
-  /** Unread rows may have been deleted; every active result was invalidated at a new baseline. */
   RECOVERED: 'recovered',
 } as const;
 

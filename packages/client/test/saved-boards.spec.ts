@@ -1,5 +1,4 @@
 import { withCurrentRequest } from './current-request';
-// NgRx injectables need Angular's JIT compiler outside an Angular build.
 import '@angular/compiler';
 import { describe, expect, it, vi } from 'vitest';
 import { Action } from '@ngrx/store';
@@ -54,11 +53,11 @@ describe('saved boards: closed-board count and badge', () => {
     let state = reduce(opened, BoardsActions.boardClosed({ boardId: 'b1' }));
     expect(state.boards['b1']).toMatchObject({ open: false, acknowledgedTotal: 812 });
     state = reduce(state, count('b1', 812));
-    expect(hasBadge(state.boards['b1'])).toBe(false); // 812 → 812 (e.g. two eagles swapped): no badge
+    expect(hasBadge(state.boards['b1'])).toBe(false);
     state = reduce(state, count('b1', 813, 2));
-    expect(hasBadge(state.boards['b1'])).toBe(true); // 812 → 813
+    expect(hasBadge(state.boards['b1'])).toBe(true);
     state = reduce(state, count('b1', 812, 3));
-    expect(hasBadge(state.boards['b1'])).toBe(false); // back to what the user saw
+    expect(hasBadge(state.boards['b1'])).toBe(false);
   });
 
   it('never badges on status events, and clears the badge once the reopened board presents its snapshot', () => {
@@ -69,7 +68,7 @@ describe('saved boards: closed-board count and badge', () => {
     );
     expect(hasBadge(state.boards['b1'])).toBe(true);
     state = reduce(state, BoardsActions.boardOpened({ boardId: 'b1', rootLabel: 'B1', query: query(['1']) }));
-    expect(hasBadge(state.boards['b1'])).toBe(false); // open boards never badge
+    expect(hasBadge(state.boards['b1'])).toBe(false);
     state = reduce(state, snapshot('b1', 820), BoardsActions.boardClosed({ boardId: 'b1' }), count('b1', 820));
     expect(hasBadge(state.boards['b1'])).toBe(false);
   });
@@ -187,7 +186,7 @@ describe('HerdApi selection handles', () => {
     b.sub.unsubscribe();
     await settle();
     expect(releases(executes)).toEqual(['h1']);
-    open(api.boardEvents('b1', query(['1']))); // defined again after the release
+    open(api.boardEvents('b1', query(['1'])));
     await settle();
     expect(defines(executes)).toHaveLength(2);
   });
@@ -235,7 +234,7 @@ describe('HerdApi selection handles', () => {
     expect(defines(executes)).toHaveLength(2);
     const handles = subscribe.mock.calls.map(([, variables]) => (variables as { query: { selectionHandle: string } }).query.selectionHandle);
     expect(handles).toEqual(['h1', 'h2']);
-    expect(releases(executes)).toEqual([]); // the unknown handle is never released
+    expect(releases(executes)).toEqual([]);
   });
 
   it('passes other stream errors on and releases the handle', async () => {

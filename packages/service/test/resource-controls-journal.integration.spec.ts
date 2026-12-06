@@ -32,7 +32,6 @@ it('alarms on an oversized row, preserves the cursor and replays every effect af
   await feed.poll();
   expect(feed.snapshot().lastAcknowledgedJournalSequence).toBe(cursor);
   expect(errors).toHaveBeenCalledTimes(2);
-  // Explicit operator correction in the disposable test database, never skip the poisoned row.
   await db.raw('UPDATE board.change_log SET keys=ARRAY[?] WHERE seq=?', ['corrected', inserted.rows[0].seq]);
   await feed.poll();
   expect(delivered).toEqual(inserted.rows.map(({ seq }) => seq));

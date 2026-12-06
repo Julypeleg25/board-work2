@@ -3,7 +3,6 @@ import type { EagleView } from './eagle-views.constants';
 import { selectorPerKey } from '../state/memo';
 import { EagleViewsActions } from './eagle-views.state';
 
-/** Renderer/Eagle pairs the service reported as missing. */
 export type MissingEagleViewsState = Record<string, true>;
 
 const eagleViewKey = (rendererView: EagleView, eagleId: string) => `${rendererView}:${eagleId}`;

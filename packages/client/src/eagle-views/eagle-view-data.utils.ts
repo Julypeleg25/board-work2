@@ -2,7 +2,6 @@ import type { EagleEntity } from '@herd/contract';
 import { EagleView } from './eagle-views.constants';
 import type { EagleViewData } from '../models/eagle-views';
 
-/** Builds a client view from the complete entity shared by all consumers of eaglesByIds. */
 export const toEagleViewData = (view: EagleView, entity: EagleEntity): EagleViewData => {
   let data: Record<string, unknown>;
   switch (view) {

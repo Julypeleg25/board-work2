@@ -4,11 +4,9 @@ import type { CHANGE_MONITOR_STATUS, CHANGE_POLL_STATUS } from './database-chang
 
 export type DatabaseChangeListener = (notification: DatabaseChangeNotification) => void;
 
-/** Invalidates every active result: the next fetch of each must include `requiredWalPosition`. */
 export type MissedChangesListener = (requiredWalPosition: WalPosition) => void;
 
 export interface DatabaseChangeMonitorConfig {
-  /** Delay after a completed poll before the next one starts. */
   readonly pollIntervalMs: number;
 }
 

@@ -1,6 +1,5 @@
 import { createEagleViewCache } from '../src/eagle-views/eagle-view-cache';
 import { withCurrentRequest } from './current-request';
-// NgRx injectables need Angular's JIT compiler outside an Angular build.
 import '@angular/compiler';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Action } from '@ngrx/store';
@@ -77,7 +76,6 @@ interface Call {
   reject: (error) => void;
 }
 
-/** setInterest calls stay pending until the test settles them. */
 function controlledApi(tokens: Record<string, string> = {}) {
   const calls: Call[] = [];
   const fetches: Array<{ ids: string[]; resolve: (r: FetchedViews) => void }> = [];
@@ -107,10 +105,10 @@ describe('EagleInterestSync failure handling', () => {
     calls[0].resolve(2);
     await flush();
 
-    sync.update(wanted([['ROW', ['e2']]]), cache); // e1 scrolled away
+    sync.update(wanted([['ROW', ['e2']]]), cache);
     calls[1].reject(new HerdGraphQLError('source temporarily unavailable', ['INTERNAL_SERVER_ERROR']));
     await flush();
-    await vi.advanceTimersByTimeAsync(100); // resync after the backoff
+    await vi.advanceTimersByTimeAsync(100);
     expect(calls[2].remove).toEqual([{ eagleId: 'e1', view: 'ROW' }]);
   });
 
@@ -125,7 +123,6 @@ describe('EagleInterestSync failure handling', () => {
       calls[i].reject(new HerdGraphQLError('subscribe first', [INTEREST_REQUIRES_SUBSCRIPTION]));
       await vi.advanceTimersByTimeAsync(10 * (i + 1));
     }
-    // After 3 quick resends the sync backs off: no fifth request within the next 10 ms.
     const before = calls.length;
     await vi.advanceTimersByTimeAsync(10);
     expect(calls.length).toBe(before);
@@ -159,7 +156,7 @@ describe('EagleInterestSync failure handling', () => {
     const actions: Action[] = [];
     const sync = new EagleVersionSubscriptionSync(api, (a) => actions.push(a));
     sync.update(wanted([['ROW', ['e1']]]), initialEagleViewsState);
-    sync.update(wanted([]), initialEagleViewsState); // gone before the fetch returns
+    sync.update(wanted([]), initialEagleViewsState);
     answer(0);
     await flush();
     expect(fetches).toHaveLength(1);
@@ -170,10 +167,10 @@ describe('EagleInterestSync failure handling', () => {
     const { api, calls } = controlledApi();
     const sync = new EagleVersionSubscriptionSync(api, () => undefined, { retryDelayMs: 10 });
     sync.update(wanted([['ROW', ['e1']]]), cacheWith({ e1: 't1' }));
-    sync.reset(); // the socket was replaced while calls[0] is in flight
+    sync.reset();
     calls[0].reject(new HerdGraphQLError('subscribe first', [INTEREST_REQUIRES_SUBSCRIPTION]));
     await vi.advanceTimersByTimeAsync(100);
-    expect(calls).toHaveLength(1); // nothing resent for the old socket
+    expect(calls).toHaveLength(1);
   });
 
   it('registers an absent eagle without a token and fetches it when the server reports it (NGRX-08)', async () => {
@@ -181,7 +178,7 @@ describe('EagleInterestSync failure handling', () => {
     const { api, calls, fetches, answer } = controlledApi(tokens);
     const sync = new EagleVersionSubscriptionSync(api, () => undefined);
     sync.update(wanted([['ROW', ['e9']]]), initialEagleViewsState);
-    answer(0); // not found
+    answer(0);
     await flush();
     expect(calls[0].add).toEqual([{ eagleId: 'e9', view: 'ROW', token: null }]);
     calls[0].resolve(1);
@@ -208,8 +205,8 @@ describe('resilient streams (NGRX-04)', () => {
       (reason) => losses.push(reason),
       { baseDelayMs: 100, maxDelayMs: 200, random: () => 1 },
     ).subscribe((value) => received.push(value));
-    await vi.advanceTimersByTimeAsync(100); // retry after the error
-    await vi.advanceTimersByTimeAsync(100); // reopen after the completion
+    await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(100);
     subscription.unsubscribe();
     expect(losses[0]).toContain('4500');
     expect(losses).toContain('the server ended the stream');
@@ -292,9 +289,9 @@ describe('stream epochs (SVC-01)', () => {
         event: { kind: 'snapshot', boardId: 'b', epoch, revision, result: result(total) },
       });
     state = withCurrentRequest(boardsFeature.reducer)(state, snapshot('pod-a', 7, 1));
-    state = withCurrentRequest(boardsFeature.reducer)(state, snapshot('pod-a', 6, 99)); // older revision of the same stream: ignored
+    state = withCurrentRequest(boardsFeature.reducer)(state, snapshot('pod-a', 6, 99));
     expect(state.boards['b'].result?.total).toBe(1);
-    state = withCurrentRequest(boardsFeature.reducer)(state, snapshot('pod-b', 1, 2)); // reconnected to another pod
+    state = withCurrentRequest(boardsFeature.reducer)(state, snapshot('pod-b', 1, 2));
     expect(state.boards['b']).toMatchObject({ epoch: 'pod-b', revision: 1, result: { total: 2 } });
   });
 });

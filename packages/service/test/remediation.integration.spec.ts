@@ -92,7 +92,7 @@ describe('durable source signals and bounded inline projection', () => {
   });
 
   it('waits for a bucket released within board.lock_wait_ms and projects inline, queuing nothing', async () => {
-    await worker.runOnce(); // an empty queue to compare against
+    await worker.runOnce();
     const before = await db.raw(`SELECT coalesce(max(id), 0)::text AS id FROM board.queued_row_refresh`);
     const holder = await db.transaction();
     await holder.raw('SELECT pg_advisory_xact_lock(board.entity_lock_key(0::smallint, ?::bigint))', [ID.e1]);
@@ -102,7 +102,7 @@ describe('durable source signals and bounded inline projection', () => {
     await db.transaction(async (trx) => {
       await trx.raw("SET LOCAL board.lock_wait_ms = '2000'");
       await trx.raw(`UPDATE herd.eagle SET remark='waited-for-bucket' WHERE id=?`, [ID.e1]);
-      expect((await trx.raw(`SHOW lock_timeout`)).rows[0].lock_timeout).toBe('0'); // restored after the wait
+      expect((await trx.raw(`SHOW lock_timeout`)).rows[0].lock_timeout).toBe('0');
     });
     await release;
     const queued = await db.raw(`SELECT count(*)::int AS n FROM board.queued_row_refresh WHERE id > ?::bigint`, [

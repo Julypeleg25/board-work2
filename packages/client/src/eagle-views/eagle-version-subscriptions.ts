@@ -18,13 +18,11 @@ import type { RequiredEagleViews } from './eagle-viewports.state';
 const FETCH_RETRY_DELAY_MS = 1000;
 const WATCH_RETRY_BASE_MS = 200;
 
-/** Reconciles viewport ownership with confirmed watches. NgRx owns documents and missing indicators. */
 export class EagleVersionSubscriptionSync {
   private requiredEagleViews: RequiredEagleViews = new Map();
   private cachedEagleViews?: EagleViewsState;
   private missingEagleViews: Readonly<MissingEagleViewsState> = {};
   private readonly acknowledgedEagleViews = new Map<string, EagleViewRef>();
-  /** Outstanding IDs and whether their response is still current. Transport owns request sharing and concurrency. */
   private readonly pendingEagleViewFetches = new Map<EagleView, Map<string, boolean>>();
   private readonly failedFetchRetryTimes = new Map<string, number>();
   private streamSession?: AbortController;
@@ -143,7 +141,6 @@ export class EagleVersionSubscriptionSync {
     const viewsToUnwatch: EagleViewRef[] = [];
     for (const subscribedView of this.acknowledgedEagleViews.values()) {
       if (this.requiredEagleViews.get(subscribedView.view)?.has(subscribedView.eagleId)) continue;
-      // Add another renderer's ownership before releasing the last confirmed owner of its shared watch.
       let isAwaitingReplacementView = false;
       for (const [rendererView, requiredEagleIds] of this.requiredEagleViews) {
         if (!requiredEagleIds.has(subscribedView.eagleId)) continue;
@@ -164,7 +161,6 @@ export class EagleVersionSubscriptionSync {
         const cachedView = getCachedEagleView(cachedEagleViews[rendererView], eagleId);
         const isMissing = this.missingEagleViews[viewKey] === true;
         if ((cachedView && !cachedView.stale) || isMissing) {
-          // The watch carries the version of the data already held, so a change in between is reported.
           if (!this.watchMutationPending && !this.acknowledgedEagleViews.has(viewKey)) {
             viewsToWatch.push({
               view: rendererView,
@@ -197,7 +193,6 @@ export class EagleVersionSubscriptionSync {
     if (!pendingFetches) this.pendingEagleViewFetches.set(rendererView, (pendingFetches = new Map()));
     for (const eagleId of eagleIds) pendingFetches.set(eagleId, true);
     this.api.fetchEagles(rendererView, eagleIds, (fetchedEagleIds, fetchedViews) => {
-      // A closed session or fatal failure has already discarded its pending fetches.
       if (
         this.streamSession !== streamSession ||
         streamSession.signal.aborted ||
@@ -301,7 +296,6 @@ export class EagleVersionSubscriptionSync {
     );
   }
 
-  /** Keep the earliest wakeup; immediate wakes still respect each operation's retry deadline. */
   private scheduleSynchronization(runAt = Date.now()): void {
     if (
       this.isDisposed ||

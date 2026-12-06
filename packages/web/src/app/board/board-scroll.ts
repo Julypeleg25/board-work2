@@ -5,7 +5,6 @@ const VIRTUAL_SCROLL_OVERSCAN_ROWS = 3;
 const WHEEL_ROW_THRESHOLD = 24;
 const MAX_WHEEL_ROWS_PER_EVENT = 3;
 
-/** Fixed, known heights per physical row: compact headers/table rows and taller card rows. */
 export class BoardScrollStrategy implements VirtualScrollStrategy {
   private viewport?: CdkVirtualScrollViewport;
   private rowOffsets = [0];
@@ -71,7 +70,6 @@ export class BoardScrollStrategy implements VirtualScrollStrategy {
   }
 }
 
-/** Accumulate precision-wheel deltas; browser zoom and event ownership are handled by the element listener. */
 export class RowWheelAccumulator {
   private remainder = 0;
   steps(delta: number): number {
@@ -86,12 +84,11 @@ export class RowWheelAccumulator {
       -MAX_WHEEL_ROWS_PER_EVENT,
       Math.min(MAX_WHEEL_ROWS_PER_EVENT, Math.trunc(this.remainder / WHEEL_ROW_THRESHOLD)),
     );
-    // A saturated burst ends here; it must not preload a step in the next independent gesture.
     this.remainder =
       Math.abs(this.remainder) >= MAX_WHEEL_ROWS_PER_EVENT * WHEEL_ROW_THRESHOLD
         ? 0
         : this.remainder - steps * WHEEL_ROW_THRESHOLD;
-    return steps === 0 ? 0 : steps; // Normalize negative zero after a small upward wheel movement.
+    return steps === 0 ? 0 : steps;
   }
   reset(): void {
     this.remainder = 0;

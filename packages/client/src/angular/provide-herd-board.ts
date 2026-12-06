@@ -80,11 +80,6 @@ export const herdBoardEffects = {
   connection: createEffect((api = inject(HerdApi)) => connectionActions(api), { functional: true }),
 };
 
-/**
- * Everything a herd board app needs: the store features, one socket per injector, and the effects that keep
- * subscriptions and caches in line with the open boards and visible eagles.
- * Requires `provideStore()` and `provideEffects()` at the root.
- */
 export function provideHerdBoard(config: HerdBoardConfig): EnvironmentProviders {
   return makeEnvironmentProviders([
     { provide: HERD_BOARD_CONFIG, useValue: config },

@@ -1,9 +1,5 @@
 import { createSelectorFactory, resultMemoize } from '@ngrx/store';
 
-/**
- * `createSelector` that also keeps its previous **result** when the new one is equal by `isEqual`: consumers
- * (signals, `distinctUntilChanged`, MapLibre `setData`) see no change when nothing they use changed (NGRX-09).
- */
 export const createEqualSelector = <Value>(isEqual: (left: Value, right: Value) => boolean) =>
   createSelectorFactory((projector) => resultMemoize(projector, isEqual));
 
@@ -27,7 +23,6 @@ export function setEqual<Value>(left: ReadonlySet<Value>, right: ReadonlySet<Val
   return true;
 }
 
-/** Bounded LRU: active components own their selectors; the module cannot retain every historical board. */
 const MAX_CACHED_SELECTORS_PER_KEY = 64;
 export function selectorPerKey<Selector>(factory: (key: string) => Selector): (key: string) => Selector {
   const cache = new Map<string, Selector>();
@@ -48,5 +43,4 @@ export function selectorPerKey<Selector>(factory: (key: string) => Selector): (k
   };
 }
 
-/** A constant empty array: selectors return it instead of a fresh `[]`, so "still empty" is no change. */
 export const EMPTY: readonly never[] = Object.freeze([]);

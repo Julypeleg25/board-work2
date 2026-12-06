@@ -26,13 +26,8 @@ import type { ActiveWebSocketQuery } from './graphql-websocket-server.types';
 export class GraphQLWebSocketServer implements OnApplicationBootstrap, BeforeApplicationShutdown {
   private readonly logger = new Logger(GraphQLWebSocketServer.name);
   private webSocketServer?: WebSocketServer;
-  // graphql-ws owns this protocol integration; the ws server owns the HTTP-bound WebSocket connections.
   private graphqlWsServerHandle?: Disposable;
   private shutdownPromise?: Promise<void>;
-  /**
-   * In-flight query controllers per WebSocket. graphql-ws cannot cancel a running query, so a client Complete or a
-   * WebSocket close aborts its database work here.
-   */
   private readonly activeQueriesByWebSocket = new WeakMap<WebSocket, Map<string, ActiveWebSocketQuery>>();
 
   constructor(
@@ -51,7 +46,6 @@ export class GraphQLWebSocketServer implements OnApplicationBootstrap, BeforeApp
 
   onApplicationBootstrap(): void {
     const httpServer: Server = this.httpAdapterHost.httpAdapter.getHttpServer();
-    // ws 8.23.0 waits this long for the closing handshake after close(); @types/ws 8.18.2 omits the option.
     const options: WebSocket.ServerOptions & { closeTimeout: number } = {
       server: httpServer,
       path: GRAPHQL_PATH,
@@ -96,8 +90,6 @@ export class GraphQLWebSocketServer implements OnApplicationBootstrap, BeforeApp
 
           return graphqlContext;
         },
-        // Execution errors travel inside Next messages, including subscription setup failures. Successful results are
-        // unchanged; internal errors are masked while client-safe GraphQL errors retain their details.
         onNext: (_context, _message, _operationArgs, executionResult) =>
           executionResult.errors
             ? { ...executionResult, errors: executionResult.errors.map(formatWebSocketGraphQLError) }
@@ -114,7 +106,6 @@ export class GraphQLWebSocketServer implements OnApplicationBootstrap, BeforeApp
     );
   }
 
-  /** Repeated calls share the first shutdown. */
   beforeApplicationShutdown(): Promise<void> {
     return (this.shutdownPromise ??= this.shutdownWebSocketServer());
   }
@@ -132,15 +123,12 @@ export class GraphQLWebSocketServer implements OnApplicationBootstrap, BeforeApp
         queryAbortController.abort();
       }
 
-      // The WebSocket's 'message' listener and in-flight operation contexts can keep this map reachable after close;
-      // clearing releases the aborted controllers and their contexts at once.
       activeQueries.clear();
       this.activeQueriesByWebSocket.delete(webSocket);
       this.entityDataVersionSubscriptions.closeUpdateStream(webSocket);
     });
   }
 
-  /** Handles client cancellation. `onOperation` only removes queries that completed normally. */
   private handleQueryCancellationMessage(
     activeQueries: Map<string, ActiveWebSocketQuery>,
     messageData: RawData,
@@ -152,7 +140,6 @@ export class GraphQLWebSocketServer implements OnApplicationBootstrap, BeforeApp
     try {
       message = parseMessage(messageData.toString());
     } catch {
-      // graphql-ws closes the WebSocket for invalid frames. A throw in a ws listener would be uncaught.
       return;
     }
 
@@ -169,7 +156,6 @@ export class GraphQLWebSocketServer implements OnApplicationBootstrap, BeforeApp
     try {
       await this.graphqlWsServerHandle.dispose();
     } catch (error: unknown) {
-      // Signals a failed graceful shutdown to the orchestrator.
       process.exitCode = 1;
       this.logger.error(
         'WebSocket shutdown failed',

@@ -1,5 +1,4 @@
 import { withCurrentRequest } from './current-request';
-// NgRx injectables need Angular's JIT compiler outside an Angular build.
 import '@angular/compiler';
 import { describe, expect, it, vi } from 'vitest';
 import { BoardQuery, BoardResult, boardQueryCacheKey } from '@herd/contract';
@@ -171,7 +170,7 @@ describe('SubscriptionSet', () => {
     set.sync([request('b1', ['w1']), request('b2', ['w2'])]);
     set.sync([request('b1', ['w3'])]);
     expect(open.get('b2')).toBe(0);
-    expect(released.mock.calls).toEqual([['b2']]); // b1 was reopened, not released
+    expect(released.mock.calls).toEqual([['b2']]);
     set.dispose();
     expect(open.get('b1')).toBe(0);
     expect(set.openKeys).toEqual([]);
@@ -181,7 +180,6 @@ describe('SubscriptionSet', () => {
 describe('eagleIdsInRange', () => {
   it('returns the eagles of the rendered rows only, once each, in row order', () => {
     const rows = flattenBoardRows('b1', groupedResult, ['WOLF=Pack%20A', 'WOLF=Pack%20B']);
-    // rows: [group A, e1, e2, group B, e3]
     expect(eagleIdsInRange(rows, 0, 2)).toEqual(['e1']);
     expect(eagleIdsInRange(rows, 2, 10)).toEqual(['e2', 'e3']);
     expect(eagleIdsInRange(rows, -5, 0)).toEqual([]);
@@ -207,7 +205,7 @@ describe('map visibility (current behaviour)', () => {
         seq: 1,
       },
     });
-    expect(changes).toEqual({ show: ['e3'], hide: [] }); // e2: no applicable action, its eye stays
+    expect(changes).toEqual({ show: ['e3'], hide: [] });
   });
 
   it('applies changes without mutating the previous state', () => {

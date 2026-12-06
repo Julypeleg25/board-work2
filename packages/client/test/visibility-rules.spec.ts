@@ -1,9 +1,7 @@
-// NgRx injectables need Angular's JIT compiler outside an Angular build.
 import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
 import { eyeForNewcomer, initialMapVisibilityState, MapActions, mapVisibilityFeature, MapVisibilityState } from '../src';
 
-/** The latest explicit action wins (D15): the rule at the level of one eagle entering folders. */
 const state = (extra: Partial<MapVisibilityState>): MapVisibilityState => ({ ...initialMapVisibilityState, ...extra });
 
 describe('eyeForNewcomer', () => {
@@ -31,8 +29,8 @@ describe('eyeForNewcomer', () => {
     let s = reducer(initialMapVisibilityState, MapActions.folderToggled({ eagleIds: [], folderIds: ['b1/A'], show: true }));
     s = reducer(s, MapActions.eaglesToggled({ eagleIds: ['e1'], show: false }));
     expect(s.seq).toBe(2);
-    expect(eyeForNewcomer('e1', ['b1/A'], s)).toBe(false); // the eagle action is newer
+    expect(eyeForNewcomer('e1', ['b1/A'], s)).toBe(false);
     s = reducer(s, MapActions.folderToggled({ eagleIds: [], folderIds: ['b1/A'], show: true }));
-    expect(eyeForNewcomer('e1', ['b1/A'], s)).toBe(true); // the folder was opened again after
+    expect(eyeForNewcomer('e1', ['b1/A'], s)).toBe(true);
   });
 });

@@ -11,22 +11,13 @@ const CONNECTION_ACK_TIMEOUT_MS = 10_000;
 
 export type Variables = Record<string, unknown>;
 
-/** Connection state for the UI: `connecting` before the first ack, `reconnecting` after a loss. */
 export type ConnectionState = 'connecting' | 'connected' | 'reconnecting';
 
-/**
- * Every herd operation runs over one graphql-ws socket per tab. Entity subscriptions belong to that socket on the
- * server, so queries, mutations and subscriptions all share it.
- */
 export interface HerdSocket {
-  /** Payloads of `field` until unsubscribed; errors as `HerdGraphQLError`. Resubscribes after a reconnect. */
   subscribe<Value>(document: string, variables: Variables, field: string): Observable<Value>;
-  /** One query or mutation; resolves with `data[field]`, fails after the request timeout. */
   execute<Value>(document: string, variables: Variables, field: string, signal?: AbortSignal): Promise<Value>;
-  /** Emits after every reconnection (not the first connection): server-side socket state is gone. */
   readonly reconnected$: Observable<void>;
   readonly state$: Observable<ConnectionState>;
-  /** Replace uncertain connection-owned state; existing subscriptions reconnect through graphql-ws. */
   restart(): void;
   dispose(): Promise<void>;
 }
@@ -43,7 +34,6 @@ export class HerdGraphQLError extends Error {
 }
 
 export class HerdSocketClosedError extends Error {
-  /** Retrying after this close code cannot succeed. */
   readonly permanent: boolean;
   constructor(
     readonly closeCode: number,
@@ -56,11 +46,8 @@ export class HerdSocketClosedError extends Error {
 }
 
 export interface HerdSocketOptions extends Omit<ClientOptions, 'url' | 'on'> {
-  /** Longest wait between reconnection attempts (default 30 s; the library's own backoff has no cap). */
   maxRetryDelayMs?: number;
-  /** A ping without a pong for this long closes the socket, so a half-open connection is replaced. */
   pongTimeoutMs?: number;
-  /** A query or mutation without an answer for this long fails (default 60 s). */
   requestTimeoutMs?: number;
 }
 
@@ -93,7 +80,6 @@ export function createHerdSocket(url: string, options: HerdSocketOptions = {}): 
         typeof event.code === 'number' &&
         isPermanentSocketClosure(event.code)
       ),
-    // graphql-ws passes a zero-based retry index.
     retryWait: (retries) =>
       new Promise<void>((resolve) => {
         if (stopped) {
@@ -188,8 +174,6 @@ export class GraphqlWsSocket implements HerdSocket {
         subscriber.error(new HerdGraphQLError('socket disposed', ['ABORTED']));
         return;
       }
-      // graphql-ws calls the sink only after its first await, so nothing below runs before registration finishes.
-      // A throwing subscribe registers nothing here; RxJS passes the error to the subscriber.
       const stop = this.client.subscribe(
         { query: document, variables },
         {
@@ -228,8 +212,6 @@ export class GraphqlWsSocket implements HerdSocket {
       }
       let settled = false;
       let value: ReceivedValue<Value> | undefined;
-      // graphql-ws calls the sink only after its first await, so `settle` never runs before the registrations below
-      // exist. A throwing subscribe registers nothing, and the executor's throw rejects the promise.
       const cancel = this.client.subscribe<Record<string, unknown>>(
         { query: document, variables },
         {
@@ -257,7 +239,6 @@ export class GraphqlWsSocket implements HerdSocket {
         clearTimeout(timer);
         signal?.removeEventListener('abort', onAbort);
         this.executions.delete(onAbort);
-        // Settled before cancelling, so the request can never stay unresolved.
         if (outcome.kind === 'value') {
           resolve(outcome.value);
         } else {
@@ -282,10 +263,6 @@ export class GraphqlWsSocket implements HerdSocket {
     });
   }
 
-  /**
-   * Releases everything the socket owns one microtask after the first call, as before. Cleanup and the cancellations
-   * cannot throw; any promise they schedule runs after this step, as it did with one microtask per step.
-   */
   dispose(): Promise<void> {
     if (this.disposal) {
       return this.disposal;
@@ -313,14 +290,12 @@ function fieldOf<Value>(
       result.errors.map((error) => String(error.extensions?.code ?? '')),
     );
   }
-  // A field missing from the data is an error, never `undefined` passed on as a value.
   if (!result.data || !(field in result.data)) {
     throw new HerdGraphQLError(`no ${field} in result`, ['MISSING_FIELD']);
   }
   return result.data[field] as Value;
 }
 
-/** graphql-ws reports errors as GraphQL error arrays, close events or plain errors. */
 function toError(error: unknown): Error {
   if (error instanceof Error) {
     return error;

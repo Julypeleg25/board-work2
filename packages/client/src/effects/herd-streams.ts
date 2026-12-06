@@ -42,16 +42,6 @@ import { MAX_RETRY_DELAY_MS, NETWORK_RETRY_BASE_MS } from '../subscriptions/retr
 import { type ClientFailureLogger, logClientFailureToConsole } from '../diagnostics/client-diagnostics';
 import type { ResilienceOptions, SavedBoardsStorage } from './herd-streams.types';
 
-/*
- * The effects as plain streams: each turns store state into socket operations and socket events into actions.
- * They hold their subscriptions for as long as the returned observable is subscribed.
- */
-
-/**
- * A server stream that comes back: after an error or a completion it is opened again with a capped backoff,
- * propagating terminal errors to the operation owner. graphql-ws stops retrying on fatal close codes and
- * GraphQL errors, so a stream that is not reopened here would stay dead for the life of the board.
- */
 export const withSubscriptionRecovery = <Value>(
   open: () => Observable<Value>,
   {
@@ -60,7 +50,6 @@ export const withSubscriptionRecovery = <Value>(
     random = Math.random,
   }: ResilienceOptions = {},
 ): Observable<Value> => {
-  // RxJS attempts and repeat counts are one-based.
   const delay = (attempt: number) => timer(getRetryDelayMs(attempt - 1, baseDelayMs, maxDelayMs, random));
   return defer(open).pipe(
     retry({
@@ -71,7 +60,6 @@ export const withSubscriptionRecovery = <Value>(
   );
 };
 
-/** One board subscription per open board; a board is reopened only when its query queryKey changes. */
 export const boardEventActions = (
   requests$: Observable<readonly BoardSubscriptionRequest[]>,
   api: Pick<HerdApi, 'boardEvents'> & Partial<Pick<HerdApi, 'reconnected$'>>,
@@ -133,7 +121,6 @@ export const boardEventActions = (
             ),
           )
           .subscribe(dispatchBoardEvent);
-        // Reconnect replaces the operation before graphql-ws replays it; old callbacks stay unsubscribed.
         return () => {
           subscription.unsubscribe();
         };
@@ -147,7 +134,6 @@ export const boardEventActions = (
   });
 };
 
-/** One count stream per closed board; reopened only when the closed board's count query changes. */
 export const countEventActions = (
   requests$: Observable<readonly CountSubscriptionRequest[]>,
   api: Pick<HerdApi, 'boardCount'> & Partial<Pick<HerdApi, 'reconnected$'>>,
@@ -234,12 +220,10 @@ const persistedBoardSchema = z.object({
     .optional(),
 });
 
-/** localStorage-backed storage; unreadable or malformed content counts as "nothing saved". */
 export const localSavedBoardsStorage = (
   storage?: Pick<Storage, 'getItem' | 'setItem'>,
   logClientFailure: ClientFailureLogger = logClientFailureToConsole,
 ): SavedBoardsStorage => {
-  // A missing localStorage throws inside the try blocks, like an unreadable or full one.
   return {
     load: () => {
       try {
@@ -270,7 +254,6 @@ export const localSavedBoardsStorage = (
   };
 };
 
-/** Restores saved boards (closed) once, then writes every change of definitions or acknowledged totals. */
 export const savedBoardsPersistence = (
   persisted$: Observable<readonly PersistedBoard[]>,
   storage: SavedBoardsStorage,
@@ -290,11 +273,6 @@ export const savedBoardsPersistence = (
   });
 };
 
-/**
- * One live options subscription per open selection query identity, shared by the panels showing it. A reconnect
- * replaces the subscription and a recoverable failure reopens it with backoff, both keeping the options already
- * shown; a permanent error ends it with a failure. The last panel closing releases the subscription and its options.
- */
 export const filterOptionsActions = (
   requests$: Observable<readonly FilterOptionsRequest[]>,
   api: Pick<HerdApi, 'boardFilterOptions'> & Partial<Pick<HerdApi, 'reconnected$'>>,
@@ -334,11 +312,6 @@ export const filterOptionsActions = (
   });
 };
 
-/**
- * The socket's entity-version updates, plus subscriptions and fetches for visible entities.
- * Whenever the subscription reopens after reconnecting, failing or ending, the
- * server has forgotten this socket's subscriptions: sync starts over and cached views become stale.
- */
 export const eagleViewActions = (
   requiredEagleViews$: Observable<RequiredEagleViews>,
   cachedEagleViews$: Observable<EagleViewsState>,
@@ -406,7 +379,6 @@ export const eagleViewActions = (
   });
 };
 
-/** The socket's connection state, for the UI. */
 export const connectionActions = (api: Pick<HerdApi, 'state$'>): Observable<Action> =>
   api.state$.pipe(map((state) => ConnectionActions.stateChanged({ state })));
 

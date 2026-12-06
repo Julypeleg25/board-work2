@@ -1,9 +1,5 @@
 import type { WalPosition } from './wal-position.types';
 
-/**
- * Converts PostgreSQL's text form of an LSN, two 32-bit hexadecimal halves separated by a slash (`16/B374D848`),
- * into one 64-bit number.
- */
 export const parseLsn = (lsnText: string): bigint => {
   const [high, low] = lsnText.split('/');
 
@@ -28,7 +24,6 @@ export const getRequiredWalPosition = (
   newPosition: WalPosition,
 ): WalPosition => {
   if (!previousPosition) return newPosition;
-  // Positions from different WAL sources are not comparable.
   if (previousPosition.walSourceId !== newPosition.walSourceId) return newPosition;
 
   return hasReachedWalPosition(previousPosition, newPosition) ? previousPosition : newPosition;

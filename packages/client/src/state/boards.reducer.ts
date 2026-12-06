@@ -13,16 +13,10 @@ export interface BoardEntry {
   boardId: string;
   rootLabel: string;
   query: BoardQuery;
-  /**
-   * Keys of `query`, set in the same update as `query` so that events and selectors compare stored strings instead of
-   * normalizing the query again. `queryKey` decides when the board must resubscribe; `filterOptionsQueryKey` names
-   * its selection's filter options.
-   */
   queryKey: string;
   filterOptionsQueryKey: string;
   requestGeneration: number;
   operationGeneration?: number;
-  /** The last complete result. Kept while recalculation or recovery is in progress. */
   result?: BoardResult;
   requestPending: boolean;
   error?: string;
@@ -59,7 +53,6 @@ export const boardsFeature = createFeature({
       if (!board || board.queryKey === queryKey) {
         return state;
       }
-      // Membership of a previous query must not feed current-query rows, map or bulk actions.
       return withBoard(state, {
         ...board,
         query,
@@ -73,7 +66,6 @@ export const boardsFeature = createFeature({
         expandedGroupIds: [],
       });
     }),
-    // Deleting a saved board that is open closes it too, so both states keep the same open boards (and cap).
     on(BoardsActions.boardClosed, SavedBoardsActions.boardDeleted, (state, { boardId }) => {
       if (!Object.hasOwn(state.boards, boardId)) {
         return state;
@@ -138,10 +130,6 @@ export const boardsFeature = createFeature({
   ),
 });
 
-/**
- * Called only for the board's current request and operation. Each event is a complete result, and one operation
- * delivers them in the order the server published them, so the latest event replaces the board's result.
- */
 function applyEvent(board: BoardEntry, event: BoardResultEvent): BoardEntry {
   return {
     ...board,

@@ -6,13 +6,11 @@ export interface ClientDiagnostic {
   readonly failedWrites: number;
 }
 export type ClientDiagnosticSink = (event: ClientDiagnostic) => void;
-/** Logs one client failure, at most once per code every 10 seconds; repeats are counted as suppressed. */
 export type ClientFailureLogger = (code: ClientDiagnosticCode) => void;
 const DIAGNOSTIC_INTERVAL_MS = 10_000;
 export const consoleDiagnosticSink: ClientDiagnosticSink = (event) =>
   console.warn('Herd Board diagnostic', event);
 
-/** Fixed vocabulary bounds retained keys; no timers, payloads, error text or browser storage contents. */
 export const createClientFailureLogger = (
   sink: ClientDiagnosticSink = consoleDiagnosticSink,
   now: () => number = Date.now,
@@ -35,7 +33,6 @@ export const createClientFailureLogger = (
       state.suppressed = 0;
       state.failedWrites = 0;
     } catch {
-      // Optional diagnostics must not replace count or persistence handling. Retain the delivery obligation.
       state.suppressed += 1;
       state.failedWrites += 1;
     }

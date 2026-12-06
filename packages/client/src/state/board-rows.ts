@@ -2,7 +2,6 @@ import { BoardResult } from '@herd/contract';
 
 export interface BoardGroupRow {
   kind: 'group';
-  /** Unique across boards: `<boardId>/<groupId>`. */
   rowId: string;
   groupId: string;
   depth: number;
@@ -21,11 +20,6 @@ export interface BoardEagleRow {
 
 export type BoardRow = BoardGroupRow | BoardEagleRow;
 
-/**
- * The rows a virtual-scroll list renders for one board: group headers, and the eagles of expanded groups.
- * Linear in expanded tree rows (not only mounted DOM rows), bounded by the displayed population and depth.
- * Counts come from the server and are never recomputed here.
- */
 export function flattenBoardRows(
   boardId: string,
   result: BoardResult,
@@ -66,7 +60,6 @@ function eagleRow(boardId: string, groupId: string, eagleId: string, depth: numb
   return { kind: 'eagle', rowId: `${boardId}/${groupId}#${eagleId}`, eagleId, depth };
 }
 
-/** Eagle ids of the rows a virtual-scroll list renders (`start` inclusive, `end` exclusive), in row order. */
 export function eagleIdsInRange(rows: readonly BoardRow[], start: number, end: number): string[] {
   const ids: string[] = [];
   const seen = new Set<string>();

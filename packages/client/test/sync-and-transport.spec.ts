@@ -1,5 +1,4 @@
 import { createEagleViewCache, getCachedEagleView } from '../src/eagle-views/eagle-view-cache';
-// NgRx injectables need Angular's JIT compiler outside an Angular build.
 import '@angular/compiler';
 import { describe, expect, it, vi } from 'vitest';
 import { Action } from '@ngrx/store';
@@ -50,7 +49,6 @@ const cacheWith = (entries: Record<string, { token: string; stale?: boolean }>):
   ),
 });
 
-/** A fake api that records calls and resolves fetches from a fixed table of tokens. */
 function fakeApi(tokens: Record<string, string> = {}) {
   const interest: Array<{ add: InterestRequest[]; remove: EagleViewRef[] }> = [];
   const fetched: string[][] = [];
@@ -132,7 +130,6 @@ describe('EagleInterestSync', () => {
     const { api, interest } = fakeApi();
     const sync = new EagleVersionSubscriptionSync(api, () => undefined);
     sync.update(wanted([['ROW', ['e1']]]), cacheWith({ e1: { token: 't1' } }));
-    // Before the first request resolves: e2 is shown and hidden again, e3 is shown.
     const cache = cacheWith({ e1: { token: 't1' }, e2: { token: 't2' }, e3: { token: 't3' } });
     sync.update(wanted([['ROW', ['e1', 'e2']]]), cache);
     sync.update(wanted([['ROW', ['e1', 'e3']]]), cache);
@@ -195,7 +192,7 @@ describe('eagleViewActions', () => {
     await flush();
     expect(interest.map((call) => call.add)).toEqual([
       [{ eagleId: 'e1', view: 'ROW', token: 't1' }],
-      [{ eagleId: 'e1', view: 'ROW', token: 't1' }], // registered again on the new socket, after a refetch
+      [{ eagleId: 'e1', view: 'ROW', token: 't1' }],
     ]);
     subscription.unsubscribe();
   });
@@ -257,7 +254,7 @@ describe('client state for views and options', () => {
       state,
       BoardsActions.boardOpened({ boardId: 'c', rootLabel: 'C', query: query(['w3'], []) }),
     );
-    expect(selectFilterOptionsRequests.projector(state.boards, {})).toEqual([]); // on demand: no panel open
+    expect(selectFilterOptionsRequests.projector(state.boards, {})).toEqual([]);
     let panels = filterOptionsPanelsFeature.reducer(
       undefined,
       FilterOptionsPanelActions.opened({ boardId: 'a' }),

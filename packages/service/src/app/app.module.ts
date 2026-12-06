@@ -22,7 +22,6 @@ export class AppModule {
           driver: ApolloDriver,
           path: GRAPHQL_PATH,
           includeStacktraceInErrorResponses: false,
-          // Apollo keeps unexpected error messages; WebSocket results are formatted in GraphQLWebSocketServer.
           formatError: formatHttpGraphQLError,
           context: createHttpGraphQLContext,
           typePaths: [join(__dirname, '..', 'api', 'graphql', '*.graphql')],
