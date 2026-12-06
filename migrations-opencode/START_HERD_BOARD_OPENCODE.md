@@ -7,10 +7,11 @@ You are working in the actual Herd Board repository, not the standalone syntheti
 The `herd-board-reference/` directory contains:
 
 - The extracted contents of `herd-board-reviewable-migrations.zip` — reference SQL migrations, triggers, functions, indexes and Hasura metadata.
+- `DECISIONS.md` — decisions the owner has already taken and facts about production. It overrides everything else here, including this file.
 - `HERD_BOARD_ACTUAL_REPO_MIGRATIONS_IMPLEMENTATION_PROMPT.md` — full implementation requirements.
 - `HERD_BOARD_DB_MIGRATIONS_FULL_VERIFICATION_RUNBOOK.md` — complete verification, correction, testing and measurement requirements.
 
-Read both Markdown files and all relevant reference SQL/YAML completely. Locate the existing repository instructions, Hasura configuration, migration history, source schema definitions and application consumers. If a supplied file is absent, identify it explicitly; continue independent work where possible. Do not treat the reference as authoritative evidence of the production schema.
+Read `DECISIONS.md` first, then both Markdown files and all relevant reference SQL/YAML completely. Locate the existing repository instructions, Hasura configuration, migration history, source schema definitions and application consumers. If a supplied file is absent, identify it explicitly; continue independent work where possible. Do not treat the reference as authoritative evidence of the production schema.
 
 ## 2. Investigate the actual repository first
 
@@ -32,7 +33,7 @@ Integrate the complete database implementation into the repository's existing Ha
 
 Correct all confirmed problems in schemas, tables, columns, relationships, joins, mappings, types, constraints, indexes, functions, triggers, initialization, synchronization, notification coverage and relevant runtime consumers.
 
-Pay particular attention to concurrency-sensitive relationship discovery after source commit, durable queue work, safe acknowledgment, batch failure and retry behavior, duplicate work, source table replacement and missed-change recovery. Preserve approved architectural behavior where correct. Favor simplicity, freshness and measured efficiency rather than unnecessary infrastructure or defensive complexity.
+Pay particular attention to durable queue work, safe acknowledgment, batch failure and retry behavior, duplicate work, source table replacement and missed-change recovery. For concurrency-sensitive relationship discovery, follow `DECISIONS.md`: measure whether it occurs, do not build post-commit discovery. Preserve approved architectural behavior where correct. Favor simplicity, freshness and measured efficiency rather than unnecessary infrastructure or defensive complexity.
 
 Validate initial installation and failure rollback using the actual Hasura deployment mechanism. Preserve the requirement for rollbackable initial installation; do not introduce nontransactional concurrent indexes without an explicitly justified and approved change.
 
