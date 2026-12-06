@@ -1,3 +1,5 @@
+-- board source indexes
+
 -- Board-owned GIN index on herd.eagle("elephantIds"): the server-side form of db/board/14-board-source-indexes.sql.
 -- Hasura applies a migration inside a transaction, where CREATE INDEX CONCURRENTLY is not allowed, so this builds
 -- the index non-concurrently and blocks writes to herd.eagle for the duration of the build. To avoid that, run
