@@ -676,7 +676,7 @@ Test empty, small, normal and worst credible fan-out including combinations of m
 Reference metric names (verify actual names and labels on target branch):
 
 - `eagles_bff_process_peak_rss_bytes`
-- `eagles_bff_board_query_duration_seconds`
+- `eagles_bff_board_query_fetch_duration_seconds`
 - `eagles_bff_entity_version_fetch_duration_seconds`
 - `eagles_bff_database_change_poll_duration_seconds`
 - `eagles_bff_database_change_polls_total`

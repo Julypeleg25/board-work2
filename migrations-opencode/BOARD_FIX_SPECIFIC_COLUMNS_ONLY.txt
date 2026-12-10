@@ -1,0 +1,341 @@
+BOARD FIX: TRIGGERS COMPARE SPECIFIC COLUMNS ONLY
+=================================================
+
+This file is a complete task. Do exactly what it says, in order. Do not do anything it does not say.
+
+
+1. THE RULE THIS FIX ENFORCES
+-----------------------------
+
+A Board trigger function decides whether to write a row to the change log, or to re-sync flat rows, by
+comparing the old and the new value of source columns.
+
+The rule: every such comparison names one specific data column that the Board or the entity really shows.
+There must be NO "catch-all" comparison. A catch-all is a comparison that is true on every write, whatever
+was changed. There are exactly three forms of it:
+
+  A. A comparison of a column that the application changes on every write of the row:
+     an "updated at" time, a "modified at" time, a version number, a revision counter.
+     Example of the form:   OR old_row."updatedAt" IS DISTINCT FROM new_row."updatedAt"
+
+  B. A comparison of the whole row:
+     Example of the form:   old_row IS DISTINCT FROM new_row
+                            old_row.* IS DISTINCT FROM new_row.*
+                            ROW(old_row.*) IS DISTINCT FROM ROW(new_row.*)
+
+  C. A comparison of the whole row turned into JSON or text:
+     Example of the form:   to_jsonb(old_row) IS DISTINCT FROM to_jsonb(new_row)
+                            row_to_json(old_row)::text <> row_to_json(new_row)::text
+                            old_row::text IS DISTINCT FROM new_row::text
+
+Why: with a catch-all, every write to a source row tells every client that holds the attached tray to
+fetch it again, even when nothing the client shows was changed. The specific comparisons next to it then
+decide nothing.
+
+What this fix does NOT do. Read this twice.
+  - It does not drop, rename or alter any column of any table. The "updated at" columns stay as they are.
+  - It does not change what the application writes.
+  - It does not remove a comparison of a specific data column.
+  - It does not remove the handling of inserted or deleted rows. An insert or a delete has no old or new
+    value to compare, and it must still be reported. Only UPDATE comparisons are in scope.
+  - It does not touch the flat table, the change log table, the queue, or any index.
+
+
+2. THE RULES FOR YOU
+--------------------
+
+1. Never guess. Not a table name, not a column name, not what a column means, not a command.
+   Every name you use must be one you read from the database with the queries below.
+2. Never decide yourself that a column is a catch-all. You list the candidates. The owner decides. (Step 4.)
+3. Never change anything silently. Every line you remove is shown to the owner before it is applied, and
+   is written in the report.
+4. When a step says STOP: stop, write what happened in the report, ask the owner, and wait. Do not try
+   another way.
+5. Work only on the INT database that the owner names. Never on production.
+6. Change nothing except the one new migration this file tells you to create, and the report.
+   Do not edit an existing migration. Do not edit application code. Do not edit Hasura metadata.
+7. Anything this file does not describe, or that you find unclear, is a STOP.
+
+Before you start, ask the owner these three questions and wait for the answers:
+  Q1. "Which database is the INT database for this task? Give me its Hasura database name and how I
+       connect to it with the database user that Hasura uses."
+  Q2. "Which exact command creates and which exact command applies one Hasura migration in this repository?"
+  Q3. "Was the Board on INT installed from the folder board-kit, or is it the earlier Board (the first
+       port)?"
+
+The report is the file docs/board-specific-columns-fix-report.md. Create it now. Write the three answers
+at its top.
+
+
+3. NAMES: USE THE ACTUAL NAMES OF THIS REPOSITORY
+-------------------------------------------------
+
+This file does not give you table, column or function names of this repository, on purpose. You use the
+actual names, and you take every one of them from the database with the queries of Steps 1 to 3. Where
+this file writes a word in capitals (SCHEMA, TABLE, FUNCTION_NAME, COLUMN, KEY, CATCHALL, VALUE), you put
+the actual name there, copied from a query result, never typed from memory and never translated from
+another document.
+
+What to expect, described by meaning and not by name. In the reference Board, the catch-all was a
+comparison of the "updated at" column of the row (form A), and it stood in the trigger functions of
+exactly five source tables:
+
+  1. the main entity table (the one that has one flat row per row)
+  2. the table the main entity points to that holds the location
+  3. the lookup table that gives the main entity one name (in the reference its trigger function had
+     ONLY the "updated at" comparison in one statement; see Step 5, the rule for an only comparison)
+  4. the table the main entity points to that itself points on to two more tables
+  5. the component table, found from the main entity through a list of reference values
+
+Expect candidates in the trigger functions of these five tables first. Still check every trigger
+function: Step 2 and Step 3 cover all of them. If you cannot tell which actual table is which of the
+five, that is fine: you do not need to. The queries find the comparisons wherever they are.
+
+If the Board on INT was installed from the folder board-kit (answer to Q3): its functions were written
+without any catch-all. You still do Steps 1 to 4, to prove it. If Step 3 finds no candidate, you write
+that in the report, tell the owner, and you are done.
+
+
+4. THE STEPS
+------------
+
+STEP 1. Read the real trigger functions and the tables they watch.
+
+Run this query. It changes nothing.
+
+    SELECT function_namespace.nspname  AS function_schema,
+           trigger_function.proname    AS function_name,
+           table_namespace.nspname     AS table_schema,
+           source_table.relname        AS table_name,
+           count(*)                    AS triggers_on_this_table
+      FROM pg_trigger source_trigger
+      JOIN pg_proc trigger_function        ON trigger_function.oid = source_trigger.tgfoid
+      JOIN pg_namespace function_namespace ON function_namespace.oid = trigger_function.pronamespace
+      JOIN pg_class source_table           ON source_table.oid = source_trigger.tgrelid
+      JOIN pg_namespace table_namespace    ON table_namespace.oid = source_table.relnamespace
+     WHERE NOT source_trigger.tgisinternal
+       AND function_namespace.nspname = 'board'
+     GROUP BY 1, 2, 3, 4
+     ORDER BY 2, 3, 4;
+
+Copy the complete result into the report under the heading "Step 1: trigger functions and tables".
+If the result is empty: STOP (there is no Board on this database, or the schema has another name).
+
+STEP 2. Save the current definition of every trigger function.
+
+For EACH distinct function_name of Step 1, run this (replace FUNCTION_NAME; keep the quotes as written):
+
+    SELECT pg_get_functiondef(trigger_function.oid)
+      FROM pg_proc trigger_function
+      JOIN pg_namespace function_namespace ON function_namespace.oid = trigger_function.pronamespace
+     WHERE function_namespace.nspname = 'board' AND trigger_function.proname = 'FUNCTION_NAME';
+
+The query must return exactly one row. More than one row (two functions with the same name): STOP.
+Save the result, unchanged, as the file docs/board-fix-work/before/FUNCTION_NAME.sql
+These files are the proof of the state before the fix, and the source of the down migration. Do not edit them.
+
+STEP 3. List every comparison in every trigger function.
+
+Run this query. It changes nothing. It prints every line of every Board trigger function that compares
+an old and a new value, with its line number.
+
+    SELECT trigger_function.proname AS function_name,
+           source_line.line_number,
+           source_line.line_text
+      FROM pg_proc trigger_function
+      JOIN pg_namespace function_namespace ON function_namespace.oid = trigger_function.pronamespace
+     CROSS JOIN LATERAL regexp_split_to_table(pg_get_functiondef(trigger_function.oid), E'\n')
+                        WITH ORDINALITY AS source_line(line_text, line_number)
+     WHERE function_namespace.nspname = 'board'
+       AND trigger_function.prorettype = 'trigger'::regtype
+       AND source_line.line_text ~* '(IS DISTINCT FROM|IS NOT DISTINCT FROM|<>|!=|to_jsonb|row_to_json|hstore)'
+     ORDER BY 1, 2;
+
+Copy the complete result into the report under the heading "Step 3: every comparison".
+
+Then go through the result line by line and build this table in the report. One row for every compared
+thing, with no line left out. If one line holds several comparisons, it gets one row for each.
+
+    | Function | Line | Table (from Step 1) | What is compared, copied exactly | Kind |
+
+"Kind" is one of exactly these four words. Use the definitions; do not use your feeling.
+
+    specific    one named column of the row is compared, for example old_row."name" with new_row."name",
+                and the column is not a candidate of form A below
+                A list of named columns compared together also counts as specific, for example
+                ROW(old_row."a", old_row."b") IS DISTINCT FROM ROW(new_row."a", new_row."b").
+                Give each column of such a list its own row in the table, and judge each one by itself
+    whole-row   form B or form C of section 1: the whole row, or the whole row as JSON or text
+    time-or-version
+                one named column is compared, and at least one of these is true:
+                  - its type is a date or time type (timestamp, timestamptz, date), or
+                  - its name contains one of: updated, modified, changed, version, revision, rev, etag, touched
+                Take the type from this query (replace SCHEMA and TABLE with the values of Step 1):
+
+                    SELECT attribute.attname AS column_name,
+                           format_type(attribute.atttypid, attribute.atttypmod) AS column_type
+                      FROM pg_attribute attribute
+                     WHERE attribute.attrelid = '"SCHEMA"."TABLE"'::regclass
+                       AND attribute.attnum > 0 AND NOT attribute.attisdropped
+                     ORDER BY attribute.attnum;
+
+    unclear     anything you cannot put in one of the three kinds above with certainty
+
+A "time-or-version" row is only a CANDIDATE. Some time columns are real data that the Board shows
+(for example the time of the latest event of a tray). You do not decide which is which. The owner does.
+
+STEP 4. Owner decision. STOP.
+
+Show the owner the table of Step 3, complete, and ask exactly this:
+
+    "These are all comparisons in the Board trigger functions. For every row of kind whole-row,
+     time-or-version or unclear, tell me one of: REMOVE (it is a catch-all), or KEEP (it is real data).
+     I will remove only the rows you mark REMOVE and nothing else."
+
+Wait for the answer. Write the owner's answer, word for word, into the report, and add a column
+"Owner decision" to the table.
+
+  - If there is no row of kind whole-row, time-or-version or unclear: there is nothing to fix. Write
+    "No catch-all comparison found" in the report, tell the owner, and you are done. Do not do Step 5.
+  - If the owner marks no row REMOVE: the same. You are done.
+  - If the owner marks a whole-row comparison REMOVE: STOP after writing it down, and ask:
+    "A whole-row comparison cannot simply be deleted: it must be replaced by the list of specific columns.
+     Which columns of <table> must this function compare instead? Give me the exact list."
+    Use only the list the owner gives. Do not build the list yourself from the flat table or from any
+    other source.
+
+STEP 5. Write the new function text.
+
+For each function that has at least one REMOVE row:
+
+  1. Copy docs/board-fix-work/before/FUNCTION_NAME.sql to docs/board-fix-work/after/FUNCTION_NAME.sql
+  2. In the copy, remove exactly the comparisons marked REMOVE. Nothing else. The rules for removing:
+       - The comparison is on a line of its own that begins with OR or AND: delete that whole line.
+       - The comparison shares a line with others: delete only that comparison and the one OR or AND
+         that joined it to its neighbour, so that the rest of the line is unchanged.
+       - The comparison is the FIRST in its list, so the next one begins with OR: delete the comparison
+         and delete the OR at the start of the next one, so the list again begins without OR.
+       - The comparison is the ONLY one in its condition (for example WHERE <the comparison>): STOP.
+         Removing it would leave an empty condition, and a statement without a condition would act on
+         every row. Do not delete the condition and do not delete the statement on your own. Show the
+         owner the complete block that holds it (from its IF line to its END IF line, with line
+         numbers), and ask exactly: "This statement has no comparison other than the catch-all. Shall I
+         remove this whole block, lines FIRST to LAST, so that the function no longer acts on it?"
+         On a clear yes, remove exactly those lines. If a variable is then declared but no longer used,
+         leave its declaration where it is. On any other answer, do what the owner writes, or ask again.
+       - For a whole-row comparison, put in its place the comparisons of the columns the owner listed,
+         one per line, in this exact form, joined by OR, inside one pair of parentheses:
+             old_row."COLUMN" IS DISTINCT FROM new_row."COLUMN"
+         Use the same row aliases the function already uses (they may not be old_row and new_row).
+  3. Change nothing else in the function: not a name, not the order, not spacing, not comments, not the
+     first line (CREATE OR REPLACE FUNCTION ...), not the options at the end.
+
+Then produce the difference between "before" and "after" for each changed function (for example with
+git diff --no-index docs/board-fix-work/before/FUNCTION_NAME.sql docs/board-fix-work/after/FUNCTION_NAME.sql)
+and copy every difference, complete, into the report under "Step 5: lines removed".
+
+Check: every removed or changed line must belong to a row the owner marked REMOVE. If the difference
+shows any other change, you made a mistake: start Step 5 again for that function from point 1.
+
+STEP 6. Owner approval of the exact change. STOP.
+
+Show the owner the complete differences of Step 5 and ask:
+    "This is the complete change. May I apply it to INT as one new migration?"
+Wait for a written yes. Anything else than a clear yes: do not apply.
+
+STEP 7. Create one migration.
+
+Create ONE new Hasura migration with the command from the owner's answer to Q2. Name it
+board_triggers_compare_specific_columns_only. Do not choose the version number by hand unless the owner's
+command requires it; if it does, ask the owner for the number.
+
+  up.sql   = the complete content of every file in docs/board-fix-work/after/ that differs from its
+             "before" file, one after the other. Each file already begins with CREATE OR REPLACE FUNCTION,
+             so the migration replaces the function and keeps its triggers and its permissions.
+             After each function text there must be a line that holds only a semicolon:   ;
+             (pg_get_functiondef prints the function without a final semicolon.)
+  down.sql = the complete content of the matching "before" files, in the same order, each followed by a
+             line that holds only a semicolon.
+
+Do not add anything else to either file. No DROP, no ALTER, no GRANT, no REVOKE, no comment.
+CREATE OR REPLACE keeps the existing triggers attached; do not drop or re-create any trigger.
+
+STEP 8. Apply on INT and prove it.
+
+  1. Apply the migration with the command from Q2. Any error: STOP. Copy the complete error into the report.
+     Do not edit the migration to make it pass.
+  2. Run the query of Step 3 again. Copy the result into the report under "Step 8: comparisons after".
+     Every row the owner marked REMOVE must be gone. Every other row must still be there, unchanged.
+     If not: STOP.
+  3. Run the query of Step 1 again. The result must be identical to the result of Step 1 (same functions,
+     same tables, same trigger counts). If not: STOP.
+  4. Behaviour test, for EACH removed time-or-version comparison. It changes nothing: it is rolled back.
+     Replace the capital words. SCHEMA and TABLE are from Step 1. CATCHALL is the column whose comparison
+     was removed. KEY is the primary key column of the table; read it with:
+
+         SELECT attribute.attname
+           FROM pg_index table_index
+           JOIN pg_attribute attribute ON attribute.attrelid = table_index.indrelid
+                                      AND attribute.attnum = ANY (table_index.indkey)
+          WHERE table_index.indrelid = '"SCHEMA"."TABLE"'::regclass AND table_index.indisprimary;
+
+     If that returns no row or more than one row: STOP and ask the owner which column identifies a row.
+
+     The test. Run it as ONE script, exactly in this order:
+
+         BEGIN;
+         SELECT count(*) AS change_log_rows_before FROM board.change_log;
+         UPDATE "SCHEMA"."TABLE" SET "CATCHALL" = "CATCHALL"
+          WHERE "KEY" = (SELECT "KEY" FROM "SCHEMA"."TABLE" ORDER BY "KEY" LIMIT 1);
+         SELECT count(*) AS change_log_rows_after_same_value FROM board.change_log;
+         ROLLBACK;
+
+     This first test only proves the trigger still runs without error. Then ask the owner:
+         "To prove the fix I need to change "CATCHALL" of one row of "SCHEMA"."TABLE" to a different
+          value inside a transaction that is rolled back. Which value may I set it to?"
+     With the owner's value (write it as VALUE, with the quotes or cast the owner gives):
+
+         BEGIN;
+         SELECT count(*) AS change_log_rows_before FROM board.change_log;
+         UPDATE "SCHEMA"."TABLE" SET "CATCHALL" = VALUE
+          WHERE "KEY" = (SELECT "KEY" FROM "SCHEMA"."TABLE" ORDER BY "KEY" LIMIT 1);
+         SELECT count(*) AS change_log_rows_after FROM board.change_log;
+         ROLLBACK;
+
+     Expected: change_log_rows_after equals change_log_rows_before. A write that changes only the
+     catch-all column must write nothing to the change log.
+     If the two numbers differ: STOP. Copy both results into the report. Do not "fix" anything.
+     (If the table has a database trigger of its own that sets other columns on every update, the numbers
+      can differ for that reason. That is for the owner to judge, not for you.)
+
+     Copy every script and every result into the report under "Step 8: behaviour test".
+
+STEP 9. Report and finish.
+
+The report docs/board-specific-columns-fix-report.md must hold, each under its own heading, each one
+filled in or marked "none" with the reason:
+
+   1. The owner's answers to Q1, Q2, Q3
+   2. Step 1: trigger functions and tables
+   3. Step 3: every comparison (the query result, and the table with Kind and Owner decision)
+   4. Questions and answers (every question you asked, and the owner's answer word for word)
+   5. Step 5: lines removed (the complete differences)
+   6. The owner's approval of Step 6, word for word
+   7. The migration: its folder name, and the complete up.sql and down.sql
+   8. Step 8: comparisons after, and the behaviour test
+   9. Everything you did not do, and why
+  10. Everything that happened that this file does not describe
+
+Then tell the owner, in one message: how many comparisons were removed and from which functions; that no
+table or column was altered; whether every check of Step 8 passed; and every question that is still open.
+
+Leave the folder docs/board-fix-work/ in place. Do not commit anything unless the owner tells you to.
+Do nothing after that unless the owner asks.
+
+
+5. HOW TO UNDO
+--------------
+
+Only on the owner's request: roll back the one migration board_triggers_compare_specific_columns_only with
+the owner's rollback command. Its down.sql puts back the function texts saved in Step 2. Then run the
+query of Step 3 and check that the result equals "Step 3: every comparison" in the report. If not: STOP.

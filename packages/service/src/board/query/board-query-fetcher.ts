@@ -95,7 +95,7 @@ export class BoardQueryFetcher {
     createEmptyResult: () => TDatabaseResult,
     buildQueryResult: (databaseResult: TDatabaseResult) => TQueryResult,
   ): Promise<SharedQueryFetchResult<TQueryResult>> {
-    const finishFetchTimer = boardQueryFetchDurationMetric.startTimer({ kind: queryKind });
+    const recordFetchDuration = boardQueryFetchDurationMetric.startTimer({ kind: queryKind });
 
     try {
       const {
@@ -105,7 +105,10 @@ export class BoardQueryFetcher {
       } = await this.databaseQueryFetcher.fetchQueryResultWithWalPositions(
         async (transaction) => {
           if (!hasSelectionFields(selection)) {
-            return { databaseResult: createEmptyResult(), expandedPresetSelection: EMPTY_EXPANDED_PRESET_SELECTION };
+            return {
+              databaseResult: createEmptyResult(),
+              expandedPresetSelection: EMPTY_EXPANDED_PRESET_SELECTION,
+            };
           }
           const expandedPresetSelection = await fetchPresetSelection(selection.presetIds, transaction);
 
@@ -126,11 +129,11 @@ export class BoardQueryFetcher {
           }
         : { queryResult, readWalPosition, queryWalPosition };
 
-      finishFetchTimer({ status: 'ok' });
+      recordFetchDuration({ status: 'ok' });
 
       return fetchResult;
     } catch (error) {
-      finishFetchTimer({ status: getDatabaseReadErrorReason(error) ?? 'error' });
+      recordFetchDuration({ status: getDatabaseReadErrorReason(error) ?? 'error' });
       throw error;
     }
   }

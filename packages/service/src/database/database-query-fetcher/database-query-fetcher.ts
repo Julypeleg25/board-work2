@@ -62,7 +62,7 @@ export class DatabaseQueryFetcher {
         lastNotifiedWalPosition,
       );
 
-      const initialResult = await this.attemptFetch(
+      const initialResult = await this.fetchIfWalPositionReached(
         queryCallback,
         requiredWalPosition,
         cancellationSignal,
@@ -74,7 +74,7 @@ export class DatabaseQueryFetcher {
       while (performance.now() < retryUntil) {
         await delay(WAL_POSITION_RETRY_DELAY_MS, undefined, { signal: cancellationSignal });
 
-        const retryResult = await this.attemptFetch(
+        const retryResult = await this.fetchIfWalPositionReached(
           queryCallback,
           requiredWalPosition,
           cancellationSignal,
@@ -98,7 +98,7 @@ export class DatabaseQueryFetcher {
     }
   }
 
-  private async attemptFetch<TResult>(
+  private async fetchIfWalPositionReached<TResult>(
     queryCallback: DatabaseQueryCallback<TResult>,
     requiredWalPosition: WalPosition,
     cancellationSignal: AbortSignal,
@@ -106,7 +106,7 @@ export class DatabaseQueryFetcher {
     const fetchResult = await withDatabaseConnection(
       this.readDatabasePool,
       cancellationSignal,
-      (connection) => this.fetchOnConnection(connection, queryCallback, requiredWalPosition),
+      (connection) => this.checkWalPositionAndFetch(connection, queryCallback, requiredWalPosition),
     );
     cancellationSignal.throwIfAborted();
 
@@ -117,7 +117,7 @@ export class DatabaseQueryFetcher {
     return fetchResult;
   }
 
-  private async fetchOnConnection<TResult>(
+  private async checkWalPositionAndFetch<TResult>(
     connection: Client,
     queryCallback: DatabaseQueryCallback<TResult>,
     requiredWalPosition: WalPosition,

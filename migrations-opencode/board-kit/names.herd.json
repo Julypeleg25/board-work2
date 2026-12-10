@@ -1,0 +1,205 @@
+{
+  "firstMigrationVersion": 1796256000000,
+  "source": {
+    "eagle": {
+      "schema": "herd",
+      "table": "eagle",
+      "columns": {
+        "id": "id",
+        "featherCode": "featherCode",
+        "mooseId": "mooseId",
+        "foxId": "foxId",
+        "otterId": "otterId",
+        "elephantIds": "elephantIds",
+        "hornetIds": "hornetIds",
+        "attackableIds": "attackableIds",
+        "isGrazing": "isGrazing",
+        "isAlternative": "isAlternative",
+        "isTimeCritical": "isTimeCritical",
+        "trailStepNumber": "trailStepNumber",
+        "groveRank": "groveRank",
+        "reserveRank": "reserveRank",
+        "latestEventAt": "latestEventAt",
+        "trailStep": "trailStep",
+        "roleAndStep": "roleAndStep",
+        "tetherStatus": "tetherStatus",
+        "tangleReason": "tangleReason",
+        "clan": "clan",
+        "chosenWolvesStatus": "chosenWolvesStatus",
+        "fang": "fang",
+        "tangle": "tangle",
+        "huntStatus": "huntStatus",
+        "approvalA": "approvalA",
+        "approvalB": "approvalB",
+        "approvalC": "approvalC",
+        "method": "method",
+        "coordinationStatus": "coordinationStatus",
+        "remark": "remark",
+        "pelt": "pelt",
+        "reducedEntity": "reducedEntity",
+        "connectedPlans": "connectedPlans",
+        "linkStatus": "linkStatus"
+      },
+      "arrayTypes": {
+        "attackableIds": "varchar[]"
+      }
+    },
+    "moose": {
+      "schema": "herd",
+      "table": "moose",
+      "columns": {
+        "id": "id",
+        "meadow": "meadow",
+        "biteCause": "biteCause",
+        "code": "code",
+        "hasPartner": "hasPartner",
+        "isBlocked": "isBlocked",
+        "location": "location",
+        "pelt": "pelt",
+        "isRestricted": "isRestricted",
+        "essenceId": "essenceId",
+        "name": {
+          "jsonColumn": "pelt",
+          "path": [
+            "name"
+          ]
+        }
+      }
+    },
+    "mooseEssence": {
+      "schema": "herd",
+      "table": "mooseEssence",
+      "columns": {
+        "id": "id",
+        "name": "name"
+      }
+    },
+    "otter": {
+      "schema": "herd",
+      "table": "otter",
+      "columns": {
+        "id": "id",
+        "name": "name"
+      }
+    },
+    "fox": {
+      "schema": "herd",
+      "table": "fox",
+      "columns": {
+        "id": "id",
+        "denId": "denId",
+        "name": "name",
+        "number": "number",
+        "owlCall": "owlCall",
+        "owlId": "owlId",
+        "boarId": "boarId"
+      }
+    },
+    "owl": {
+      "schema": "herd",
+      "table": "owl",
+      "columns": {
+        "id": "id",
+        "name": "name",
+        "number": "number"
+      }
+    },
+    "boar": {
+      "schema": "herd",
+      "table": "boar",
+      "columns": {
+        "id": "id",
+        "name": "name",
+        "number": "number"
+      }
+    },
+    "wolf": {
+      "schema": "herd",
+      "table": "wolf",
+      "columns": {
+        "id": "id",
+        "name": "name",
+        "preyIds": "preyIds",
+        "hawkIds": "hawkIds"
+      },
+      "arrayTypes": {
+        "preyIds": "varchar[]",
+        "hawkIds": "varchar[]"
+      }
+    },
+    "hawk": {
+      "schema": "herd",
+      "table": "hawk",
+      "columns": {
+        "id": "id",
+        "name": "name"
+      }
+    },
+    "elephant": {
+      "schema": "herd",
+      "table": "elephant",
+      "columns": {
+        "id": "id",
+        "callSign": "callSign",
+        "eagleIds": "eagleIds"
+      },
+      "arrayTypes": {
+        "eagleIds": "varchar[]"
+      }
+    },
+    "hornet": {
+      "schema": "zoo",
+      "table": "hornet_main",
+      "columns": {
+        "id": "id",
+        "trumpet": "trumpet"
+      }
+    },
+    "preset": {
+      "schema": "herd",
+      "table": "preset",
+      "columns": {
+        "id": "id",
+        "foxIds": "foxIds",
+        "owlIds": "owlIds",
+        "boarIds": "boarIds"
+      }
+    },
+    "eaglePolicy": {
+      "schema": "herd",
+      "table": "eaglePolicy",
+      "columns": {
+        "id": "id",
+        "eagleId": "eagleId"
+      }
+    },
+    "eagleScore": {
+      "schema": "herd",
+      "table": "eagleScore",
+      "columns": {
+        "id": "id",
+        "eagleId": "eagleId",
+        "campaignId": "campaignId"
+      }
+    },
+    "badger": {
+      "schema": "herd",
+      "table": "badger",
+      "columns": {
+        "id": "id",
+        "ref": "ref",
+        "pelt": "pelt",
+        "name": {
+          "jsonColumn": "pelt",
+          "path": [
+            "part"
+          ]
+        }
+      }
+    }
+  },
+  "board": {
+    "words": {},
+    "identifiers": {}
+  }
+}

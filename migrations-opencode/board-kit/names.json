@@ -1,0 +1,195 @@
+{
+  "firstMigrationVersion": 0,
+  "source": {
+    "eagle": {
+      "schema": "",
+      "table": "",
+      "columns": {
+        "id": "",
+        "featherCode": "",
+        "mooseId": "",
+        "foxId": "",
+        "otterId": "",
+        "elephantIds": "",
+        "hornetIds": "",
+        "attackableIds": "",
+        "isGrazing": "",
+        "isAlternative": "",
+        "isTimeCritical": "",
+        "trailStepNumber": "",
+        "groveRank": "",
+        "reserveRank": "",
+        "latestEventAt": "",
+        "trailStep": "",
+        "roleAndStep": "",
+        "tetherStatus": "",
+        "tangleReason": "",
+        "clan": "",
+        "chosenWolvesStatus": "",
+        "fang": "",
+        "tangle": "",
+        "huntStatus": "",
+        "approvalA": "",
+        "approvalB": "",
+        "approvalC": "",
+        "method": "",
+        "coordinationStatus": "",
+        "remark": "",
+        "pelt": "",
+        "reducedEntity": "",
+        "connectedPlans": "",
+        "linkStatus": ""
+      },
+      "arrayTypes": {
+        "attackableIds": ""
+      }
+    },
+    "moose": {
+      "schema": "",
+      "table": "",
+      "columns": {
+        "id": "",
+        "meadow": "",
+        "biteCause": "",
+        "code": "",
+        "hasPartner": "",
+        "isBlocked": "",
+        "location": "",
+        "pelt": "",
+        "isRestricted": "",
+        "essenceId": "",
+        "name": ""
+      }
+    },
+    "mooseEssence": {
+      "schema": "",
+      "table": "",
+      "columns": {
+        "id": "",
+        "name": ""
+      }
+    },
+    "otter": {
+      "schema": "",
+      "table": "",
+      "columns": {
+        "id": "",
+        "name": ""
+      }
+    },
+    "fox": {
+      "schema": "",
+      "table": "",
+      "columns": {
+        "id": "",
+        "denId": "",
+        "name": "",
+        "number": "",
+        "owlCall": "",
+        "owlId": "",
+        "boarId": ""
+      }
+    },
+    "owl": {
+      "schema": "",
+      "table": "",
+      "columns": {
+        "id": "",
+        "name": "",
+        "number": ""
+      }
+    },
+    "boar": {
+      "schema": "",
+      "table": "",
+      "columns": {
+        "id": "",
+        "name": "",
+        "number": ""
+      }
+    },
+    "wolf": {
+      "schema": "",
+      "table": "",
+      "columns": {
+        "id": "",
+        "name": "",
+        "preyIds": "",
+        "hawkIds": ""
+      },
+      "arrayTypes": {
+        "preyIds": "",
+        "hawkIds": ""
+      }
+    },
+    "hawk": {
+      "schema": "",
+      "table": "",
+      "columns": {
+        "id": "",
+        "name": ""
+      }
+    },
+    "elephant": {
+      "schema": "",
+      "table": "",
+      "columns": {
+        "id": "",
+        "callSign": "",
+        "eagleIds": ""
+      },
+      "arrayTypes": {
+        "eagleIds": ""
+      }
+    },
+    "hornet": {
+      "schema": "",
+      "table": "",
+      "columns": {
+        "id": "",
+        "trumpet": ""
+      }
+    },
+    "preset": {
+      "schema": "",
+      "table": "",
+      "columns": {
+        "id": "",
+        "foxIds": "",
+        "owlIds": "",
+        "boarIds": ""
+      }
+    },
+    "eaglePolicy": {
+      "schema": "",
+      "table": "",
+      "columns": {
+        "id": "",
+        "eagleId": ""
+      }
+    },
+    "eagleScore": {
+      "schema": "",
+      "table": "",
+      "columns": {
+        "id": "",
+        "eagleId": "",
+        "campaignId": ""
+      }
+    },
+    "badger": {
+      "schema": "",
+      "table": "",
+      "columns": {
+        "id": "",
+        "ref": "",
+        "pelt": "",
+        "name": ""
+      }
+    }
+  },
+  "board": {
+    "words": {},
+    "identifiers": {}
+  }
+}

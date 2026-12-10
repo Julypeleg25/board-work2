@@ -15,7 +15,7 @@ new Gauge({
 });
 
 export const boardQueryFetchDurationMetric = new Histogram({
-  name: 'eagles_bff_board_query_duration_seconds',
+  name: 'eagles_bff_board_query_fetch_duration_seconds',
   help: 'Duration in seconds of board, count, and filter-options query fetches, by query kind and status.',
   labelNames: ['kind', 'status'] as const,
   buckets: FETCH_DURATION_BUCKETS_SECONDS,
