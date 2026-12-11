@@ -82,7 +82,11 @@ export class GraphQLWebSocketServer implements OnApplicationBootstrap, BeforeApp
           };
           const activeQueries = this.activeQueriesByWebSocket.get(webSocket);
 
-          if (!activeQueries || webSocket.readyState !== WebSocket.OPEN || !(operationId in connection.subscriptions)) {
+          if (
+            !activeQueries ||
+            webSocket.readyState !== WebSocket.OPEN ||
+            !(operationId in connection.subscriptions)
+          ) {
             queryAbortController.abort();
           } else {
             activeQueries.set(operationId, { graphqlContext, queryAbortController });

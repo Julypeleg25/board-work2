@@ -229,6 +229,8 @@ type Mutation {
 }
 
 type Subscription {
+  "An open board's complete result: a snapshot on subscribe and whenever the result changes. Equal queries share one query."
+  board(boardId: ID!, query: BoardQueryInput!): BoardResultEvent!
   "A closed board's exact total: a count event on subscribe and whenever the total changes."
   boardCount(boardId: ID!, query: BoardCountQueryInput!): BoardCountEvent!
   "An open filter panel's complete options: on subscribe and whenever they change. Equal selections share one query."
