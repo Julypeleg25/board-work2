@@ -66,12 +66,6 @@ CREATE TABLE IF NOT EXISTS board.change_log (
   CONSTRAINT change_log_impact_is_known    CHECK (impact BETWEEN 1 AND 7)
 );
 
-CREATE TABLE IF NOT EXISTS board.change_log_cleanup (
-  only_row                       boolean PRIMARY KEY DEFAULT true CHECK (only_row),
-  highest_deleted_transaction_id bigint NOT NULL DEFAULT 0
-);
-INSERT INTO board.change_log_cleanup(only_row) VALUES (true) ON CONFLICT DO NOTHING;
-
 CREATE TABLE IF NOT EXISTS board.eagle_sync_queue (
   id        bigserial   PRIMARY KEY,
   eagle_id  text        NOT NULL,

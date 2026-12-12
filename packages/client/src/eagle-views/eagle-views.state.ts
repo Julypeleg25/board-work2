@@ -85,12 +85,7 @@ export const eagleViewsFeature = createFeature({
           editEagleViewCache(
             state[view],
             Array.from(cachedEagleViewEntries(state[view]), ([id]) => id),
-            (_id, cached) => {
-              if (!cached) {
-                return cached;
-              }
-              return cached.stale ? cached : { ...cached, stale: true };
-            },
+            (_id, cached) => (cached!.stale ? cached : { ...cached!, stale: true }),
           ),
         );
       }
@@ -115,10 +110,7 @@ const editViews = <Value extends { view: EagleView; eagleId: string }>(
     next = replaceView(
       next,
       view,
-      editEagleViewCache(state[view], updates.keys(), (id, cached) => {
-        const change = updates.get(id);
-        return change === undefined ? cached : edit(change, cached);
-      }),
+      editEagleViewCache(state[view], updates.keys(), (id, cached) => edit(updates.get(id)!, cached)),
     );
   }
   return next;

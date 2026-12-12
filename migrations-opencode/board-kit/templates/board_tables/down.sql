@@ -3,6 +3,5 @@ SET LOCAL lock_timeout = '5s';
 
 DROP TABLE board.install_state;
 DROP TABLE board.eagle_sync_queue;
-DROP TABLE board.change_log_cleanup;
 DROP TABLE board.change_log;
 DROP TABLE board.eagle_row;

@@ -10,12 +10,6 @@ export interface EntityVersionUpdateStream {
 }
 
 export interface EntityDataVersionSubscriber {
-  readonly socket: EntitySubscriberSocket;
   readonly versionStream: EntityVersionUpdateStream;
   readonly currentVersionsByEntityId: Map<string, CurrentEntityVersion>;
-}
-
-export interface EntitySubscriptionChanges {
-  readonly entityIdsToUnsubscribe: ReadonlySet<string>;
-  readonly currentVersionsToSubscribe: ReadonlyMap<string, CurrentEntityVersion>;
 }

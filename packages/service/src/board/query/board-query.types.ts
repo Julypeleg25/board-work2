@@ -13,8 +13,6 @@ export interface BoardCountQueryResult {
   readonly rows: readonly [{ readonly total: number }];
 }
 
-export type BoardRowSqlAlias = 'eagle_row' | 'board_row';
-
 export type GroupKeyColumnName = `${typeof GROUP_KEY_COLUMN_PREFIX}${number}`;
 export type FullGroupCountColumnName = `${typeof FULL_GROUP_COUNT_COLUMN_PREFIX}${number}`;
 

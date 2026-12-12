@@ -1,12 +1,4 @@
-import {
-  createAction,
-  createActionGroup,
-  createFeature,
-  createReducer,
-  createSelector,
-  on,
-  props,
-} from '@ngrx/store';
+import { createActionGroup, createFeature, createReducer, createSelector, on, props } from '@ngrx/store';
 import {
   type BoardCountEvent,
   type BoardCountQuery,
@@ -15,7 +7,7 @@ import {
   countQueryOf,
   boardQueryCacheKey,
 } from '@herd/contract';
-import { BoardsActions, nextRequestGeneration, type RequestIdentity } from './boards.actions';
+import { BoardsActions } from './boards.actions';
 import { MAX_OPEN_BOARDS } from './boards.actions';
 import { createEqualSelector, selectorPerKey } from './memo';
 
@@ -26,8 +18,6 @@ export interface SavedBoard {
   boardQueryKey: string;
   countQueryKey: string;
   open: boolean;
-  requestGeneration: number;
-  operationGeneration?: number;
   acknowledgedTotal?: number;
   latestTotal?: number;
   countRequestPending?: boolean;
@@ -40,28 +30,18 @@ export interface SavedBoardsState {
 
 export const initialSavedBoardsState: SavedBoardsState = { boards: {} };
 
-export type PersistedBoard = Pick<
-  SavedBoard,
-  'boardId' | 'rootLabel' | 'query' | 'open' | 'acknowledgedTotal'
->;
+export type PersistedBoard = Pick<SavedBoard, 'boardId' | 'rootLabel' | 'query' | 'acknowledgedTotal'>;
 
-const savedEvents = createActionGroup({
+export const SavedBoardsActions = createActionGroup({
   source: 'Saved Boards',
   events: {
-    'Count Event Received': props<RequestIdentity & { event: BoardCountEvent }>(),
-    'Count Stream Started': props<RequestIdentity & { boardId: string; operationGeneration: number }>(),
-    'Count Stream Failed': props<
-      RequestIdentity & { boardId: string; operationGeneration: number; message: string }
-    >(),
+    'Count Event Received': props<{ event: BoardCountEvent }>(),
+    'Count Stream Started': props<{ boardId: string }>(),
+    'Count Stream Failed': props<{ boardId: string; message: string }>(),
     'Board Deleted': props<{ boardId: string }>(),
+    Restored: props<{ boards: readonly PersistedBoard[] }>(),
   },
 });
-export const SavedBoardsActions = {
-  ...savedEvents,
-  restored: createAction('[Saved Boards] Restored', ({ boards }: { boards: readonly PersistedBoard[] }) => ({
-    boards: boards.map((board) => ({ ...board, requestGeneration: nextRequestGeneration() })),
-  })),
-};
 
 const queryKeysOf = (query: BoardQuery): Pick<SavedBoard, 'boardQueryKey' | 'countQueryKey'> => ({
   boardQueryKey: boardQueryCacheKey(query),
@@ -75,8 +55,8 @@ export const savedBoardsFeature = createFeature({
   name: 'savedBoards',
   reducer: createReducer(
     initialSavedBoardsState,
-    on(BoardsActions.boardOpened, (state, { boardId, rootLabel, query, requestGeneration }) => {
-      const existing = Object.hasOwn(state.boards, boardId) ? state.boards[boardId] : undefined;
+    on(BoardsActions.boardOpened, (state, { boardId, rootLabel, query }) => {
+      const existing: SavedBoard | undefined = state.boards[boardId];
       if (existing?.open) {
         return state;
       }
@@ -92,13 +72,11 @@ export const savedBoardsFeature = createFeature({
         open: true,
         acknowledgedTotal:
           existing?.countQueryKey === queryKeys.countQueryKey ? existing.acknowledgedTotal : undefined,
-        requestGeneration,
-        operationGeneration: undefined,
         latestTotal: undefined,
       });
     }),
-    on(BoardsActions.boardQueryChanged, (state, { boardId, query, requestGeneration }) => {
-      const board = Object.hasOwn(state.boards, boardId) ? state.boards[boardId] : undefined;
+    on(BoardsActions.boardQueryChanged, (state, { boardId, query }) => {
+      const board: SavedBoard | undefined = state.boards[boardId];
       if (!board) {
         return state;
       }
@@ -111,20 +89,16 @@ export const savedBoardsFeature = createFeature({
           ...board,
           query,
           ...queryKeys,
-          requestGeneration,
           countRequestPending: !board.open,
           countError: undefined,
-          operationGeneration: undefined,
         });
       }
       return withBoard(state, {
         ...board,
         query,
         ...queryKeys,
-        requestGeneration,
         countRequestPending: !board.open,
         countError: undefined,
-        operationGeneration: undefined,
         acknowledgedTotal: undefined,
         latestTotal: undefined,
       });
@@ -132,49 +106,20 @@ export const savedBoardsFeature = createFeature({
     on(
       BoardsActions.boardStreamStarted,
       SavedBoardsActions.countStreamStarted,
-      (state, { boardId, requestGeneration, queryKey, operationGeneration, type }) => {
-        const board = Object.hasOwn(state.boards, boardId) ? state.boards[boardId] : undefined;
-        if (
-          !board ||
-          board.requestGeneration !== requestGeneration ||
-          operationGeneration <= (board.operationGeneration ?? -1)
-        ) {
-          return state;
-        }
+      (state, { boardId, type }) => {
+        const board: SavedBoard | undefined = state.boards[boardId];
         const open = type === BoardsActions.boardStreamStarted.type;
-        if (open !== board.open || queryKey !== (open ? board.boardQueryKey : board.countQueryKey)) {
-          return state;
-        }
-        return withBoard(state, {
-          ...board,
-          operationGeneration,
-          countRequestPending: !open,
-          countError: undefined,
-        });
+        return board
+          ? withBoard(state, { ...board, countRequestPending: !open, countError: undefined })
+          : state;
       },
     ),
-    on(
-      BoardsActions.boardEventReceived,
-      (state, { event, requestGeneration, queryKey, operationGeneration }) => {
-        const board = Object.hasOwn(state.boards, event.boardId) ? state.boards[event.boardId] : undefined;
-        if (!board?.open || event.kind !== 'snapshot') {
-          return state;
-        }
-        if (
-          board.requestGeneration !== requestGeneration ||
-          board.operationGeneration !== operationGeneration ||
-          board.boardQueryKey !== queryKey
-        ) {
-          return state;
-        }
-        return withBoard(state, {
-          ...board,
-          acknowledgedTotal: event.result.total,
-        });
-      },
-    ),
-    on(BoardsActions.boardClosed, (state, { boardId, requestGeneration }) => {
-      const board = Object.hasOwn(state.boards, boardId) ? state.boards[boardId] : undefined;
+    on(BoardsActions.boardEventReceived, (state, { event }) => {
+      const board: SavedBoard | undefined = state.boards[event.boardId];
+      return board ? withBoard(state, { ...board, acknowledgedTotal: event.result.total }) : state;
+    }),
+    on(BoardsActions.boardClosed, (state, { boardId }) => {
+      const board: SavedBoard | undefined = state.boards[boardId];
       if (!board?.open) {
         return state;
       }
@@ -183,69 +128,45 @@ export const savedBoardsFeature = createFeature({
         open: false,
         countRequestPending: true,
         countError: undefined,
-        requestGeneration,
-        operationGeneration: undefined,
         latestTotal: undefined,
       });
     }),
-    on(
-      SavedBoardsActions.countStreamFailed,
-      (state, { boardId, requestGeneration, queryKey, operationGeneration, message }) => {
-        const board = Object.hasOwn(state.boards, boardId) ? state.boards[boardId] : undefined;
-        return board &&
-          !board.open &&
-          board.requestGeneration === requestGeneration &&
-          board.operationGeneration === operationGeneration &&
-          board.countQueryKey === queryKey
-          ? withBoard(state, { ...board, countRequestPending: false, countError: message })
-          : state;
-      },
-    ),
-    on(
-      SavedBoardsActions.countEventReceived,
-      (state, { event, requestGeneration, queryKey, operationGeneration }) => {
-        const board = Object.hasOwn(state.boards, event.boardId) ? state.boards[event.boardId] : undefined;
-        if (!board || board.open) {
-          return state;
-        }
-        if (
-          board.requestGeneration !== requestGeneration ||
-          board.operationGeneration !== operationGeneration ||
-          board.countQueryKey !== queryKey
-        ) {
-          return state;
-        }
-        return withBoard(state, {
-          ...board,
-          latestTotal: event.total,
-          countRequestPending: false,
-          countError: undefined,
-          acknowledgedTotal: board.acknowledgedTotal ?? event.total,
-        });
-      },
-    ),
+    on(SavedBoardsActions.countStreamFailed, (state, { boardId, message }) => {
+      const board: SavedBoard | undefined = state.boards[boardId];
+      return board ? withBoard(state, { ...board, countRequestPending: false, countError: message }) : state;
+    }),
+    on(SavedBoardsActions.countEventReceived, (state, { event }) => {
+      const board: SavedBoard | undefined = state.boards[event.boardId];
+      if (!board) {
+        return state;
+      }
+      return withBoard(state, {
+        ...board,
+        latestTotal: event.total,
+        countRequestPending: false,
+        countError: undefined,
+        acknowledgedTotal: board.acknowledgedTotal ?? event.total,
+      });
+    }),
     on(SavedBoardsActions.boardDeleted, (state, { boardId }) => {
-      if (!Object.hasOwn(state.boards, boardId)) {
+      if (!state.boards[boardId]) {
         return state;
       }
       const { [boardId]: _deleted, ...boards } = state.boards;
       return { ...state, boards };
     }),
-    on(SavedBoardsActions.restored, (state, { boards }) => {
-      const next = new Map(Object.entries(state.boards));
-      for (const persisted of boards) {
-        if (next.has(persisted.boardId)) {
-          continue;
-        }
-        next.set(persisted.boardId, {
-          ...persisted,
-          ...queryKeysOf(persisted.query),
-          open: false,
-          countRequestPending: true,
-        });
-      }
-      return { ...state, boards: Object.fromEntries(next) };
-    }),
+    on(SavedBoardsActions.restored, (state, { boards }) => ({
+      ...state,
+      boards: {
+        ...state.boards,
+        ...Object.fromEntries(
+          boards.map((persisted) => [
+            persisted.boardId,
+            { ...persisted, ...queryKeysOf(persisted.query), open: false, countRequestPending: true },
+          ]),
+        ),
+      },
+    })),
   ),
 });
 
@@ -256,9 +177,7 @@ function withBoard(state: SavedBoardsState, board: SavedBoard): SavedBoardsState
 export const { selectBoards: selectSavedBoardMap } = savedBoardsFeature;
 
 export const selectSavedBoard = selectorPerKey((boardId: string) =>
-  createSelector(selectSavedBoardMap, (boards): SavedBoard | undefined =>
-    Object.hasOwn(boards, boardId) ? boards[boardId] : undefined,
-  ),
+  createSelector(selectSavedBoardMap, (boards): SavedBoard | undefined => boards[boardId]),
 );
 
 export function hasBadge(board: SavedBoard | undefined): boolean {
@@ -271,17 +190,7 @@ export function hasBadge(board: SavedBoard | undefined): boolean {
   );
 }
 
-export const selectBoardBadge = selectorPerKey((boardId: string) =>
-  createSelector(selectSavedBoard(boardId), (board): boolean => hasBadge(board)),
-);
-
-export const selectCanOpenBoard = createSelector(
-  selectSavedBoardMap,
-  (boards): boolean => Object.values(boards).filter((board) => board.open).length < MAX_OPEN_BOARDS,
-);
-
 export interface CountSubscriptionRequest {
-  requestGeneration: number;
   key: string;
   boardId: string;
   query: BoardCountQuery;
@@ -296,8 +205,7 @@ const sameRequests = (
   previousRequests.every(
     (request, requestIndex) =>
       request.key === nextRequests[requestIndex].key &&
-      request.queryKey === nextRequests[requestIndex].queryKey &&
-      request.requestGeneration === nextRequests[requestIndex].requestGeneration,
+      request.queryKey === nextRequests[requestIndex].queryKey,
   );
 
 export const selectCountSubscriptionRequests = createEqualSelector(sameRequests)(
@@ -309,17 +217,15 @@ export const selectCountSubscriptionRequests = createEqualSelector(sameRequests)
         key: board.boardId,
         boardId: board.boardId,
         query: countQueryOf(board.query),
-        requestGeneration: board.requestGeneration,
         queryKey: board.countQueryKey,
       })),
 );
 
 export const selectPersistedBoards = createSelector(selectSavedBoardMap, (boards): PersistedBoard[] =>
-  Object.values(boards).map(({ boardId, rootLabel, query, open, acknowledgedTotal }) => ({
+  Object.values(boards).map(({ boardId, rootLabel, query, acknowledgedTotal }) => ({
     boardId,
     rootLabel,
     query,
-    open,
     ...(acknowledgedTotal === undefined ? {} : { acknowledgedTotal }),
   })),
 );

@@ -2,12 +2,9 @@ import { HerdGraphQLError, HerdSocketClosedError } from '../transport/herd-socke
 
 const PERMANENT_GRAPHQL_FAILURE_CODES: ReadonlySet<string> = new Set([
   'BAD_USER_INPUT',
-  'INCOMPATIBLE_SCHEMA',
   'GRAPHQL_VALIDATION_FAILED',
   'UNAUTHENTICATED',
   'FORBIDDEN',
-  'MISSING_FIELD',
-  'ENTITY_VERSION_CHANGES_STREAM_ALREADY_ACTIVE',
 ]);
 
 const WATCH_REJECTION_CODES: ReadonlySet<string> = new Set([
@@ -19,9 +16,7 @@ const WATCH_REJECTION_CODES: ReadonlySet<string> = new Set([
 ]);
 
 export const isDefiniteWatchRejection = (error: unknown): boolean =>
-  error instanceof HerdGraphQLError &&
-  error.codes.length > 0 &&
-  error.codes.every((code) => WATCH_REJECTION_CODES.has(code));
+  error instanceof HerdGraphQLError && error.codes.every((code) => WATCH_REJECTION_CODES.has(code));
 
 export const shouldRetryRequest = (error: unknown): boolean => {
   if (error instanceof HerdSocketClosedError) {

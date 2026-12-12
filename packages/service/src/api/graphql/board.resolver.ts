@@ -19,7 +19,7 @@ export class BoardResolver {
   ): AsyncIterableIterator<BoardResultEvent> {
     const query = parseGraphQLInput(boardQueryInputSchema, queryInput);
 
-    return subscribeToQueryUpdates<BoardResultEvent>((listener) =>
+    return subscribeToQueryUpdates<BoardResultEvent>('board', (listener) =>
       this.sharedQueryRegistry.subscribeToBoardResults(query, (queryResult) =>
         listener({ kind: 'snapshot', boardId, result: queryResult }),
       ),
@@ -35,7 +35,7 @@ export class BoardResolver {
   ): AsyncIterableIterator<BoardCountEvent> {
     const query = parseGraphQLInput(boardCountQueryInputSchema, queryInput);
 
-    return subscribeToQueryUpdates<BoardCountEvent>((listener) =>
+    return subscribeToQueryUpdates<BoardCountEvent>('count', (listener) =>
       this.sharedQueryRegistry.subscribeToBoardCount(query, (queryResult) =>
         listener({ kind: 'count', boardId, total: queryResult }),
       ),

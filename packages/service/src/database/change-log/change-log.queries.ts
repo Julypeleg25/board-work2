@@ -1,49 +1,25 @@
 import type { Knex } from 'knex';
-import type { ChangeLogReadStateRow, ChangeLogRow } from './change-log.queries.types';
-import type { ChangeLogReadPosition, ChangeLogReadState } from './read-change-log.types';
+import type { ChangeLogRow } from './change-log.queries.types';
+import type { ChangeLogReadPosition } from './read-change-log.types';
 
-const READ_CHANGE_LOG_STATE_SQL = `
-  WITH read_positions AS (
-    SELECT pg_current_snapshot() AS current_read_position, ?::pg_snapshot AS previous_read_position
-  ), cleanup_progress AS (
-    SELECT highest_deleted_transaction_id::text::xid8 AS highest_deleted_transaction_id
-      FROM board.change_log_cleanup
-  )
-  SELECT read_positions.current_read_position::text AS read_position,
-         CASE
-           WHEN read_positions.previous_read_position IS NULL THEN false
-           WHEN cleanup_progress.highest_deleted_transaction_id = '0'::xid8 THEN false
-           WHEN cleanup_progress.highest_deleted_transaction_id >= pg_snapshot_xmax(read_positions.previous_read_position)
-             THEN true
-           ELSE EXISTS (
-             SELECT 1
-               FROM pg_snapshot_xip(read_positions.previous_read_position) AS previous_transaction(transaction_id)
-              WHERE previous_transaction.transaction_id <= cleanup_progress.highest_deleted_transaction_id
-                AND pg_visible_in_snapshot(previous_transaction.transaction_id, read_positions.current_read_position))
-         END AS has_missed_changes
-    FROM read_positions CROSS JOIN cleanup_progress`;
+const READ_CHANGE_LOG_POSITION_SQL = `SELECT pg_current_snapshot()::text AS read_position`;
 
 const READ_CHANGE_LOG_ROWS_SQL = `
-  SELECT kind, eagle_id::text AS eagle_id, operation, keys, impact, changed_fields, source_table
+  SELECT kind, eagle_id::text AS eagle_id, operation, keys, impact, changed_fields, source_table,
+         EXTRACT(EPOCH FROM clock_timestamp() - changed_at)::float8 AS detection_delay_seconds
     FROM board.change_log
    WHERE transaction_id >= pg_snapshot_xmax(?::pg_snapshot)
       OR transaction_id = ANY (ARRAY(SELECT pg_snapshot_xip(?::pg_snapshot)))
    ORDER BY sequence`;
 
-export const readChangeLogState = async (
+export const readChangeLogPosition = async (
   transaction: Knex.Transaction,
-  previousReadPosition: ChangeLogReadPosition | undefined,
-): Promise<ChangeLogReadState> => {
+): Promise<ChangeLogReadPosition> => {
   const {
-    rows: [stateRow],
-  } = await transaction.raw<{ rows: ChangeLogReadStateRow[] }>(READ_CHANGE_LOG_STATE_SQL, [
-    previousReadPosition ?? null,
-  ]);
+    rows: [positionRow],
+  } = await transaction.raw<{ rows: { read_position: string }[] }>(READ_CHANGE_LOG_POSITION_SQL);
 
-  return {
-    readPosition: stateRow.read_position,
-    hasMissedChanges: stateRow.has_missed_changes,
-  };
+  return positionRow.read_position;
 };
 
 export const readChangeLogRows = async (

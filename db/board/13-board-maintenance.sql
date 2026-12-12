@@ -85,12 +85,7 @@ RETURNS bigint LANGUAGE sql AS $$
   ), deleted_rows AS (
     DELETE FROM board.change_log change_log_row USING expired_rows
      WHERE change_log_row.sequence = expired_rows.sequence
-    RETURNING change_log_row.transaction_id::text::bigint AS transaction_id
-  ), cleanup_progress AS (
-    UPDATE board.change_log_cleanup
-       SET highest_deleted_transaction_id =
-             greatest(highest_deleted_transaction_id, (SELECT max(transaction_id) FROM deleted_rows))
-     WHERE EXISTS (SELECT 1 FROM deleted_rows)
+    RETURNING 1
   )
   SELECT count(*) FROM deleted_rows;
 $$;

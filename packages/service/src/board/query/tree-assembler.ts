@@ -40,7 +40,7 @@ export const buildBoardTree = ({ total, limit, groupBy, rows }: BuildBoardTreeIn
 
       if (!isPreviousGroupPath || group?.key !== key) {
         isPreviousGroupPath = false;
-        group = getOrAddGroup(groups, parentGroup ? parentGroup.childIds : rootGroupIds, {
+        group = addGroup(groups, parentGroup ? parentGroup.childIds : rootGroupIds, {
           parentId: parentGroup?.id ?? ROOT_GROUP_ID,
           depth,
           option,
@@ -67,16 +67,12 @@ export const buildBoardTree = ({ total, limit, groupBy, rows }: BuildBoardTreeIn
   };
 };
 
-const getOrAddGroup = (
+const addGroup = (
   groups: GroupsById,
   siblingGroupIds: string[],
   groupLevel: Pick<BoardGroupBuildState, 'parentId' | 'depth' | 'option' | 'key' | 'fullEagleCount'>,
 ): BoardGroupBuildState => {
   const groupId = buildChildGroupId(groupLevel.parentId, groupLevel.option, groupLevel.key);
-  const existingGroup = groups[groupId];
-
-  if (existingGroup) return existingGroup;
-
   const newGroup: BoardGroupBuildState = {
     id: groupId,
     ...groupLevel,

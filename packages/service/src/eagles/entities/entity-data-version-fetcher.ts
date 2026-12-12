@@ -1,14 +1,11 @@
 import { Logger } from '@nestjs/common';
-import { entityVersionFetchDurationMetric } from '../../common/metrics/metrics';
-import { getDatabaseReadErrorReason } from '../../database/database-read.errors';
+import { getErrorInfo } from '../../common/logging/error-info.utils';
 import { FAILED_FETCH_RETRY_DELAY_MS } from '../../database/database-query-fetcher/database-query-fetcher.constants';
 import type { DatabaseQueryFetchResult } from '../../database/database-query-fetcher/database-query-fetcher.types';
 import type { WalPosition } from '../../database/wal/wal-position.types';
 import { getRequiredWalPosition } from '../../database/wal/wal-position.utils';
-import { ENTITY_VERSION_FETCH_BATCH_SIZE } from './entity-data-version-fetcher.constants';
 import type {
   EntityDataVersionFetchDependencies,
-  EntityDataVersionsFetch,
   EntityDataVersionsListener,
 } from './entity-data-version-fetcher.types';
 
@@ -19,9 +16,8 @@ export class EntityDataVersionFetcher {
   private readonly activeEntityIds = new Set<string>();
   private requiredWalPosition?: WalPosition;
   private latestVersionWalPosition?: WalPosition;
-  private activeFetch?: EntityDataVersionsFetch;
+  private activeFetch?: Promise<void>;
   private retryTimer?: NodeJS.Timeout;
-  private isStopped = false;
 
   constructor(
     private readonly dependencies: EntityDataVersionFetchDependencies,
@@ -29,7 +25,6 @@ export class EntityDataVersionFetcher {
   ) {}
 
   requestEntityDataVersions(entityIds: Iterable<string>, requiredWalPosition?: WalPosition): void {
-    if (this.isStopped) return;
     let hasEntityIds = false;
 
     for (const entityId of entityIds) {
@@ -50,12 +45,6 @@ export class EntityDataVersionFetcher {
   removePendingEntity(entityId: string): void {
     this.pendingEntityIds.delete(entityId);
     this.activeEntityIds.delete(entityId);
-
-    if (this.pendingEntityIds.size) return;
-
-    this.requiredWalPosition = undefined;
-    clearTimeout(this.retryTimer);
-    this.retryTimer = undefined;
   }
 
   getLatestVersionWalPosition(): WalPosition | undefined {
@@ -67,38 +56,21 @@ export class EntityDataVersionFetcher {
   }
 
   stop(): Promise<void> {
-    this.isStopped = true;
-    this.activeFetch?.abortController.abort();
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
-    this.pendingEntityIds.clear();
-    this.activeEntityIds.clear();
 
-    return this.activeFetch?.fetchPromise ?? Promise.resolve();
+    return this.activeFetch ?? Promise.resolve();
   }
 
   private fetchIfRequired(): void {
-    if (this.isStopped || this.activeFetch || this.retryTimer || !this.pendingEntityIds.size) return;
-    if (
-      this.dependencies.shutdownSignal.aborted ||
-      !this.dependencies.databaseChangeMonitor.isChangePollingAvailable()
-    ) {
-      return;
-    }
+    if (this.activeFetch || this.retryTimer || !this.pendingEntityIds.size) return;
+    if (!this.dependencies.databaseChangeMonitor.isChangePollingAvailable()) return;
 
-    const abortController = new AbortController();
-    const fetchPromise = this.fetchAndProcessEntityDataVersions(abortController.signal).finally(() => {
+    this.activeFetch = this.fetchAndProcessEntityDataVersions().finally(() => {
       this.activeFetch = undefined;
       this.activeEntityIds.clear();
       this.fetchIfRequired();
     });
-    this.activeFetch = { abortController, fetchPromise };
-    fetchPromise.catch((error) =>
-      logger.error(
-        'Entity data version fetch handling failed',
-        error instanceof Error ? (error.stack ?? error.message) : String(error),
-      ),
-    );
   }
 
   private retryFailedFetchAfterDelay(): void {
@@ -108,19 +80,17 @@ export class EntityDataVersionFetcher {
     }, FAILED_FETCH_RETRY_DELAY_MS);
   }
 
-  private async fetchAndProcessEntityDataVersions(signal: AbortSignal): Promise<void> {
+  private async fetchAndProcessEntityDataVersions(): Promise<void> {
     const entityIds = this.selectEntityIdsForFetch();
     const requiredWalPosition = this.updateRequiredWalPosition();
 
     try {
-      const fetchResult = await this.fetchEntityDataVersions(entityIds, requiredWalPosition, signal);
-
-      if (signal.aborted) return;
+      const fetchResult = await this.fetchEntityDataVersions(entityIds, requiredWalPosition);
 
       this.latestVersionWalPosition = fetchResult.queryWalPosition;
       this.onEntityDataVersionsFetched(fetchResult.queryResult, this.activeEntityIds);
     } catch (error) {
-      if (signal.aborted || this.dependencies.shutdownSignal.aborted) return;
+      if (this.dependencies.shutdownSignal.aborted) return;
 
       if (this.activeEntityIds.size && requiredWalPosition) {
         this.requiredWalPosition = getRequiredWalPosition(this.requiredWalPosition, requiredWalPosition);
@@ -130,24 +100,21 @@ export class EntityDataVersionFetcher {
 
       if (this.pendingEntityIds.size) this.retryFailedFetchAfterDelay();
 
-      logger.warn(
-        `Entity data versions could not be fetched or processed: ${
-          error instanceof Error ? (error.stack ?? error.message) : String(error)
-        }`,
-      );
+      logger.warn({
+        message: 'Entity data version fetch failed',
+        entityCount: entityIds.length,
+        pendingEntityCount: this.pendingEntityIds.size,
+        retryDelayMs: FAILED_FETCH_RETRY_DELAY_MS,
+        error: getErrorInfo(error),
+      });
     }
   }
 
   private selectEntityIdsForFetch(): string[] {
-    const entityIds: string[] = [];
+    const entityIds = [...this.pendingEntityIds];
 
-    for (const entityId of this.pendingEntityIds) {
-      this.pendingEntityIds.delete(entityId);
-      this.activeEntityIds.add(entityId);
-      entityIds.push(entityId);
-
-      if (entityIds.length === ENTITY_VERSION_FETCH_BATCH_SIZE) break;
-    }
+    for (const entityId of entityIds) this.activeEntityIds.add(entityId);
+    this.pendingEntityIds.clear();
 
     return entityIds;
   }
@@ -155,37 +122,23 @@ export class EntityDataVersionFetcher {
   private updateRequiredWalPosition(): WalPosition | undefined {
     let requiredWalPosition = this.requiredWalPosition;
 
-    if (
-      this.latestVersionWalPosition &&
-      (!requiredWalPosition ||
-        this.latestVersionWalPosition.walSourceId === requiredWalPosition.walSourceId)
-    ) {
+    if (this.latestVersionWalPosition) {
       requiredWalPosition = getRequiredWalPosition(requiredWalPosition, this.latestVersionWalPosition);
     }
 
-    this.requiredWalPosition = this.pendingEntityIds.size ? requiredWalPosition : undefined;
+    this.requiredWalPosition = undefined;
 
     return requiredWalPosition;
   }
 
-  private async fetchEntityDataVersions(
+  private fetchEntityDataVersions(
     entityIds: readonly string[],
     requiredWalPosition: WalPosition | undefined,
-    cancellationSignal: AbortSignal,
   ): Promise<DatabaseQueryFetchResult<ReadonlyMap<string, string>>> {
-    const recordFetchDuration = entityVersionFetchDurationMetric.startTimer();
-
-    try {
-      const fetchResult = await this.dependencies.databaseQueryFetcher.fetchQueryResultWithWalPositions(
-        (transaction) => this.dependencies.eagleEntityRepository.fetchEagleVersions(entityIds, transaction),
-        { cancellationSignal, requiredWalPosition },
-      );
-      recordFetchDuration({ status: 'ok' });
-
-      return fetchResult;
-    } catch (error) {
-      recordFetchDuration({ status: getDatabaseReadErrorReason(error) ?? 'error' });
-      throw error;
-    }
+    return this.dependencies.databaseQueryFetcher.fetchQueryResultWithWalPositions(
+      'entity_versions',
+      (transaction) => this.dependencies.eagleEntityRepository.fetchEagleVersions(entityIds, transaction),
+      { requiredWalPosition },
+    );
   }
 }

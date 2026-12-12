@@ -64,7 +64,7 @@ export const buildSelectionConditions = (
   if (selection.elephantIds?.length) {
     selectionConditions.push(`eagle_row.elephant_ids && ${sql.bind(selection.elephantIds)}::text[]`);
   }
-  if (selection.campaignId !== undefined && selection.campaignId !== null) {
+  if (selection.campaignId !== undefined) {
     selectionConditions.push(`eagle_row.campaign_ids @> ARRAY[${sql.bind(selection.campaignId)}::int]`);
   }
 

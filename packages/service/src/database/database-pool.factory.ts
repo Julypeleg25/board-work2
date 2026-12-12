@@ -5,7 +5,15 @@ import {
   IDLE_TRANSACTION_TIMEOUT_MS,
   WORK_MEM,
 } from './database-pool.constants';
-import type { DatabasePoolConfig } from './database-pool.types';
+
+interface DatabasePoolConfig {
+  readonly url: string;
+  readonly maxConnections: number;
+  readonly acquireTimeoutMs: number;
+  readonly statementTimeoutMs: number;
+  readonly applicationName: string;
+  readonly shutdownSignal?: AbortSignal;
+}
 
 type InitConnectionCallback = (error: Error | null, connection: Client) => void;
 
@@ -14,9 +22,7 @@ const initializeConnection = (
   poolConfig: DatabasePoolConfig,
   done: InitConnectionCallback,
 ): void => {
-  const initTimer = setTimeout(() => void connection.end(), poolConfig.acquireTimeoutMs);
   const rejectConnection = (error: Error): void => {
-    clearTimeout(initTimer);
     void connection.end();
     done(error, connection);
   };
@@ -44,7 +50,6 @@ const initializeConnection = (
         return;
       }
 
-      clearTimeout(initTimer);
       done(null, connection);
     },
   );

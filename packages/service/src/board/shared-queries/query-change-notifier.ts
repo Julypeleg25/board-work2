@@ -1,5 +1,6 @@
-import { doesChangeAffectQuery } from '../query/query-dependencies.utils';
-import { AFFECTED_QUERY_TYPE } from '../../database/change-log/change-event.constants';
+import { isQueryAffectedByChange } from '../query/query-dependencies.utils';
+import { QUERY_IMPACT } from '../../database/change-log/change-event.constants';
+import { isImpactedByChange } from '../../database/change-log/change-event.utils';
 import type { DatabaseChangeNotification } from '../../database/change-log/change-event.types';
 import type { ChangeNotifiedQuery } from './query-change-notifier.types';
 
@@ -23,17 +24,14 @@ export class QueryChangeNotifier {
   }
 
   unregisterQuery(query: ChangeNotifiedQuery): void {
-    const dependencyKeys = this.dependencyKeysByQuery.get(query);
-    if (!dependencyKeys) return;
+    for (const dependencyKey of this.dependencyKeysByQuery.get(query)!) {
+      const queriesForDependencyKey = this.queriesByDependencyKey.get(dependencyKey)!;
+
+      queriesForDependencyKey.delete(query);
+      if (!queriesForDependencyKey.size) this.queriesByDependencyKey.delete(dependencyKey);
+    }
 
     this.dependencyKeysByQuery.delete(query);
-
-    for (const dependencyKey of dependencyKeys) {
-      const queriesForDependencyKey = this.queriesByDependencyKey.get(dependencyKey);
-      queriesForDependencyKey?.delete(query);
-
-      if (!queriesForDependencyKey?.size) this.queriesByDependencyKey.delete(dependencyKey);
-    }
   }
 
   updateDependencyKeys(query: ChangeNotifiedQuery, dependencyKeys: readonly string[]): boolean {
@@ -54,32 +52,17 @@ export class QueryChangeNotifier {
     const affectedQueries = new Set<ChangeNotifiedQuery>();
 
     for (const change of notification.changes) {
-      if (
-        !change.affectedQueryTypes.includes(AFFECTED_QUERY_TYPE.BOARD) &&
-        !change.affectedQueryTypes.includes(AFFECTED_QUERY_TYPE.FILTER_OPTIONS)
-      ) {
-        continue;
-      }
+      if (!isImpactedByChange(QUERY_IMPACT.BOARD | QUERY_IMPACT.FILTER_OPTIONS, change)) continue;
 
-      for (const query of this.getQueriesForChangeKeys(change.changeKeys)) {
-        if (!affectedQueries.has(query) && doesChangeAffectQuery(change, query.queryDependencies)) {
-          affectedQueries.add(query);
+      for (const changeKey of change.changeKeys) {
+        for (const query of this.queriesByDependencyKey.get(changeKey) ?? []) {
+          if (!affectedQueries.has(query) && isQueryAffectedByChange(change, query.queryDependencies)) {
+            affectedQueries.add(query);
+          }
         }
       }
     }
 
     for (const query of affectedQueries) query.invalidate(notification.requiredWalPosition);
-  }
-
-  private getQueriesForChangeKeys(changeKeys: readonly string[]): Set<ChangeNotifiedQuery> {
-    const queriesForChangeKeys = new Set<ChangeNotifiedQuery>();
-
-    for (const changeKey of changeKeys) {
-      for (const query of this.queriesByDependencyKey.get(changeKey) ?? []) {
-        queriesForChangeKeys.add(query);
-      }
-    }
-
-    return queriesForChangeKeys;
   }
 }

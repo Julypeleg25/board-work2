@@ -38,7 +38,7 @@ function actionForEagle(
   folderIds: readonly string[],
   state: MapVisibilityState,
 ): ExplicitAction | undefined {
-  let best = Object.hasOwn(state.eagleActions, eagleId) ? state.eagleActions[eagleId] : undefined;
+  let best: ExplicitAction | undefined = state.eagleActions[eagleId];
   for (const folderId of folderIds) {
     const policy = state.showChildren[folderId];
     const seq = state.folderSeq[folderId];
@@ -66,9 +66,7 @@ export function resolveMembershipVisibility(
     if (!action) {
       continue;
     }
-    const previousAction = Object.hasOwn(state.eagleActions, eagleId)
-      ? state.eagleActions[eagleId]
-      : undefined;
+    const previousAction: ExplicitAction | undefined = state.eagleActions[eagleId];
     if (action.seq > (previousAction?.seq ?? -1)) {
       setMapRecordValue(actions, eagleId, action);
     }

@@ -1,12 +1,8 @@
 import { Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
 import type { Knex } from 'knex';
 import { DATABASE_PROVIDERS } from './database.providers';
-import {
-  DATABASE_READ_POOL,
-  DATABASE_CHANGE_MONITOR_POOL,
-  DATABASE_WRITE_POOL,
-  DATABASE_WRITE_SHUTDOWN_CONTROLLER,
-} from './database.tokens';
+import { DATABASE_READ_POOL, DATABASE_CHANGE_MONITOR_POOL, DATABASE_WRITE_POOL } from './database.tokens';
+import { SERVICE_SHUTDOWN_CONTROLLER } from './eagles.tokens';
 
 @Module({
   providers: DATABASE_PROVIDERS,
@@ -14,7 +10,7 @@ import {
     DATABASE_READ_POOL,
     DATABASE_CHANGE_MONITOR_POOL,
     DATABASE_WRITE_POOL,
-    DATABASE_WRITE_SHUTDOWN_CONTROLLER,
+    SERVICE_SHUTDOWN_CONTROLLER,
   ],
 })
 export class DatabaseModule implements OnApplicationShutdown {
@@ -30,16 +26,10 @@ export class DatabaseModule implements OnApplicationShutdown {
   ) {}
 
   async onApplicationShutdown(): Promise<void> {
-    const poolShutdownResults = await Promise.allSettled([
+    await Promise.all([
       this.readDatabasePool.destroy(),
       this.database.destroy(),
       this.writeDatabasePool.destroy(),
     ]);
-
-    const failedPoolShutdown = poolShutdownResults.find((result) => result.status === 'rejected');
-
-    if (failedPoolShutdown) {
-      throw failedPoolShutdown.reason;
-    }
   }
 }

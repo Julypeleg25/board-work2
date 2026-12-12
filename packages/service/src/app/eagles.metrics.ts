@@ -15,34 +15,28 @@ export const registerEaglesMetrics = (
   readDatabasePool: Knex,
   eagleRowSync: EagleRowSync,
 ): void => {
-  const readDatabaseClient = readDatabasePool.client as Knex.Client & { pool: Pool<unknown> | undefined };
+  const readDatabaseClient = readDatabasePool.client as Knex.Client & { pool: Pool<unknown> };
 
   registerGaugeWithCollector(
     'eagles_bff_eagle_row_sync_queued_rows',
-    'Number of rows in the eagle row sync queue at the last successful stats fetch; NaN before the first fetch.',
+    'Number of rows in the eagle row sync queue at the last stats fetch; NaN before the first fetch and after a failed one.',
     [],
     (recordValue) => recordValue({}, eagleRowSync.getSyncQueueStats()?.queuedRowCount ?? Number.NaN),
   );
   registerGaugeWithCollector(
     'eagles_bff_eagle_row_sync_failed_rows',
-    'Number of queued rows with at least one failed sync attempt at the last successful stats fetch; NaN before the first fetch.',
+    'Number of queued rows with at least one failed sync attempt at the last stats fetch; NaN before the first fetch and after a failed one.',
     [],
     (recordValue) => recordValue({}, eagleRowSync.getSyncQueueStats()?.failedRowCount ?? Number.NaN),
   );
   registerGaugeWithCollector(
     'eagles_bff_eagle_row_sync_oldest_non_failed_row_age_seconds',
-    'Age in seconds of the oldest queued row without a failed attempt at the last successful stats fetch; zero when none and NaN before the first fetch.',
+    'Age in seconds of the oldest queued row without a failed attempt at the last stats fetch; zero when none, NaN before the first fetch and after a failed one.',
     [],
     (recordValue) => {
       const syncQueueStats = eagleRowSync.getSyncQueueStats();
       recordValue({}, syncQueueStats ? (syncQueueStats.oldestFreshRowAgeSeconds ?? 0) : Number.NaN);
     },
-  );
-  registerGaugeWithCollector(
-    'eagles_bff_eagle_row_sync_last_successful_stats_fetch_timestamp_seconds',
-    'Unix timestamp in seconds of the last successful eagle row sync queue stats fetch; zero before the first fetch.',
-    [],
-    (recordValue) => recordValue({}, (eagleRowSync.getSyncQueueStats()?.fetchedAt ?? 0) / 1000),
   );
   registerGaugeWithCollector(
     'eagles_bff_active_shared_queries',
@@ -89,17 +83,11 @@ export const registerEaglesMetrics = (
     (recordValue) => recordValue({}, databaseChangeMonitor.isChangePollingAvailable() ? 1 : 0),
   );
   registerGaugeWithCollector(
-    'eagles_bff_database_change_last_successful_poll_timestamp_seconds',
-    'Unix timestamp in seconds of the last successful change-log poll; zero before the first one.',
-    [],
-    (recordValue) => recordValue({}, (databaseChangeMonitor.getHealth().lastSuccessfulPollAt ?? 0) / 1000),
-  );
-  registerGaugeWithCollector(
     'eagles_bff_active_read_connections',
     'Read-database physical connections currently borrowed by this process.',
     [],
     (recordValue) => {
-      recordValue({}, readDatabaseClient.pool?.numUsed() ?? Number.NaN);
+      recordValue({}, readDatabaseClient.pool.numUsed());
     },
   );
   registerGaugeWithCollector(
@@ -107,7 +95,7 @@ export const registerEaglesMetrics = (
     'Read-database connection acquisitions waiting in the native pool on this process.',
     [],
     (recordValue) => {
-      recordValue({}, readDatabaseClient.pool?.numPendingAcquires() ?? Number.NaN);
+      recordValue({}, readDatabaseClient.pool.numPendingAcquires());
     },
   );
 };

@@ -79,13 +79,6 @@ export const filterOptionsPanelsFeature = createFeature({
   ),
 });
 
-export const selectFilterOptions = selectorPerKey((selectionKey: string) =>
-  createSelector(
-    filterOptionsFeature.selectFilterOptionsState,
-    (state): FilterOptionsEntry | undefined => state[selectionKey],
-  ),
-);
-
 export const selectBoardFilterOptions = selectorPerKey((boardId: string) =>
   createSelector(
     selectBoard(boardId),
@@ -106,9 +99,7 @@ const sameRequests = (
   nextRequests: readonly FilterOptionsRequest[],
 ) =>
   previousRequests.length === nextRequests.length &&
-  previousRequests.every(
-    (request, requestIndex) => request.queryKey === nextRequests[requestIndex].queryKey,
-  );
+  previousRequests.every((request, requestIndex) => request.queryKey === nextRequests[requestIndex].queryKey);
 
 export const selectFilterOptionsRequests = createEqualSelector(sameRequests)(
   selectBoards,

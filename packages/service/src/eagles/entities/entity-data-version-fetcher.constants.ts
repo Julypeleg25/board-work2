@@ -1,1 +1,0 @@
-export const ENTITY_VERSION_FETCH_BATCH_SIZE = 1_000;

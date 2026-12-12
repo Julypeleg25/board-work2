@@ -18,7 +18,7 @@ export class FilterOptionsResolver {
   ): AsyncIterableIterator<FilterOptions> {
     const query = parseGraphQLInput(filterOptionsQueryInputSchema, queryInput);
 
-    return subscribeToQueryUpdates<FilterOptions>((listener) =>
+    return subscribeToQueryUpdates<FilterOptions>('filter_options', (listener) =>
       this.sharedQueryRegistry.subscribeToFilterOptions(query, listener),
     );
   }

@@ -101,10 +101,7 @@ export const buildBoardStatement = (
   const displayedRowsSource = isGrouped
     ? `rows_with_group_keys board_row JOIN group_paths group_path ON ${groupKeyColumns.map(buildSameGroupKeySql).join(' AND ')}`
     : 'matching_rows board_row';
-  const displayOrder = [
-    ...(isGrouped ? ['group_path.group_path_rank'] : []),
-    buildEagleSortSql(query.sort, 'board_row'),
-  ];
+  const displayOrder = [...(isGrouped ? ['group_path.group_path_rank'] : []), buildEagleSortSql(query.sort)];
   const displayedColumns = [
     'board_row.eagle_id AS id',
     ...groupKeyColumns.flatMap((column, depth) => [

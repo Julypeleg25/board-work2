@@ -13,8 +13,3 @@ export type EntityDataVersionsListener = (
   versionByEntityId: ReadonlyMap<string, string>,
   entityIds: ReadonlySet<string>,
 ) => void;
-
-export interface EntityDataVersionsFetch {
-  readonly abortController: AbortController;
-  readonly fetchPromise: Promise<void>;
-}

@@ -14,11 +14,7 @@ export const registerGaugeWithCollector = <LabelName extends string>(
     labelNames,
     registers: [metricsRegistry],
     collect() {
-      if (!labelNames.length) {
-        this.set(Number.NaN);
-      } else {
-        this.reset();
-      }
+      this.reset();
 
       collectGaugeValues((labels, value) => {
         this.set(labels, value);

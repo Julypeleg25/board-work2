@@ -6,25 +6,17 @@ export const parseLsn = (lsnText: string): bigint => {
   return (BigInt(`0x${high}`) << 32n) | BigInt(`0x${low}`);
 };
 
+export const formatLsn = (lsn: bigint): string =>
+  `${(lsn >> 32n).toString(16).toUpperCase()}/${(lsn & 0xffffffffn).toString(16).toUpperCase()}`;
+
 export const createWalSourceId = (systemIdentifier: string, timelineId: number): string =>
   `${systemIdentifier}/${timelineId}`;
 
-export const hasReachedWalPosition = (
-  current: WalPosition,
-  required?: WalPosition,
-): boolean => {
-  if (!required) return true;
-  if (current.walSourceId !== required.walSourceId) return false;
-
-  return current.lsn >= required.lsn;
-};
+export const hasReachedWalPosition = (current: WalPosition, required?: WalPosition): boolean =>
+  !required || current.lsn >= required.lsn;
 
 export const getRequiredWalPosition = (
   previousPosition: WalPosition | undefined,
   newPosition: WalPosition,
-): WalPosition => {
-  if (!previousPosition) return newPosition;
-  if (previousPosition.walSourceId !== newPosition.walSourceId) return newPosition;
-
-  return hasReachedWalPosition(previousPosition, newPosition) ? previousPosition : newPosition;
-};
+): WalPosition =>
+  previousPosition && previousPosition.lsn >= newPosition.lsn ? previousPosition : newPosition;

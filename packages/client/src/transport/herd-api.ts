@@ -54,19 +54,14 @@ export const UPDATE_ENTITY_VERSION_SUBSCRIPTIONS_MUTATION = `mutation UpdateEnti
   }`;
 
 const ENTITY_REQUEST_CONCURRENCY = 4;
-const MAX_QUEUED_ENTITY_REQUESTS = 128;
-const MAX_ENTITY_REQUEST_QUEUE_WAIT_MS = 10_000;
 
 export class HerdApi {
-  private disposed = false;
   private readonly abort = new AbortController();
   private readonly eagleViewsReceivingChanges = new Map<string, Set<EagleView>>();
-  private entityChangesStreamOpen = false;
   private eagleWatchAbort = new AbortController();
   private readonly pendingEagleFetches = new Map<string, Promise<EagleEntitiesFetch>>();
   private runningEntityRequests = 0;
   private readonly queuedEntityRequests = new Set<() => void>();
-  private connectionGeneration = 0;
   private connectionAbort = new AbortController();
   private readonly connectionStates: Subscription;
 
@@ -77,23 +72,19 @@ export class HerdApi {
   }
 
   restartConnection(): void {
-    if (!this.disposed) {
+    if (!this.abort.signal.aborted) {
       this.socket.restart();
     }
   }
 
   private clearConnectionState(): void {
-    this.connectionGeneration += 1;
     const previousConnectionAbort = this.connectionAbort;
     this.connectionAbort = new AbortController();
     previousConnectionAbort.abort();
-    this.entityChangesStreamOpen = false;
     this.clearEagleWatchState();
   }
 
   dispose(): void {
-    this.disposed = true;
-    this.connectionGeneration += 1;
     this.connectionStates.unsubscribe();
     this.clearEagleWatchState();
     this.abort.abort();
@@ -108,11 +99,7 @@ export class HerdApi {
   }
 
   boardEvents(boardId: string, query: BoardQuery): Observable<BoardResultEvent> {
-    return this.subscribeUntilDisposed<BoardResultEvent>(
-      BOARD_SUBSCRIPTION,
-      { boardId, query },
-      'board',
-    ).pipe(map((event) => checkBoardIdentity(event, boardId)));
+    return this.subscribeUntilDisposed<BoardResultEvent>(BOARD_SUBSCRIPTION, { boardId, query }, 'board');
   }
 
   boardCount(boardId: string, query: BoardCountQuery): Observable<BoardCountEvent> {
@@ -120,7 +107,7 @@ export class HerdApi {
       BOARD_COUNT_SUBSCRIPTION,
       { boardId, query },
       'boardCount',
-    ).pipe(map((event) => checkBoardIdentity(event, boardId)));
+    );
   }
 
   boardFilterOptions(query: FilterOptionsQuery): Observable<FilterOptions> {
@@ -138,7 +125,7 @@ export class HerdApi {
   ): Observable<Value> {
     return new Observable<Value>((subscriber) => {
       const endOnDispose = () => subscriber.error(new HerdGraphQLError('API disposed', ['ABORTED']));
-      if (this.disposed) {
+      if (this.abort.signal.aborted) {
         endOnDispose();
         return;
       }
@@ -152,19 +139,11 @@ export class HerdApi {
   }
 
   entityVersionChanges(): Observable<EagleViewChange[]> {
-    return defer(() => {
-      if (this.entityChangesStreamOpen) {
-        throw new HerdGraphQLError('An entity changes stream is already active on this socket', [
-          'ENTITY_VERSION_CHANGES_STREAM_ALREADY_ACTIVE',
-        ]);
-      }
-      this.entityChangesStreamOpen = true;
-      const session = this.eagleWatchAbort;
-      return this.socket
+    return defer(() =>
+      this.socket
         .subscribe<EntityVersionChange[]>(ENTITY_VERSION_CHANGES_SUBSCRIPTION, {}, 'entityVersionChanges')
         .pipe(
           map((entityVersions) => {
-            if (session !== this.eagleWatchAbort) return [];
             const changes: EagleViewChange[] = [];
             for (const { id: eagleId, version } of entityVersions) {
               this.pendingEagleFetches.delete(eagleId);
@@ -174,14 +153,9 @@ export class HerdApi {
             }
             return changes;
           }),
-          finalize(() => {
-            if (session === this.eagleWatchAbort) {
-              this.entityChangesStreamOpen = false;
-              this.clearEagleWatchState();
-            }
-          }),
-        );
-    });
+          finalize(() => this.clearEagleWatchState()),
+        ),
+    );
   }
 
   private clearEagleWatchState(): void {
@@ -266,13 +240,9 @@ export class HerdApi {
     if (this.runningEntityRequests < ENTITY_REQUEST_CONCURRENCY) {
       return this.runEagleEntitiesRequest(eagleIds, signal);
     }
-    if (this.queuedEntityRequests.size >= MAX_QUEUED_ENTITY_REQUESTS) {
-      return Promise.reject(new HerdGraphQLError('client entity request queue full', ['CLIENT_BUSY']));
-    }
     return new Promise((resolve, reject) => {
       const leaveQueue = () => {
         this.queuedEntityRequests.delete(start);
-        clearTimeout(timer);
         signal.removeEventListener('abort', onAbort);
       };
       const start = () => {
@@ -283,10 +253,6 @@ export class HerdApi {
         leaveQueue();
         reject(new HerdGraphQLError('entity fetch cancelled', ['ABORTED']));
       };
-      const timer = setTimeout(() => {
-        leaveQueue();
-        reject(new HerdGraphQLError('client entity request queue expired', ['CLIENT_BUSY']));
-      }, MAX_ENTITY_REQUEST_QUEUE_WAIT_MS);
       this.queuedEntityRequests.add(start);
       signal.addEventListener('abort', onAbort, { once: true });
     });
@@ -304,15 +270,7 @@ export class HerdApi {
         'eaglesByIds',
         signal,
       );
-      const requestedEagleIds = new Set(eagleIds);
-      const entitiesById = new Map<string, EagleEntity>();
-      for (const entity of entities) {
-        if (!requestedEagleIds.has(entity.id) || entitiesById.has(entity.id)) {
-          throw new HerdGraphQLError('invalid entity response identity', ['INCOMPATIBLE_SCHEMA']);
-        }
-        entitiesById.set(entity.id, entity);
-      }
-      return entitiesById;
+      return new Map(entities.map((entity) => [entity.id, entity]));
     } finally {
       this.runningEntityRequests -= 1;
       this.queuedEntityRequests.values().next().value?.();
@@ -322,13 +280,13 @@ export class HerdApi {
   async updateEntityVersionSubscriptions(
     viewsToWatch: readonly EntityVersionViewSubscriptionRequest[],
     viewsToUnwatch: readonly EagleViewRef[],
-    signal?: AbortSignal,
-  ): Promise<number> {
+    signal: AbortSignal,
+  ): Promise<void> {
     const session = this.eagleWatchAbort;
-    if (this.disposed || signal?.aborted) {
+    if (this.abort.signal.aborted || signal.aborted) {
       throw new HerdGraphQLError('entity subscription update cancelled', ['ABORTED']);
     }
-    const connectionGeneration = this.connectionGeneration;
+    const connectionSignal = this.connectionAbort.signal;
     const affectedEntityIds = new Set<string>();
     for (const viewRef of viewsToWatch) affectedEntityIds.add(viewRef.eagleId);
     for (const viewRef of viewsToUnwatch) affectedEntityIds.add(viewRef.eagleId);
@@ -363,46 +321,28 @@ export class HerdApi {
         entityIdsToUnwatch.push(eagleId);
       }
     }
-    if (entitiesToWatchById.size === 0 && entityIdsToUnwatch.length === 0) {
-      return this.eagleViewsReceivingChanges.size;
-    }
+    if (entitiesToWatchById.size === 0 && entityIdsToUnwatch.length === 0) return;
     try {
-      const { subscribedEntityCount } = await this.socket.execute<EntityVersionSubscriptionResponse>(
+      await this.socket.execute<EntityVersionSubscriptionResponse>(
         UPDATE_ENTITY_VERSION_SUBSCRIPTIONS_MUTATION,
         {
           entitiesToWatch: [...entitiesToWatchById.values()],
           entityIdsToUnwatch,
         },
         'updateEntityVersionSubscriptions',
-        AbortSignal.any([
-          this.abort.signal,
-          this.connectionAbort.signal,
-          session.signal,
-          ...(signal ? [signal] : []),
-        ]),
+        AbortSignal.any([this.abort.signal, connectionSignal, session.signal, signal]),
       );
-      if (session !== this.eagleWatchAbort) {
-        throw new HerdGraphQLError('entity subscription connection replaced', ['ABORTED']);
-      }
-      if (subscribedEntityCount !== this.eagleViewsReceivingChanges.size) {
-        throw new HerdGraphQLError('entity watch acknowledgement disagrees with socket ownership', [
-          'INCOMPATIBLE_SCHEMA',
-        ]);
-      }
       for (const eagleId of entityIdsToUnwatch) this.pendingEagleFetches.delete(eagleId);
-      return subscribedEntityCount;
     } catch (error) {
       if (isDefiniteWatchRejection(error)) {
-        if (session === this.eagleWatchAbort) {
-          for (const [id, views] of previousEagleViews) {
-            if (views) {
-              this.eagleViewsReceivingChanges.set(id, views);
-            } else {
-              this.eagleViewsReceivingChanges.delete(id);
-            }
+        for (const [id, views] of previousEagleViews) {
+          if (views) {
+            this.eagleViewsReceivingChanges.set(id, views);
+          } else {
+            this.eagleViewsReceivingChanges.delete(id);
           }
         }
-      } else if (connectionGeneration === this.connectionGeneration) {
+      } else if (!connectionSignal.aborted) {
         this.restartConnection();
       }
       throw error;
@@ -412,13 +352,3 @@ export class HerdApi {
 
 const isCancelledRequest = (error: unknown): boolean =>
   error instanceof HerdGraphQLError && error.codes.includes('ABORTED');
-
-const checkBoardIdentity = <Event extends { readonly boardId: string }>(
-  event: Event,
-  boardId: string,
-): Event => {
-  if (event.boardId !== boardId) {
-    throw new HerdGraphQLError('invalid_response', ['INCOMPATIBLE_SCHEMA']);
-  }
-  return event;
-};

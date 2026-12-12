@@ -2,10 +2,24 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { command, docker, inspect, json, runLogged, waitHealthy } from './commands.mjs';
+import { parseMetrics } from './results.mjs';
 import { metricsUrl } from './sampling.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 
 export const failureCases = ['pod-restart', 'pg-restart', 'writer-burst', 'fanout', 'slow-db'];
+
+const MAX_HEALTHY_QUEUED_AGE_SECONDS = 300;
+
+async function isServiceHealthy(url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status} at /metrics`);
+  const metrics = new Map(parseMetrics(await response.text()).map((row) => [row.name, row.value]));
+  return (
+    metrics.get('eagles_bff_database_change_polling_available') === 1 &&
+    metrics.get('eagles_bff_eagle_row_sync_failed_rows') === 0 &&
+    metrics.get('eagles_bff_eagle_row_sync_oldest_non_failed_row_age_seconds') < MAX_HEALTHY_QUEUED_AGE_SECONDS
+  );
+}
 
 export async function recoverUnderLoad({ name, out, pods, pgContainer, replicatorUrl, injector, signal }) {
   if (!failureCases.includes(name)) throw new Error('Unknown failure case');
@@ -13,7 +27,7 @@ export async function recoverUnderLoad({ name, out, pods, pgContainer, replicato
   const ready = `${out}.client-ready.json`;
   const action = `${out}.action-complete.json`;
   const clientReport = `${out}.real-client.json`;
-  const baseUrl = metricsUrl(pods[0]).replace(/\/metrics$/, '');
+  const serviceMetricsUrl = metricsUrl(pods[0]);
   const probe = runLogged(
     process.execPath,
     ['--import', 'tsx', join(dirname(fileURLToPath(import.meta.url)), '../tools/real-client-probe.mjs')],
@@ -115,9 +129,9 @@ export async function recoverUnderLoad({ name, out, pods, pgContainer, replicato
       await until(
         async () => {
           if (operationError) throw operationError;
-          const health = await json(`${baseUrl}/health/dependencies`);
-          if (!health.healthy) observedUnhealthy = true;
-          return operationDone && health.healthy && (name !== 'fanout' || observedUnhealthy);
+          const isHealthy = await isServiceHealthy(serviceMetricsUrl);
+          if (!isHealthy) observedUnhealthy = true;
+          return operationDone && isHealthy && (name !== 'fanout' || observedUnhealthy);
         },
         90_000,
         signal,

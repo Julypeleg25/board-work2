@@ -1,4 +1,4 @@
-import { Client, ClientOptions, createClient, FormattedExecutionResult } from 'graphql-ws';
+import { Client, createClient, FormattedExecutionResult } from 'graphql-ws';
 import { BehaviorSubject, Observable, Subject } from 'rxjs';
 import { MAX_RETRY_DELAY_MS, NETWORK_RETRY_BASE_MS } from '../subscriptions/retry-defaults';
 import { getRetryDelayMs } from '../subscriptions/retry-delay.utils';
@@ -45,25 +45,9 @@ export class HerdSocketClosedError extends Error {
   }
 }
 
-export interface HerdSocketOptions extends Omit<ClientOptions, 'url' | 'on'> {
-  maxRetryDelayMs?: number;
-  pongTimeoutMs?: number;
-  requestTimeoutMs?: number;
-}
-
 type ExecutionOutcome<Value> = { kind: 'value'; value: Value } | { kind: 'error'; error: unknown };
 
-interface ReceivedValue<Value> {
-  result: Value;
-}
-
-export function createHerdSocket(url: string, options: HerdSocketOptions = {}): HerdSocket {
-  const {
-    maxRetryDelayMs = MAX_RETRY_DELAY_MS,
-    pongTimeoutMs = PONG_TIMEOUT_MS,
-    requestTimeoutMs = REQUEST_TIMEOUT_MS,
-    ...clientOptions
-  } = options;
+export function createHerdSocket(url: string): HerdSocket {
   const reconnected = new Subject<void>();
   const state = new BehaviorSubject<ConnectionState>('connecting');
   let connections = 0;
@@ -91,13 +75,12 @@ export function createHerdSocket(url: string, options: HerdSocketOptions = {}): 
             retryTimers.delete(timer);
             resolve();
           },
-          getRetryDelayMs(retries, NETWORK_RETRY_BASE_MS, maxRetryDelayMs),
+          getRetryDelayMs(retries, NETWORK_RETRY_BASE_MS, MAX_RETRY_DELAY_MS),
         );
         retryTimers.set(timer, resolve);
       }),
     keepAlive: KEEPALIVE_MS,
     connectionAckWaitTimeout: CONNECTION_ACK_TIMEOUT_MS,
-    ...clientOptions,
     url,
     on: {
       connected: () => {
@@ -121,7 +104,7 @@ export function createHerdSocket(url: string, options: HerdSocketOptions = {}): 
           return;
         }
         clearTimeout(pongTimer);
-        pongTimer = setTimeout(() => client.terminate(), pongTimeoutMs);
+        pongTimer = setTimeout(() => client.terminate(), PONG_TIMEOUT_MS);
       },
       pong: (received) => {
         if (received) {
@@ -130,7 +113,7 @@ export function createHerdSocket(url: string, options: HerdSocketOptions = {}): 
       },
     },
   });
-  return new GraphqlWsSocket(client, reconnected, state, requestTimeoutMs, () => {
+  return new GraphqlWsSocket(client, reconnected, state, REQUEST_TIMEOUT_MS, () => {
     stopped = true;
     clearTimeout(pongTimer);
     for (const [timer, resolve] of retryTimers) {
@@ -160,9 +143,9 @@ export class GraphqlWsSocket implements HerdSocket {
   constructor(
     private readonly client: Client,
     reconnected: Observable<void>,
-    state: Observable<ConnectionState> = new BehaviorSubject<ConnectionState>('connected'),
-    private readonly requestTimeoutMs = REQUEST_TIMEOUT_MS,
-    private readonly cleanup: () => void = () => undefined,
+    state: Observable<ConnectionState>,
+    private readonly requestTimeoutMs: number,
+    private readonly cleanup: () => void,
   ) {
     this.reconnected$ = reconnected;
     this.state$ = state;
@@ -211,24 +194,19 @@ export class GraphqlWsSocket implements HerdSocket {
         return;
       }
       let settled = false;
-      let value: ReceivedValue<Value> | undefined;
+      let value: Value;
       const cancel = this.client.subscribe<Record<string, unknown>>(
         { query: document, variables },
         {
           next: (result) => {
             try {
-              value = { result: fieldOf<Value>(result, field) };
+              value = fieldOf<Value>(result, field);
             } catch (error) {
               settle({ kind: 'error', error });
             }
           },
           error: (error) => settle({ kind: 'error', error: toError(error) }),
-          complete: () =>
-            settle(
-              value !== undefined
-                ? { kind: 'value', value: value.result }
-                : { kind: 'error', error: new HerdGraphQLError(`no ${field} in result`, []) },
-            ),
+          complete: () => settle({ kind: 'value', value }),
         },
       );
       const settle = (outcome: ExecutionOutcome<Value>) => {
@@ -290,10 +268,7 @@ function fieldOf<Value>(
       result.errors.map((error) => String(error.extensions?.code ?? '')),
     );
   }
-  if (!result.data || !(field in result.data)) {
-    throw new HerdGraphQLError(`no ${field} in result`, ['MISSING_FIELD']);
-  }
-  return result.data[field] as Value;
+  return result.data![field] as Value;
 }
 
 function toError(error: unknown): Error {
@@ -301,33 +276,14 @@ function toError(error: unknown): Error {
     return error;
   }
   if (Array.isArray(error)) {
+    const errors: NonNullable<FormattedExecutionResult['errors']> = error;
     return new HerdGraphQLError(
-      error
-        .map((item) =>
-          typeof item === 'object' && item !== null && 'message' in item && typeof item.message === 'string'
-            ? item.message
-            : String(item),
-        )
-        .join('; '),
-      error.map((item) => {
-        if (typeof item !== 'object' || item === null || !('extensions' in item)) {
-          return '';
-        }
-        const extensions = item.extensions;
-        return typeof extensions === 'object' &&
-          extensions !== null &&
-          'code' in extensions &&
-          typeof extensions.code === 'string'
-          ? extensions.code
-          : '';
-      }),
+      errors.map((item) => item.message).join('; '),
+      errors.map((item) => String(item.extensions?.code ?? '')),
     );
   }
   if (typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'number') {
-    return new HerdSocketClosedError(
-      error.code,
-      'reason' in error && typeof error.reason === 'string' ? error.reason : '',
-    );
+    return new HerdSocketClosedError(error.code, (error as CloseEvent).reason);
   }
   return new Error(String(error));
 }

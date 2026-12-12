@@ -1,42 +1,30 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { Logger } from '@nestjs/common';
 import type { Knex } from 'knex';
+import { getErrorInfo } from '../../common/logging/error-info.utils';
 import {
+  databaseChangeCountMetric,
+  databaseChangeDetectionDelayMetric,
   databaseChangePollCountMetric,
   databaseChangePollDurationMetric,
 } from '../../common/metrics/metrics';
-import { withDatabaseConnection } from '../database-connection.utils';
-import {
-  DATABASE_READ_ERROR_REASON,
-  DatabaseReadError,
-  getDatabaseReadErrorReason,
-} from '../database-read.errors';
+import { DATABASE_READ_ERROR_REASON, DatabaseReadError } from '../database-read.errors';
 import type { WalPosition } from '../wal/wal-position.types';
+import { formatLsn } from '../wal/wal-position.utils';
 import type { DatabaseChangeNotification } from './change-event.types';
-import { CHANGE_LOG_READ_RESULT } from './change-log.constants';
 import {
-  CHANGE_MONITOR_STATUS,
   CHANGE_POLL_STATUS,
+  POLL_INTERVAL_MS,
   POLL_RETRY_DELAY_MS,
 } from './database-change-monitor.constants';
-import type {
-  MissedChangesListener,
-  ChangePollStatus,
-  DatabaseChangeListener,
-  DatabaseChangeMonitorConfig,
-  DatabaseChangeMonitorHealth,
-  DatabaseChangeMonitorStatus,
-} from './database-change-monitor.types';
+import type { DatabaseChangeMonitorListeners } from './database-change-monitor.types';
 import { readChangeLog } from './read-change-log';
 import type { ChangeLogReadPosition } from './read-change-log.types';
 
 const logger = new Logger('DatabaseChangeMonitor');
 
 export class DatabaseChangeMonitor {
-  private readonly databaseChangeListeners = new Set<DatabaseChangeListener>();
-  private readonly missedChangesListeners = new Set<MissedChangesListener>();
-  private readonly resumeFetchListeners = new Set<() => void>();
-  private readonly pollingAbortController = new AbortController();
+  private listeners!: DatabaseChangeMonitorListeners;
   private pollingLoopPromise?: Promise<void>;
 
   private readPosition?: ChangeLogReadPosition;
@@ -44,49 +32,19 @@ export class DatabaseChangeMonitor {
   private walSourceId?: string;
   private walSourceChanged = false;
   private isPollingAvailable = false;
-  private lastSuccessfulPollAt?: number;
 
   constructor(
     private readonly database: Knex,
-    private readonly config: DatabaseChangeMonitorConfig,
+    private readonly shutdownSignal: AbortSignal,
   ) {}
 
-  start(): void {
-    if (this.pollingLoopPromise || this.pollingAbortController.signal.aborted) return;
-
-    this.pollingLoopPromise = this.runPollingLoop(this.pollingAbortController.signal);
-    this.pollingLoopPromise.catch((error) => {
-      this.pollingAbortController.abort();
-      this.updatePollingAvailability(false);
-      logger.error(
-        'Database change polling stopped',
-        error instanceof Error ? (error.stack ?? error.message) : String(error),
-      );
-    });
+  start(listeners: DatabaseChangeMonitorListeners): void {
+    this.listeners = listeners;
+    this.pollingLoopPromise = this.runPollingLoop();
   }
 
-  async stop(): Promise<void> {
-    this.pollingAbortController.abort();
-    this.updatePollingAvailability(false);
+  async waitForPollingToStop(): Promise<void> {
     await this.pollingLoopPromise;
-  }
-
-  onDatabaseChanges(listener: DatabaseChangeListener): () => void {
-    this.databaseChangeListeners.add(listener);
-
-    return () => this.databaseChangeListeners.delete(listener);
-  }
-
-  onMissedChanges(listener: MissedChangesListener): () => void {
-    this.missedChangesListeners.add(listener);
-
-    return () => this.missedChangesListeners.delete(listener);
-  }
-
-  onResumeFetches(listener: () => void): () => void {
-    this.resumeFetchListeners.add(listener);
-
-    return () => this.resumeFetchListeners.delete(listener);
   }
 
   isChangePollingAvailable(): boolean {
@@ -102,77 +60,45 @@ export class DatabaseChangeMonitor {
   }
 
   isReady(): boolean {
-    return this.isPollingEnabled(this.pollingAbortController.signal) && this.readPosition !== undefined;
+    return !this.walSourceChanged && this.readPosition !== undefined;
   }
 
   getLastNotifiedWalPosition(): WalPosition | undefined {
     return this.lastNotifiedWalPosition;
   }
 
-  getHealth(): DatabaseChangeMonitorHealth {
-    const status = this.getStatus();
-
-    return {
-      status,
-      isHealthy: status === CHANGE_MONITOR_STATUS.HEALTHY,
-      lastSuccessfulPollAt: this.lastSuccessfulPollAt,
-    };
-  }
-
-  private getStatus(): DatabaseChangeMonitorStatus {
-    if (this.walSourceChanged) return CHANGE_MONITOR_STATUS.WAL_HISTORY_CHANGED;
-    if (this.pollingAbortController.signal.aborted) return CHANGE_MONITOR_STATUS.STOPPED;
-    if (!this.readPosition) return CHANGE_MONITOR_STATUS.STARTING;
-
-    return this.isPollingAvailable ? CHANGE_MONITOR_STATUS.HEALTHY : CHANGE_MONITOR_STATUS.UNAVAILABLE;
-  }
-
-  private async runPollingLoop(cancellationSignal: AbortSignal): Promise<void> {
-    while (this.isPollingEnabled(cancellationSignal)) {
+  private async runPollingLoop(): Promise<void> {
+    while (!this.shutdownSignal.aborted && !this.walSourceChanged) {
       const finishPollTimer = databaseChangePollDurationMetric.startTimer();
-      let pollDelayMs = this.config.pollIntervalMs;
+      let pollDelayMs = POLL_INTERVAL_MS;
 
       try {
-        databaseChangePollCountMetric.inc({ status: await this.pollChanges(cancellationSignal) });
+        await this.pollChanges();
+        databaseChangePollCountMetric.inc({ status: CHANGE_POLL_STATUS.SUCCESS });
       } catch (error) {
-        if (
-          error === cancellationSignal.reason ||
-          getDatabaseReadErrorReason(error) === DATABASE_READ_ERROR_REASON.READ_CANCELLED
-        ) {
-          return;
-        }
-        if (cancellationSignal.aborted) throw error;
+        if (this.shutdownSignal.aborted) return;
 
         this.updatePollingAvailability(false);
-        logger.error(
-          'Database change polling failed',
-          error instanceof Error ? (error.stack ?? error.message) : String(error),
-        );
+        logger.error({
+          message: 'Database change polling failed',
+          retryDelayMs: POLL_RETRY_DELAY_MS,
+          error: getErrorInfo(error),
+        });
         databaseChangePollCountMetric.inc({ status: CHANGE_POLL_STATUS.FAILED });
         pollDelayMs = POLL_RETRY_DELAY_MS;
       } finally {
         finishPollTimer();
       }
 
-      if (!this.isPollingEnabled(cancellationSignal)) return;
-
-      await delay(pollDelayMs, undefined, { signal: cancellationSignal }).catch((error) => {
-        if (!(error instanceof Error && error.name === 'AbortError' && error.cause === cancellationSignal.reason)) {
-          throw error;
-        }
-      });
+      await delay(pollDelayMs, undefined, { signal: this.shutdownSignal }).catch(() => undefined);
     }
   }
 
-  private async pollChanges(cancellationSignal: AbortSignal): Promise<ChangePollStatus> {
-    cancellationSignal.throwIfAborted();
-    const changeLogReadResult = await withDatabaseConnection(this.database, cancellationSignal, (connection) =>
-      this.database.transaction(
-        (transaction) => readChangeLog(transaction, this.readPosition),
-        { isolationLevel: 'repeatable read', readOnly: true, connection },
-      ),
+  private async pollChanges(): Promise<void> {
+    const changeLogReadResult = await this.database.transaction(
+      (transaction) => readChangeLog(transaction, this.readPosition),
+      { isolationLevel: 'repeatable read', readOnly: true },
     );
-    cancellationSignal.throwIfAborted();
 
     const databaseWalSourceId = changeLogReadResult.requiredWalPosition.walSourceId;
 
@@ -181,44 +107,38 @@ export class DatabaseChangeMonitor {
       throw new DatabaseReadError(
         DATABASE_READ_ERROR_REASON.DATABASE_SOURCE_CHANGED,
         'Database WAL history changed; service restart required',
+        { details: { previousWalSourceId: this.walSourceId, currentWalSourceId: databaseWalSourceId } },
       );
     }
 
     this.walSourceId ??= databaseWalSourceId;
 
-    const hasMissedChanges = changeLogReadResult.kind === CHANGE_LOG_READ_RESULT.MISSED_CHANGES;
+    if (changeLogReadResult.changes.length > 0) {
+      const notification: DatabaseChangeNotification = {
+        changes: changeLogReadResult.changes,
+        requiredWalPosition: changeLogReadResult.requiredWalPosition,
+      };
 
-    if (hasMissedChanges) {
-      for (const listener of this.missedChangesListeners) listener(changeLogReadResult.requiredWalPosition);
+      this.listeners.onDatabaseChanges(notification);
 
+      databaseChangeCountMetric.inc(changeLogReadResult.changes.length);
+      databaseChangeDetectionDelayMetric.observe(changeLogReadResult.changeDetectionDelaySeconds);
+    }
+    if (changeLogReadResult.changes.length > 0 || !this.lastNotifiedWalPosition) {
       this.lastNotifiedWalPosition = changeLogReadResult.requiredWalPosition;
-    } else {
-      if (changeLogReadResult.changes.length > 0) {
-        const notification: DatabaseChangeNotification = {
-          changes: changeLogReadResult.changes,
-          requiredWalPosition: changeLogReadResult.requiredWalPosition,
-        };
+    }
 
-        for (const listener of this.databaseChangeListeners) listener(notification);
-      }
-      if (changeLogReadResult.changes.length > 0 || !this.lastNotifiedWalPosition) {
-        this.lastNotifiedWalPosition = changeLogReadResult.requiredWalPosition;
-      }
+    if (this.readPosition === undefined) {
+      logger.log({
+        message: 'Database change polling started',
+        walSourceId: databaseWalSourceId,
+        lsn: formatLsn(changeLogReadResult.requiredWalPosition.lsn),
+        pollIntervalMs: POLL_INTERVAL_MS,
+      });
     }
 
     this.readPosition = changeLogReadResult.nextReadPosition;
-    this.lastSuccessfulPollAt = Date.now();
     this.updatePollingAvailability(true);
-
-    if (!hasMissedChanges) return CHANGE_POLL_STATUS.SUCCESS;
-
-    logger.warn(
-      'Unread change-log rows may have been deleted by cleanup. All active queries and watched entities were ' +
-        'invalidated and a new monitoring baseline was established; fresh results are being fetched, and polling ' +
-        'continues.',
-    );
-
-    return CHANGE_POLL_STATUS.RECOVERED;
   }
 
   private updatePollingAvailability(isAvailable: boolean): void {
@@ -226,12 +146,6 @@ export class DatabaseChangeMonitor {
 
     this.isPollingAvailable = isAvailable;
 
-    if (!isAvailable) return;
-
-    for (const listener of this.resumeFetchListeners) listener();
-  }
-
-  private isPollingEnabled(cancellationSignal: AbortSignal): boolean {
-    return !cancellationSignal.aborted && !this.walSourceChanged;
+    if (isAvailable) this.listeners.onResumeFetches();
   }
 }

@@ -7,7 +7,7 @@ export interface SharedQueryCounts {
 
 export interface SharedQueryDefinition<TQueryResult> extends Pick<
   SharedQueryOptions<TQueryResult>,
-  'queryDependencies' | 'fetchQueryResult'
+  'queryDependencies' | 'fetchQueryResult' | 'getResultItemCount'
 > {
   readonly dependencyKeys: readonly string[];
 }

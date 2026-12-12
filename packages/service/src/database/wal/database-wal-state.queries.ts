@@ -1,84 +1,70 @@
 import type { Knex } from 'knex';
 import type { Client } from 'pg';
+import { DATABASE_READ_ERROR_REASON, DatabaseReadError } from '../database-read.errors';
+import type { WalPosition } from './wal-position.types';
+import { createWalSourceId, parseLsn } from './wal-position.utils';
 
 interface PrimaryWalPositionRow {
   system_id: string;
-  lsn: string | null;
-  timeline: number | null;
+  lsn: string;
+  timeline: number;
 }
 
 interface ReadDatabaseWalStateRow {
   system_id: string;
   is_in_recovery: boolean;
-  can_read_wal_receiver: boolean;
-  checkpoint_lsn: string;
-  checkpoint_timeline: number;
-  current_lsn: string | null;
-  receiver_status: string | null;
-  receiver_timeline: number | null;
-  received_lsn: string | null;
+  timeline: number;
+  current_lsn: string;
 }
 
 interface QueryWalPositionRow {
-  is_in_recovery: boolean;
-  current_lsn: string | null;
+  current_lsn: string;
 }
 
 const READ_PRIMARY_WAL_POSITION = `
   SELECT (SELECT system_identifier::text FROM pg_control_system()) AS system_id,
          primary_wal.insert_lsn::text AS lsn,
          ('x' || substr(pg_walfile_name(primary_wal.insert_lsn), 1, 8))::bit(32)::bigint::float8 AS timeline
-    FROM (SELECT CASE WHEN NOT pg_is_in_recovery() THEN pg_current_wal_insert_lsn() END AS insert_lsn) primary_wal`;
+    FROM (SELECT pg_current_wal_insert_lsn() AS insert_lsn) primary_wal`;
 
 const READ_DATABASE_WAL_STATE = `
-  WITH checkpoint AS MATERIALIZED (
-    SELECT timeline_id, checkpoint_lsn FROM pg_control_checkpoint()
-  ), read_position AS MATERIALIZED (
-    SELECT checkpoint.*, pg_last_wal_replay_lsn() AS current_lsn FROM checkpoint
-  )
   SELECT (SELECT system_identifier::text FROM pg_control_system()) AS system_id,
          pg_is_in_recovery() AS is_in_recovery,
-         pg_has_role(current_user, 'pg_read_all_stats', 'USAGE') AS can_read_wal_receiver,
-         read_position.checkpoint_lsn::text AS checkpoint_lsn,
-         read_position.timeline_id AS checkpoint_timeline,
-         read_position.current_lsn::text AS current_lsn,
-         receiver.status AS receiver_status,
-         receiver.received_tli AS receiver_timeline,
-         -- flushed_lsn is WAL received and flushed by the receiver; current_lsn comes from pg_last_wal_replay_lsn()
-         -- and shows how far this database has replayed it.
-         receiver.flushed_lsn::text AS received_lsn
-    FROM read_position LEFT JOIN LATERAL (
-      SELECT * FROM pg_stat_get_wal_receiver() WHERE read_position.current_lsn IS NOT NULL OFFSET 0
-    ) receiver ON true`;
-
-const READ_QUERY_WAL_POSITION = `
-  SELECT pg_is_in_recovery() AS is_in_recovery,
+         (SELECT timeline_id FROM pg_control_checkpoint()) AS timeline,
          pg_last_wal_replay_lsn()::text AS current_lsn`;
 
-export const queryPrimaryWalPosition = async (
-  transaction: Knex.Transaction,
-): Promise<PrimaryWalPositionRow> => {
+const READ_QUERY_WAL_POSITION = 'SELECT pg_last_wal_replay_lsn()::text AS current_lsn';
+
+export const readPrimaryWalPosition = async (transaction: Knex.Transaction): Promise<WalPosition> => {
   const {
     rows: [row],
   } = await transaction.raw<{ rows: PrimaryWalPositionRow[] }>(READ_PRIMARY_WAL_POSITION);
 
-  return row;
+  return { walSourceId: createWalSourceId(row.system_id, row.timeline), lsn: parseLsn(row.lsn) };
 };
 
-export const queryReadDatabaseWalState = async (
-  connection: Client,
-): Promise<ReadDatabaseWalStateRow> => {
+export const readDatabaseWalPosition = async (connection: Client): Promise<WalPosition> => {
   const {
     rows: [row],
   } = await connection.query<ReadDatabaseWalStateRow>(READ_DATABASE_WAL_STATE);
 
-  return row;
+  if (!row.is_in_recovery) {
+    throw new DatabaseReadError(
+      DATABASE_READ_ERROR_REASON.DATABASE_SOURCE_CHANGED,
+      'Read database is not in recovery',
+    );
+  }
+
+  return { walSourceId: createWalSourceId(row.system_id, row.timeline), lsn: parseLsn(row.current_lsn) };
 };
 
-export const queryWalPosition = async (transaction: Knex.Transaction): Promise<QueryWalPositionRow> => {
+export const readQueryWalPosition = async (
+  transaction: Knex.Transaction,
+  walSourceId: string,
+): Promise<WalPosition> => {
   const {
     rows: [row],
   } = await transaction.raw<{ rows: QueryWalPositionRow[] }>(READ_QUERY_WAL_POSITION);
 
-  return row;
+  return { walSourceId, lsn: parseLsn(row.current_lsn) };
 };

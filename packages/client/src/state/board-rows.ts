@@ -59,16 +59,3 @@ export function flattenBoardRows(
 function eagleRow(boardId: string, groupId: string, eagleId: string, depth: number): BoardRow {
   return { kind: 'eagle', rowId: `${boardId}/${groupId}#${eagleId}`, eagleId, depth };
 }
-
-export function eagleIdsInRange(rows: readonly BoardRow[], start: number, end: number): string[] {
-  const ids: string[] = [];
-  const seen = new Set<string>();
-  for (const row of rows.slice(Math.max(0, start), Math.max(0, end))) {
-    if (row.kind !== 'eagle' || seen.has(row.eagleId)) {
-      continue;
-    }
-    seen.add(row.eagleId);
-    ids.push(row.eagleId);
-  }
-  return ids;
-}

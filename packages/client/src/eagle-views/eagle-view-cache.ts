@@ -22,11 +22,10 @@ const bucketOf = (id: string): number => {
 };
 
 export const getCachedEagleView = (cache: EagleViewCache, id: string): CachedEagleView | undefined =>
-  cache.buckets[bucketOf(id)]?.[`$${id}`];
+  cache.buckets[bucketOf(id)]?.[id];
 
 export function* cachedEagleViewEntries(cache: EagleViewCache): IterableIterator<[string, CachedEagleView]> {
-  for (const bucket of Object.values(cache.buckets))
-    for (const [key, value] of Object.entries(bucket)) yield [key.slice(1), value];
+  for (const bucket of Object.values(cache.buckets)) yield* Object.entries(bucket);
 }
 
 export function* changedCachedEagleIds(
@@ -46,7 +45,7 @@ export function* changedCachedEagleIds(
     const ids = new Set([...Object.keys(previous ?? {}), ...Object.keys(current ?? {})]);
     for (const id of ids)
       if (previous?.[id] !== current?.[id]) {
-        yield id.slice(1);
+        yield id;
       }
   }
 }
@@ -60,23 +59,21 @@ export const editEagleViewCache = (
   const copied = new Map<number, Record<string, CachedEagleView>>();
   for (const id of ids) {
     const index = bucketOf(id);
-    const key = `$${id}`;
-    const previous = buckets[index]?.[key];
+    const previous = buckets[index]?.[id];
     const value = edit(id, previous);
     if (value === previous) {
       continue;
     }
     let bucket = copied.get(index);
     if (!bucket) {
-      const dictionary: Record<string, CachedEagleView> = Object.create(null);
-      bucket = Object.assign(dictionary, buckets[index]);
+      bucket = { ...buckets[index] };
       copied.set(index, bucket);
       buckets[index] = bucket;
     }
     if (value === undefined) {
-      delete bucket[key];
+      delete bucket[id];
     } else {
-      bucket[key] = value;
+      bucket[id] = value;
     }
   }
   return copied.size === 0 ? cache : { buckets };

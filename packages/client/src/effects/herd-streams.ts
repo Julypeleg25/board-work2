@@ -20,8 +20,8 @@ import {
   timer,
   throwError,
 } from 'rxjs';
-import { type BoardCountEvent, type BoardResultEvent, boardQuerySchema } from '@herd/contract';
-import { BoardsActions, nextRequestGeneration } from '../state/boards.actions';
+import { boardQuerySchema } from '@herd/contract';
+import { BoardsActions } from '../state/boards.actions';
 import type { BoardSubscriptionRequest } from '../state/boards.selectors';
 import {
   type CountSubscriptionRequest,
@@ -40,92 +40,43 @@ import { getRetryDelayMs } from '../subscriptions/retry-delay.utils';
 import { shouldRetryRequest } from '../subscriptions/retry-policy';
 import { MAX_RETRY_DELAY_MS, NETWORK_RETRY_BASE_MS } from '../subscriptions/retry-defaults';
 import { type ClientFailureLogger, logClientFailureToConsole } from '../diagnostics/client-diagnostics';
-import type { ResilienceOptions, SavedBoardsStorage } from './herd-streams.types';
+import type { SavedBoardsStorage } from './herd-streams.types';
 
-export const withSubscriptionRecovery = <Value>(
-  open: () => Observable<Value>,
-  {
-    baseDelayMs = NETWORK_RETRY_BASE_MS,
-    maxDelayMs = MAX_RETRY_DELAY_MS,
-    random = Math.random,
-  }: ResilienceOptions = {},
-): Observable<Value> => {
-  const delay = (attempt: number) => timer(getRetryDelayMs(attempt - 1, baseDelayMs, maxDelayMs, random));
-  return defer(open).pipe(
+const retryDelay = (attempt: number) =>
+  timer(getRetryDelayMs(attempt - 1, NETWORK_RETRY_BASE_MS, MAX_RETRY_DELAY_MS));
+
+export const withSubscriptionRecovery = <Value>(open: () => Observable<Value>): Observable<Value> =>
+  defer(open).pipe(
     retry({
       resetOnSuccess: true,
-      delay: (error, attempt) => (shouldRetryRequest(error) ? delay(attempt) : throwError(() => error)),
+      delay: (error, attempt) => (shouldRetryRequest(error) ? retryDelay(attempt) : throwError(() => error)),
     }),
-    repeat({ delay: (count) => delay(count) }),
   );
-};
 
 export const boardEventActions = (
   requests$: Observable<readonly BoardSubscriptionRequest[]>,
-  api: Pick<HerdApi, 'boardEvents'> & Partial<Pick<HerdApi, 'reconnected$'>>,
-  resilience: ResilienceOptions = {},
+  api: Pick<HerdApi, 'boardEvents'>,
 ): Observable<Action> => {
   return new Observable<Action>((subscriber) => {
-    const boards = new SubscriptionSet<BoardSubscriptionRequest>(
-      ({ boardId, query, requestGeneration, queryKey }, isCurrent) => {
-        let operationGeneration = 0;
-        const startBoardRequest = () => {
-          operationGeneration = nextRequestGeneration();
-          if (isCurrent()) {
+    const boards = new SubscriptionSet<BoardSubscriptionRequest>(({ boardId, query }) => {
+      const subscription = withSubscriptionRecovery(() => {
+        subscriber.next(BoardsActions.boardStreamStarted({ boardId }));
+        return api.boardEvents(boardId, query);
+      })
+        .pipe(
+          catchError(() => {
             subscriber.next(
-              BoardsActions.boardStreamStarted({
+              BoardsActions.boardStreamFailed({
                 boardId,
-                requestGeneration,
-                queryKey,
-                operationGeneration,
+                message: 'This board could not be loaded. Check the query and your access, then reopen it.',
               }),
             );
-          }
-        };
-        const dispatchBoardEvent = (event: BoardResultEvent) => {
-          if (isCurrent()) {
-            subscriber.next(
-              BoardsActions.boardEventReceived({
-                event,
-                requestGeneration,
-                queryKey,
-                operationGeneration,
-              }),
-            );
-          }
-        };
-        const reopen = api.reconnected$?.pipe(startWith(undefined)) ?? of(undefined);
-        const subscription = reopen
-          .pipe(
-            switchMap(() =>
-              withSubscriptionRecovery(() => {
-                startBoardRequest();
-                return isCurrent() ? api.boardEvents(boardId, query) : EMPTY;
-              }, resilience).pipe(
-                catchError(() => {
-                  if (isCurrent()) {
-                    subscriber.next(
-                      BoardsActions.boardStreamFailed({
-                        boardId,
-                        requestGeneration,
-                        queryKey,
-                        operationGeneration,
-                        message:
-                          'This board could not be loaded. Check the query and your access, then reopen it.',
-                      }),
-                    );
-                  }
-                  return EMPTY;
-                }),
-              ),
-            ),
-          )
-          .subscribe(dispatchBoardEvent);
-        return () => {
-          subscription.unsubscribe();
-        };
-      },
-    );
+            return EMPTY;
+          }),
+        )
+        .subscribe((event) => subscriber.next(BoardsActions.boardEventReceived({ event })));
+      return () => subscription.unsubscribe();
+    });
     const requests = requests$.subscribe((list) => boards.sync(list));
     return () => {
       requests.unsubscribe();
@@ -136,70 +87,29 @@ export const boardEventActions = (
 
 export const countEventActions = (
   requests$: Observable<readonly CountSubscriptionRequest[]>,
-  api: Pick<HerdApi, 'boardCount'> & Partial<Pick<HerdApi, 'reconnected$'>>,
-  resilience: ResilienceOptions = {},
+  api: Pick<HerdApi, 'boardCount'>,
 ): Observable<Action> => {
   return new Observable<Action>((subscriber) => {
-    const counts = new SubscriptionSet<CountSubscriptionRequest>(
-      ({ boardId, query, requestGeneration, queryKey }, isCurrent) => {
-        let operationGeneration = 0;
-        const startCountRequest = () => {
-          operationGeneration = nextRequestGeneration();
-          if (isCurrent()) {
+    const counts = new SubscriptionSet<CountSubscriptionRequest>(({ boardId, query }) => {
+      const subscription = withSubscriptionRecovery(() => {
+        subscriber.next(SavedBoardsActions.countStreamStarted({ boardId }));
+        return api.boardCount(boardId, query);
+      })
+        .pipe(
+          catchError(() => {
             subscriber.next(
-              SavedBoardsActions.countStreamStarted({
+              SavedBoardsActions.countStreamFailed({
                 boardId,
-                requestGeneration,
-                queryKey,
-                operationGeneration,
+                message:
+                  'This count could not be loaded. Reopen the board to check its query and your access.',
               }),
             );
-          }
-        };
-        const dispatchCountEvent = (event: BoardCountEvent) => {
-          if (isCurrent()) {
-            subscriber.next(
-              SavedBoardsActions.countEventReceived({
-                event,
-                requestGeneration,
-                queryKey,
-                operationGeneration,
-              }),
-            );
-          }
-        };
-        const reopen = api.reconnected$?.pipe(startWith(undefined)) ?? of(undefined);
-        const subscription = reopen
-          .pipe(
-            switchMap(() =>
-              withSubscriptionRecovery(() => {
-                startCountRequest();
-                return isCurrent() ? api.boardCount(boardId, query) : EMPTY;
-              }, resilience).pipe(
-                catchError(() => {
-                  if (isCurrent()) {
-                    subscriber.next(
-                      SavedBoardsActions.countStreamFailed({
-                        boardId,
-                        requestGeneration,
-                        queryKey,
-                        operationGeneration,
-                        message:
-                          'This count could not be loaded. Reopen the board to check its query and your access.',
-                      }),
-                    );
-                  }
-                  return EMPTY;
-                }),
-              ),
-            ),
-          )
-          .subscribe(dispatchCountEvent);
-        return () => {
-          subscription.unsubscribe();
-        };
-      },
-    );
+            return EMPTY;
+          }),
+        )
+        .subscribe((event) => subscriber.next(SavedBoardsActions.countEventReceived({ event })));
+      return () => subscription.unsubscribe();
+    });
     const requests = requests$.subscribe((list) => counts.sync(list));
     return () => {
       requests.unsubscribe();
@@ -213,7 +123,6 @@ const persistedBoardSchema = z.object({
   boardId: z.string().min(1),
   rootLabel: z.string(),
   query: boardQuerySchema,
-  open: z.boolean().optional().default(false),
   acknowledgedTotal: z
     .number()
     .refine((value) => Number.isInteger(value) && value >= 0)
@@ -221,13 +130,12 @@ const persistedBoardSchema = z.object({
 });
 
 export const localSavedBoardsStorage = (
-  storage?: Pick<Storage, 'getItem' | 'setItem'>,
   logClientFailure: ClientFailureLogger = logClientFailureToConsole,
 ): SavedBoardsStorage => {
   return {
     load: () => {
       try {
-        const parsed = JSON.parse((storage ?? globalThis.localStorage).getItem(SAVED_BOARDS_KEY) ?? '[]');
+        const parsed = JSON.parse(localStorage.getItem(SAVED_BOARDS_KEY) ?? '[]');
         if (!Array.isArray(parsed)) {
           logClientFailure('storage_read_failed');
           return [];
@@ -246,7 +154,7 @@ export const localSavedBoardsStorage = (
     },
     save: (boards) => {
       try {
-        (storage ?? globalThis.localStorage).setItem(SAVED_BOARDS_KEY, JSON.stringify(boards));
+        localStorage.setItem(SAVED_BOARDS_KEY, JSON.stringify(boards));
       } catch {
         logClientFailure('storage_write_failed');
       }
@@ -275,31 +183,22 @@ export const savedBoardsPersistence = (
 
 export const filterOptionsActions = (
   requests$: Observable<readonly FilterOptionsRequest[]>,
-  api: Pick<HerdApi, 'boardFilterOptions'> & Partial<Pick<HerdApi, 'reconnected$'>>,
-  resilience: ResilienceOptions = {},
+  api: Pick<HerdApi, 'boardFilterOptions'>,
 ): Observable<Action> => {
   return new Observable<Action>((subscriber) => {
     const selections = new SubscriptionSet<FilterOptionsRequest>(
-      ({ key, query }, isCurrent) => {
-        const dispatchFilterOptionsAction = (action: Action) => {
-          if (isCurrent()) subscriber.next(action);
-        };
-        const reopen = api.reconnected$?.pipe(startWith(undefined)) ?? of(undefined);
-        const subscription = reopen
+      ({ key, query }) => {
+        const subscription = withSubscriptionRecovery(() => {
+          subscriber.next(FilterOptionsActions.requested({ selectionKey: key }));
+          return api.boardFilterOptions(query);
+        })
           .pipe(
-            switchMap(() =>
-              withSubscriptionRecovery(() => {
-                dispatchFilterOptionsAction(FilterOptionsActions.requested({ selectionKey: key }));
-                return isCurrent() ? api.boardFilterOptions(query) : EMPTY;
-              }, resilience).pipe(
-                map((options) => FilterOptionsActions.loaded({ selectionKey: key, options })),
-                catchError((error) =>
-                  of(FilterOptionsActions.failed({ selectionKey: key, reason: messageOf(error) })),
-                ),
-              ),
+            map((options) => FilterOptionsActions.loaded({ selectionKey: key, options })),
+            catchError((error) =>
+              of(FilterOptionsActions.failed({ selectionKey: key, reason: messageOf(error) })),
             ),
           )
-          .subscribe(dispatchFilterOptionsAction);
+          .subscribe((action) => subscriber.next(action));
         return () => subscription.unsubscribe();
       },
       (key) => subscriber.next(FilterOptionsActions.released({ selectionKey: key })),
@@ -320,7 +219,6 @@ export const eagleViewActions = (
     HerdApi,
     'entityVersionChanges' | 'fetchEagles' | 'updateEntityVersionSubscriptions' | 'reconnected$' | 'state$'
   >,
-  options: ResilienceOptions = {},
 ): Observable<Action> => {
   return new Observable<Action>((subscriber) => {
     const sync = new EagleVersionSubscriptionSync(api, (action) => subscriber.next(action));
@@ -341,13 +239,11 @@ export const eagleViewActions = (
               return defer(() => api.entityVersionChanges()).pipe(
                 tap({
                   error: (error) => {
-                    sync.streamClosed();
                     subscriber.next(
                       EagleViewsActions.syncFailed({ message: messageOf(error), at: Date.now() }),
                     );
                   },
                   complete: () => {
-                    sync.streamClosed();
                     subscriber.next(
                       EagleViewsActions.syncFailed({
                         message: 'the server ended the stream',
@@ -358,7 +254,10 @@ export const eagleViewActions = (
                 }),
                 finalize(() => sync.streamClosed()),
               );
-            }, options).pipe(catchError(() => EMPTY)),
+            }).pipe(
+              repeat({ delay: retryDelay }),
+              catchError(() => EMPTY),
+            ),
           ),
         )
         .subscribe((changes) => {

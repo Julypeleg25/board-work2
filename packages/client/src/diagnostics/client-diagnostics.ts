@@ -1,41 +1,6 @@
-﻿export type ClientDiagnosticCode =
-  'malformed_count_event' | 'storage_read_failed' | 'storage_write_failed' | 'socket_disposal_failed';
-export interface ClientDiagnostic {
-  readonly code: ClientDiagnosticCode;
-  readonly suppressed: number;
-  readonly failedWrites: number;
-}
-export type ClientDiagnosticSink = (event: ClientDiagnostic) => void;
-export type ClientFailureLogger = (code: ClientDiagnosticCode) => void;
-const DIAGNOSTIC_INTERVAL_MS = 10_000;
-export const consoleDiagnosticSink: ClientDiagnosticSink = (event) =>
-  console.warn('Herd Board diagnostic', event);
+export type ClientFailureCode = 'storage_read_failed' | 'storage_write_failed' | 'socket_disposal_failed';
 
-export const createClientFailureLogger = (
-  sink: ClientDiagnosticSink = consoleDiagnosticSink,
-  now: () => number = Date.now,
-): ClientFailureLogger => {
-  const windows = new Map<
-    ClientDiagnosticCode,
-    { nextAt: number; suppressed: number; failedWrites: number }
-  >();
-  return (code) => {
-    const state = windows.get(code) ?? { nextAt: Number.NEGATIVE_INFINITY, suppressed: 0, failedWrites: 0 };
-    windows.set(code, state);
-    const time = now();
-    if (time < state.nextAt) {
-      state.suppressed += 1;
-      return;
-    }
-    state.nextAt = time + DIAGNOSTIC_INTERVAL_MS;
-    try {
-      sink({ code, suppressed: state.suppressed, failedWrites: state.failedWrites });
-      state.suppressed = 0;
-      state.failedWrites = 0;
-    } catch {
-      state.suppressed += 1;
-      state.failedWrites += 1;
-    }
-  };
-};
-export const logClientFailureToConsole = createClientFailureLogger();
+export type ClientFailureLogger = (code: ClientFailureCode) => void;
+
+export const logClientFailureToConsole: ClientFailureLogger = (code) =>
+  console.warn('Herd Board client failure', code);

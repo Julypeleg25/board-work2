@@ -3,12 +3,12 @@ import type { SqlParameterBinder } from '../../database/sql-parameters';
 
 export const polygonCoordinatesToWkt = (corners: readonly PolygonPoint[]): string => {
   const orderedCorners =
-    corners[0]?.serialNumber !== undefined
+    corners[0].serialNumber !== undefined
       ? [...corners].sort((left, right) => (left.serialNumber ?? 0) - (right.serialNumber ?? 0))
       : corners;
   const coordinates = orderedCorners.map((corner) => `${corner.x} ${corner.y}`);
 
-  if (coordinates.length > 0) coordinates.push(coordinates[0]);
+  coordinates.push(coordinates[0]);
 
   return `POLYGON((${coordinates.join(', ')}))`;
 };

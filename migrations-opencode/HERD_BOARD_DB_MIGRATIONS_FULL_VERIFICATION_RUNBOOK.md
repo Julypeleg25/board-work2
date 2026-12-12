@@ -518,7 +518,6 @@ Reference code uses transaction-visibility positions, not sequence-only cursor. 
 SELECT kind,operation,impact,count(*) FROM board.change_log
 WHERE changed_at >= now()-interval '10 minutes'
 GROUP BY 1,2,3 ORDER BY 1,2,3;
-SELECT * FROM board.change_log_cleanup;
 SELECT last_autovacuum,last_analyze,n_live_tup,n_dead_tup,total_size
 FROM (SELECT last_autovacuum,last_analyze,n_live_tup,n_dead_tup,
  pg_total_relation_size(relid) AS total_size
@@ -676,8 +675,7 @@ Test empty, small, normal and worst credible fan-out including combinations of m
 Reference metric names (verify actual names and labels on target branch):
 
 - `eagles_bff_process_peak_rss_bytes`
-- `eagles_bff_board_query_fetch_duration_seconds`
-- `eagles_bff_entity_version_fetch_duration_seconds`
+- `eagles_bff_query_fetch_duration_seconds`
 - `eagles_bff_database_change_poll_duration_seconds`
 - `eagles_bff_database_change_polls_total`
 
@@ -836,12 +834,11 @@ The reference has four persisted Board tables:
 |---|---|
 | board.eagle_row | All fields in Appendix A |
 | board.change_log | sequence bigserial PK; kind smallint NN; eagle_id text NN; operation char(1) NN; keys text[] NN; transaction_id xid8 NN default pg_current_xact_id(); changed_at timestamptz NN default now(); impact smallint NN default 3; changed_fields text[]; source_table text |
-| board.change_log_cleanup | only_row boolean PK default true CHECK (only_row); highest_deleted_transaction_id bigint NN default 0 |
 | board.eagle_sync_queue | id bigserial PK; eagle_id text NN; queued_at timestamptz NN default now(); failed_attempts int NN default 0 |
 
 Check exact constraints, generated sequences/defaults, singleton watermark initialization and ownership, IDs vs business keys, nullable vs missing fields, retention/cleanup and operation/kind/impact contracts with service. The reference append-only queue is ID-based; the corrected after-commit discovery approach may need a different work representation. Document and verify the corrected contract; do not mistakenly import the alternate branch or require its schema.
 
-Metadata inventory from reference `hasura/metadata/databases/default/tables/`: `tables.yaml` includes `board_change_log.yaml`, `board_change_log_cleanup.yaml`, `board_eagle_row.yaml`, `board_eagle_sync_queue.yaml`. Reference table YAMLs track objects; they do not prove that production needs all objects exposed or has correct permissions and relationships. Inspect actual Hasura metadata and existing source tables before merging. Validate generated GraphQL schema, role/column/row permissions, object/array relationships (including manual mappings, actual FK or non-FK relationship), remote relationships/event triggers if applicable, naming and types, and service direct SQL access separately. Internal queue/log/watermark must not become client-accessible merely due to tracking. Do not add Hasura relationships where the application uses direct SQL and no GraphQL relationship is needed; ensure existing relationships elsewhere remain intact.
+Metadata inventory from reference `hasura/metadata/databases/default/tables/`: `tables.yaml` includes `board_change_log.yaml`, `board_eagle_row.yaml`, `board_eagle_sync_queue.yaml`. Reference table YAMLs track objects; they do not prove that production needs all objects exposed or has correct permissions and relationships. Inspect actual Hasura metadata and existing source tables before merging. Validate generated GraphQL schema, role/column/row permissions, object/array relationships (including manual mappings, actual FK or non-FK relationship), remote relationships/event triggers if applicable, naming and types, and service direct SQL access separately. Internal queue/log/watermark must not become client-accessible merely due to tracking. Do not add Hasura relationships where the application uses direct SQL and no GraphQL relationship is needed; ensure existing relationships elsewhere remain intact.
 
 For every source actual table, verify primary key and any source replacement protocol, actual column types/defaults, membership arrays/JSON, constraints, indexes and grants, regardless of whether the source originates from an ordinary table, view, materialized view or replication process. Source-only tables and columns used by runtime must get the same evidence as flat columns.
 

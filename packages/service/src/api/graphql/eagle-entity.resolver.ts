@@ -5,19 +5,13 @@ import type {
   EntityVersionSubscriptionRequest,
   EagleEntity,
 } from '@herd/contract';
-import { GraphQLError } from 'graphql';
 import type WebSocket from 'ws';
 import { DatabaseQueryFetcher } from '../../database/database-query-fetcher/database-query-fetcher';
 import { EagleEntityRepository } from '../../eagles/entities/eagle-entity.repository';
 import { EntityDataVersionSubscriptions } from '../../eagles/entities/entity-data-version-subscriptions';
-import {
-  EntityVersionStreamAlreadyActiveError,
-  EntityVersionStreamRequiredError,
-} from '../../eagles/entities/entity-data-version-subscriptions.errors';
 import { entityIdsInputSchema, entitySubscriptionChangesInputSchema } from './graphql-input.schemas';
 import { parseGraphQLInput } from './graphql-input.utils';
 import { EntityVersionUpdatesStream } from './entity-version-updates-stream';
-import { ENTITY_VERSION_STREAM_ERROR_CODE } from './graphql.constants';
 
 @Resolver()
 export class EagleEntityResolver {
@@ -28,20 +22,15 @@ export class EagleEntityResolver {
   ) {}
 
   @Query('eaglesByIds')
-  async fetchEaglesByIds(
-    @Args('ids') ids: string[],
-    @Context('queryCancellationSignal') queryCancellationSignal: AbortSignal,
-  ): Promise<EagleEntity[]> {
+  async fetchEaglesByIds(@Args('ids') ids: string[]): Promise<EagleEntity[]> {
     const eagleIds = parseGraphQLInput(entityIdsInputSchema, ids);
 
     if (!eagleIds.length) return [];
 
     return this.databaseQueryFetcher.fetchQueryResult(
+      'eaglesByIds',
       (transaction) => this.entityRepository.fetchEaglesByIds(eagleIds, transaction),
-      {
-        cancellationSignal: queryCancellationSignal,
-        requiredWalPosition: this.entityVersionSubscriptions.getLatestVersionWalPosition(),
-      },
+      { requiredWalPosition: this.entityVersionSubscriptions.getLatestVersionWalPosition() },
     );
   }
 
@@ -52,20 +41,10 @@ export class EagleEntityResolver {
     @Context('webSocket') webSocket: WebSocket,
   ): AsyncIterableIterator<EntityVersionChange[]> {
     const stream = new EntityVersionUpdatesStream(() =>
-      this.entityVersionSubscriptions.closeUpdateStream(webSocket, stream),
+      this.entityVersionSubscriptions.closeUpdateStream(webSocket),
     );
 
-    try {
-      this.entityVersionSubscriptions.openUpdateStream(webSocket, stream);
-    } catch (error) {
-      if (error instanceof EntityVersionStreamAlreadyActiveError) {
-        throw new GraphQLError(error.message, {
-          extensions: { code: ENTITY_VERSION_STREAM_ERROR_CODE.ALREADY_ACTIVE },
-        });
-      }
-
-      throw error;
-    }
+    this.entityVersionSubscriptions.openUpdateStream(webSocket, stream);
 
     return stream;
   }
@@ -83,22 +62,12 @@ export class EagleEntityResolver {
       entityIdsToUnwatch,
     });
 
-    try {
-      const subscribedEntityCount = this.entityVersionSubscriptions.updateSubscribedEntities(
-        webSocket,
-        subscriptionChanges.entitiesToWatch,
-        subscriptionChanges.entityIdsToUnwatch,
-      );
+    const subscribedEntityCount = this.entityVersionSubscriptions.updateSubscribedEntities(
+      webSocket,
+      subscriptionChanges.entitiesToWatch,
+      subscriptionChanges.entityIdsToUnwatch,
+    );
 
-      return { subscribedEntityCount };
-    } catch (error) {
-      if (error instanceof EntityVersionStreamRequiredError) {
-        throw new GraphQLError(error.message, {
-          extensions: { code: ENTITY_VERSION_STREAM_ERROR_CODE.REQUIRED },
-        });
-      }
-
-      throw error;
-    }
+    return { subscribedEntityCount };
   }
 }

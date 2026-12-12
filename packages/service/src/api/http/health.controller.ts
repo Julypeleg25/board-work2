@@ -1,16 +1,14 @@
 import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/common';
 import { DatabaseChangeMonitor } from '../../database/change-log/database-change-monitor';
-import { EagleRowSync } from '../../database/eagle-row-sync/eagle-row-sync';
-import { ChangeLogCleanup } from '../../database/change-log/change-log-cleanup';
+import { DatabaseQueryFetcher } from '../../database/database-query-fetcher/database-query-fetcher';
 import { SERVICE_SHUTDOWN_CONTROLLER } from '../../app/eagles.tokens';
-import type { HealthCheckResponse, DependencyHealthResponse } from './health.controller.types';
+import type { HealthCheckResponse } from './health.controller.types';
 
 @Controller()
 export class HealthController {
   constructor(
     private readonly databaseChangeMonitor: DatabaseChangeMonitor,
-    private readonly eagleRowSync: EagleRowSync,
-    private readonly changeLogCleanup: ChangeLogCleanup,
+    private readonly databaseQueryFetcher: DatabaseQueryFetcher,
     @Inject(SERVICE_SHUTDOWN_CONTROLLER) private readonly serviceShutdownController: AbortController,
   ) {}
 
@@ -31,23 +29,10 @@ export class HealthController {
     if (!this.databaseChangeMonitor.isReady()) {
       throw new ServiceUnavailableException('Database change monitoring is not ready');
     }
+    if (!this.databaseQueryFetcher.getIsReadDatabaseAvailable()) {
+      throw new ServiceUnavailableException('Read database is not available');
+    }
 
     return { status: 'ok' };
-  }
-
-  @Get('health/dependencies')
-  getDependencyHealth(): DependencyHealthResponse {
-    const databaseChangeMonitorHealth = this.databaseChangeMonitor.getHealth();
-    const eagleRowSyncHealth = this.eagleRowSync.getHealth();
-    const isShuttingDown = this.serviceShutdownController.signal.aborted;
-
-    return {
-      isHealthy: !isShuttingDown && databaseChangeMonitorHealth.isHealthy && eagleRowSyncHealth.isHealthy,
-      isShuttingDown,
-      hasWalSourceChanged: this.databaseChangeMonitor.hasWalSourceChanged(),
-      databaseChangeMonitorHealth,
-      eagleRowSyncHealth,
-      changeLogCleanupHealth: this.changeLogCleanup.getHealth(),
-    };
   }
 }

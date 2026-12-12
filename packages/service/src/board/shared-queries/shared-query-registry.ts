@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { Logger } from '@nestjs/common';
 import {
   type BoardCountQuery,
   type BoardQuery,
@@ -11,10 +10,9 @@ import {
   normalizeBoardQuery,
   normalizeSelectionQuery,
 } from '@herd/contract';
-import { createDatabaseReadCancellationError } from '../../database/database-read.errors';
+import { sharedQuerySelectionValueCountMetric } from '../../common/metrics/metrics';
 import type { DatabaseChangeMonitor } from '../../database/change-log/database-change-monitor';
 import type { DatabaseChangeNotification } from '../../database/change-log/change-event.types';
-import type { WalPosition } from '../../database/wal/wal-position.types';
 import type { BoardQueryFetcher } from '../query/board-query-fetcher';
 import type { BoardQueryKind } from '../query/board-query.types';
 import {
@@ -29,10 +27,8 @@ import type { SharedBoardSelections } from './shared-board-selections';
 import type { SharedBoardSelection } from './shared-board-selections.types';
 import { SharedQuery } from './shared-query';
 import type { SharedQueryCounts, SharedQueryDefinition } from './shared-query-registry.types';
-import { serializeQuery } from './shared-query-registry.utils';
+import { countListItems, serializeQuery } from './shared-query-registry.utils';
 import type { SharedQueryContext, SharedQueryResultListener } from './shared-query.types';
-
-const logger = new Logger('SharedQueryRegistry');
 
 export class SharedQueryRegistry {
   private readonly queryChangeNotifier: QueryChangeNotifier;
@@ -47,26 +43,18 @@ export class SharedQueryRegistry {
     private readonly boardQueryFetcher: BoardQueryFetcher,
     databaseChangeMonitor: DatabaseChangeMonitor,
     private readonly sharedBoardSelections: SharedBoardSelections,
-    private readonly shutdownSignal: AbortSignal,
+    shutdownSignal: AbortSignal,
   ) {
     this.queryChangeNotifier = new QueryChangeNotifier();
     this.sharedQueryContext = {
       queryChangeNotifier: this.queryChangeNotifier,
       isQueryFetchAllowed: () => !shutdownSignal.aborted && databaseChangeMonitor.isChangePollingAvailable(),
       getLastNotifiedWalPosition: () => databaseChangeMonitor.getLastNotifiedWalPosition(),
-      logQueryError: (error) =>
-        logger.warn(
-          `Shared query error: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
-        ),
     };
   }
 
   notifyAffectedQueries(notification: DatabaseChangeNotification): void {
     this.queryChangeNotifier.notifyAffectedQueries(notification);
-  }
-
-  invalidateAllQueries(requiredWalPosition: WalPosition): void {
-    for (const query of this.getAllQueries()) query.invalidate(requiredWalPosition);
   }
 
   resumePendingQueryFetches(): void {
@@ -103,6 +91,7 @@ export class SharedQueryRegistry {
     };
 
     return this.subscribeToQuery(
+      'board',
       this.queriesByKind.board,
       sharedSelection,
       listener,
@@ -110,6 +99,7 @@ export class SharedQueryRegistry {
       () => ({
         queryDependencies: getBoardDependencies(normalizedQuery),
         dependencyKeys: getSelectionDependencyKeys(normalizedQuery.selection),
+        getResultItemCount: (boardResult) => Math.min(boardResult.total, boardResult.limit),
         fetchQueryResult: (requiredWalPosition, signal) =>
           this.boardQueryFetcher.fetchBoardResult(normalizedQuery, requiredWalPosition, signal),
       }),
@@ -124,6 +114,7 @@ export class SharedQueryRegistry {
     };
 
     return this.subscribeToQuery(
+      'count',
       this.queriesByKind.count,
       sharedSelection,
       listener,
@@ -148,6 +139,7 @@ export class SharedQueryRegistry {
     };
 
     return this.subscribeToQuery(
+      'filter_options',
       this.queriesByKind.filter_options,
       sharedSelection,
       listener,
@@ -160,6 +152,7 @@ export class SharedQueryRegistry {
 
         return {
           queryDependencies: getFilterOptionsDependencies(normalizedQuery.selection),
+          getResultItemCount: countListItems,
           dependencyKeys: toFilterOptionsDependencyKeys(
             getSelectionDependencyKeys(normalizedQuery.selection),
           ),
@@ -180,6 +173,7 @@ export class SharedQueryRegistry {
   }
 
   private subscribeToQuery<TQueryResult extends NonNullable<unknown>>(
+    queryKind: BoardQueryKind,
     queries: Map<string, SharedQuery<TQueryResult>>,
     sharedSelection: SharedBoardSelection,
     listener: SharedQueryResultListener<TQueryResult>,
@@ -189,23 +183,27 @@ export class SharedQueryRegistry {
     const queryKey = createHash('sha256').update(serializedQuery).digest('base64url');
     const query =
       queries.get(queryKey) ??
-      this.createSharedQuery(queries, queryKey, sharedSelection, createQueryDefinition);
+      this.createSharedQuery(queryKind, queries, queryKey, sharedSelection, createQueryDefinition);
 
     return query.addResultListener(listener);
   }
 
   private createSharedQuery<TQueryResult extends NonNullable<unknown>>(
+    queryKind: BoardQueryKind,
     queries: Map<string, SharedQuery<TQueryResult>>,
     queryKey: string,
     sharedSelection: SharedBoardSelection,
     createQueryDefinition: () => SharedQueryDefinition<TQueryResult>,
   ): SharedQuery<TQueryResult> {
-    if (this.shutdownSignal.aborted) throw createDatabaseReadCancellationError();
-    const { queryDependencies, dependencyKeys, fetchQueryResult } = createQueryDefinition();
+    const { queryDependencies, dependencyKeys, fetchQueryResult, getResultItemCount } =
+      createQueryDefinition();
     const query: SharedQuery<TQueryResult> = new SharedQuery<TQueryResult>(
       {
+        queryKind,
+        queryKey,
         queryDependencies,
         fetchQueryResult,
+        getResultItemCount,
         onDisposed: () => {
           queries.delete(queryKey);
           this.queryChangeNotifier.unregisterQuery(query);
@@ -217,6 +215,10 @@ export class SharedQueryRegistry {
     this.queryChangeNotifier.registerQuery(query, dependencyKeys);
     this.sharedBoardSelections.addSelectionQuery(sharedSelection);
     queries.set(queryKey, query);
+    sharedQuerySelectionValueCountMetric.observe(
+      { kind: queryKind },
+      countListItems(sharedSelection.selection),
+    );
 
     return query;
   }

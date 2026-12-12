@@ -14,7 +14,7 @@ export const missingEagleViewsFeature = createFeature({
     on(EagleViewsActions.viewsMissing, (missingEagleViews, { view, eagleIds }) => {
       let updatedMissingViews = missingEagleViews;
       for (const eagleId of eagleIds) {
-        const viewKey = eagleViewKey(view,eagleId);
+        const viewKey = eagleViewKey(view, eagleId);
         if (missingEagleViews[viewKey]) continue;
         if (updatedMissingViews === missingEagleViews) updatedMissingViews = { ...missingEagleViews };
         updatedMissingViews[viewKey] = true;
@@ -23,8 +23,8 @@ export const missingEagleViewsFeature = createFeature({
     }),
     on(EagleViewsActions.viewsReceived, (missingEagleViews, { views }) => {
       let updatedMissingViews = missingEagleViews;
-      for (const { view,eagleId } of views) {
-        const viewKey = eagleViewKey(view,eagleId);
+      for (const { view, eagleId } of views) {
+        const viewKey = eagleViewKey(view, eagleId);
         if (!missingEagleViews[viewKey]) continue;
         if (updatedMissingViews === missingEagleViews) updatedMissingViews = { ...missingEagleViews };
         delete updatedMissingViews[viewKey];
@@ -33,8 +33,8 @@ export const missingEagleViewsFeature = createFeature({
     }),
     on(EagleViewsActions.changesReceived, (missingEagleViews, { changes }) => {
       let updatedMissingViews = missingEagleViews;
-      for (const { view,eagleId,version } of changes) {
-        const viewKey = eagleViewKey(view,eagleId);
+      for (const { view, eagleId, version } of changes) {
+        const viewKey = eagleViewKey(view, eagleId);
         if ((updatedMissingViews[viewKey] === true) === (version === null)) continue;
         if (updatedMissingViews === missingEagleViews) updatedMissingViews = { ...missingEagleViews };
         if (version === null) updatedMissingViews[viewKey] = true;
@@ -42,10 +42,10 @@ export const missingEagleViewsFeature = createFeature({
       }
       return updatedMissingViews;
     }),
-    on(EagleViewsActions.viewsReleased, (missingEagleViews, { view,eagleIds }) => {
+    on(EagleViewsActions.viewsReleased, (missingEagleViews, { view, eagleIds }) => {
       let updatedMissingViews = missingEagleViews;
       for (const eagleId of eagleIds) {
-        const viewKey = eagleViewKey(view,eagleId);
+        const viewKey = eagleViewKey(view, eagleId);
         if (!missingEagleViews[viewKey]) continue;
         if (updatedMissingViews === missingEagleViews) updatedMissingViews = { ...missingEagleViews };
         delete updatedMissingViews[viewKey];
@@ -57,8 +57,11 @@ export const missingEagleViewsFeature = createFeature({
 });
 
 const selectMissingEagleViewByKey = selectorPerKey((viewKey: string) =>
-  createSelector(missingEagleViewsFeature.selectMissingEagleViewsState, (missingEagleViews) => missingEagleViews[viewKey] === true),
+  createSelector(
+    missingEagleViewsFeature.selectMissingEagleViewsState,
+    (missingEagleViews) => missingEagleViews[viewKey] === true,
+  ),
 );
 
 export const selectIsEagleMissing = (rendererView: EagleView, eagleId: string) =>
-  selectMissingEagleViewByKey(eagleViewKey(rendererView,eagleId));
+  selectMissingEagleViewByKey(eagleViewKey(rendererView, eagleId));

@@ -20,13 +20,9 @@ export const boardQueryInputSchema = boardCountQueryInputSchema.extend({
 
 export const filterOptionsQueryInputSchema = selectionQuerySchema;
 
-const EAGLE_CODE_SEARCH_TEXT_PATTERN = /^[^\u0000\uD800-\uDFFF]*$/u;
 export const eagleCodeSearchInputSchema = z.object({
   ids: z.array(idSchema),
-  text: z
-    .string()
-    .max(LIMITS.maxTextLength)
-    .regex(EAGLE_CODE_SEARCH_TEXT_PATTERN, 'Search text must contain valid Unicode without NUL'),
+  text: z.string().max(LIMITS.maxTextLength),
 });
 
 export const entitySubscriptionChangesInputSchema = z.object({

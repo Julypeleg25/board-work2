@@ -1,30 +1,28 @@
-import { changeKindByCode, changeOperationByCode, queryTypesByImpact } from './change-event.constants';
-import type { ChangeEvent } from './change-event.types';
+import { CHANGE_KIND, CHANGE_OPERATION } from './change-event.constants';
+import type { ChangeEvent, ChangeKind, ChangeOperation } from './change-event.types';
 import type { ChangeLogRow } from './change-log.queries.types';
 
+const changeKinds: ReadonlySet<number> = new Set(Object.values(CHANGE_KIND));
+const changeOperations: ReadonlySet<string> = new Set(Object.values(CHANGE_OPERATION));
+
 export const toChangeEvent = (row: ChangeLogRow): ChangeEvent => {
-  const kind = changeKindByCode.get(row.kind);
-  if (!kind) {
+  if (!changeKinds.has(row.kind)) {
     throw new Error(`Unknown database change kind: ${row.kind}`);
   }
-
-  const operation = changeOperationByCode.get(row.operation);
-  if (!operation) {
+  if (!changeOperations.has(row.operation)) {
     throw new Error(`Unknown database change operation: ${row.operation}`);
   }
 
-  const affectedQueryTypes = queryTypesByImpact.get(row.impact);
-  if (!affectedQueryTypes) {
-    throw new Error(`Unknown database change impact: ${row.impact}`);
-  }
-
   return {
-    kind,
+    kind: row.kind as ChangeKind,
     entityId: row.eagle_id,
-    operation,
+    operation: row.operation as ChangeOperation,
     changeKeys: row.keys,
-    affectedQueryTypes,
+    queryImpact: row.impact,
     changedFields: row.changed_fields,
     sourceTable: row.source_table,
   };
 };
+
+export const isImpactedByChange = (queryImpact: number, change: ChangeEvent): boolean =>
+  (change.queryImpact & queryImpact) !== 0;

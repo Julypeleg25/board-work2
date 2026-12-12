@@ -15,8 +15,6 @@ export interface BoardEntry {
   query: BoardQuery;
   queryKey: string;
   filterOptionsQueryKey: string;
-  requestGeneration: number;
-  operationGeneration?: number;
   result?: BoardResult;
   requestPending: boolean;
   error?: string;
@@ -33,8 +31,8 @@ export const boardsFeature = createFeature({
   name: 'boards',
   reducer: createReducer(
     initialBoardsState,
-    on(BoardsActions.boardOpened, (state, { boardId, rootLabel, query, requestGeneration }) =>
-      Object.hasOwn(state.boards, boardId) || Object.keys(state.boards).length >= MAX_OPEN_BOARDS
+    on(BoardsActions.boardOpened, (state, { boardId, rootLabel, query }) =>
+      state.boards[boardId] || Object.keys(state.boards).length >= MAX_OPEN_BOARDS
         ? state
         : withBoard(state, {
             boardId,
@@ -42,13 +40,12 @@ export const boardsFeature = createFeature({
             query,
             queryKey: boardQueryCacheKey(query),
             filterOptionsQueryKey: getFilterOptionsKey(query),
-            requestGeneration,
             requestPending: true,
             expandedGroupIds: [],
           }),
     ),
-    on(BoardsActions.boardQueryChanged, (state, { boardId, query, requestGeneration }) => {
-      const board = Object.hasOwn(state.boards, boardId) ? state.boards[boardId] : undefined;
+    on(BoardsActions.boardQueryChanged, (state, { boardId, query }) => {
+      const board: BoardEntry | undefined = state.boards[boardId];
       const queryKey = boardQueryCacheKey(query);
       if (!board || board.queryKey === queryKey) {
         return state;
@@ -58,8 +55,6 @@ export const boardsFeature = createFeature({
         query,
         queryKey,
         filterOptionsQueryKey: getFilterOptionsKey(query),
-        requestGeneration,
-        operationGeneration: undefined,
         result: undefined,
         requestPending: true,
         error: undefined,
@@ -67,59 +62,27 @@ export const boardsFeature = createFeature({
       });
     }),
     on(BoardsActions.boardClosed, SavedBoardsActions.boardDeleted, (state, { boardId }) => {
-      if (!Object.hasOwn(state.boards, boardId)) {
+      if (!state.boards[boardId]) {
         return state;
       }
       const { [boardId]: _closed, ...boards } = state.boards;
       return { ...state, boards };
     }),
-    on(
-      BoardsActions.boardStreamStarted,
-      (state, { boardId, requestGeneration, queryKey, operationGeneration }) => {
-        const board = Object.hasOwn(state.boards, boardId) ? state.boards[boardId] : undefined;
-        if (
-          !board ||
-          board.requestGeneration !== requestGeneration ||
-          board.queryKey !== queryKey ||
-          operationGeneration <= (board.operationGeneration ?? -1)
-        ) {
-          return state;
-        }
-        return withBoard(state, {
-          ...board,
-          operationGeneration,
-          requestPending: true,
-          error: undefined,
-        });
-      },
-    ),
-    on(
-      BoardsActions.boardStreamFailed,
-      (state, { boardId, requestGeneration, queryKey, operationGeneration, message }) => {
-        const board = Object.hasOwn(state.boards, boardId) ? state.boards[boardId] : undefined;
-        return board &&
-          board.requestGeneration === requestGeneration &&
-          board.queryKey === queryKey &&
-          board.operationGeneration === operationGeneration
-          ? withBoard(state, { ...board, requestPending: false, error: message })
-          : state;
-      },
-    ),
-    on(
-      BoardsActions.boardEventReceived,
-      (state, { event, requestGeneration, queryKey, operationGeneration }) => {
-        const board = Object.hasOwn(state.boards, event.boardId) ? state.boards[event.boardId] : undefined;
-        return board &&
-          board.requestGeneration === requestGeneration &&
-          board.queryKey === queryKey &&
-          board.operationGeneration === operationGeneration
-          ? withBoard(state, applyEvent(board, event))
-          : state;
-      },
-    ),
+    on(BoardsActions.boardStreamStarted, (state, { boardId }) => {
+      const board: BoardEntry | undefined = state.boards[boardId];
+      return board ? withBoard(state, { ...board, requestPending: true, error: undefined }) : state;
+    }),
+    on(BoardsActions.boardStreamFailed, (state, { boardId, message }) => {
+      const board: BoardEntry | undefined = state.boards[boardId];
+      return board ? withBoard(state, { ...board, requestPending: false, error: message }) : state;
+    }),
+    on(BoardsActions.boardEventReceived, (state, { event }) => {
+      const board: BoardEntry | undefined = state.boards[event.boardId];
+      return board ? withBoard(state, applyEvent(board, event)) : state;
+    }),
     on(BoardsActions.groupToggled, (state, { boardId, groupId }) => {
-      const board = Object.hasOwn(state.boards, boardId) ? state.boards[boardId] : undefined;
-      if (!board?.result || !Object.hasOwn(board.result.groups, groupId)) {
+      const board: BoardEntry | undefined = state.boards[boardId];
+      if (!board?.result?.groups[groupId]) {
         return state;
       }
       const expanded = board.expandedGroupIds.includes(groupId)
@@ -136,7 +99,7 @@ function applyEvent(board: BoardEntry, event: BoardResultEvent): BoardEntry {
     result: event.result,
     requestPending: false,
     error: undefined,
-    expandedGroupIds: board.expandedGroupIds.filter((id) => Object.hasOwn(event.result.groups, id)),
+    expandedGroupIds: board.expandedGroupIds.filter((id) => event.result.groups[id]),
   };
 }
 

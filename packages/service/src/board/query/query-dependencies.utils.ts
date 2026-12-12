@@ -7,11 +7,12 @@ import {
   type Selection,
 } from '@herd/contract';
 import {
-  AFFECTED_QUERY_TYPE,
   CHANGE_KIND,
   CHANGE_OPERATION,
+  QUERY_IMPACT,
 } from '../../database/change-log/change-event.constants';
 import type { ChangeEvent } from '../../database/change-log/change-event.types';
+import { isImpactedByChange } from '../../database/change-log/change-event.utils';
 import { toSelectionKey } from './selection-keys.utils';
 import {
   FILTER_FIELDS,
@@ -21,8 +22,6 @@ import {
   SORT_FIELDS,
 } from './query-dependencies.constants';
 import type { FlatField, LabelSourceTable, QueryDependencies } from './query-dependencies.types';
-
-const flatFields: ReadonlySet<string> = new Set(Object.values(FLAT_FIELD));
 
 export const getSelectionDependencyFields = (selection: Selection): Set<FlatField> => {
   const selectionFields = new Set<FlatField>([FLAT_FIELD.EAGLE_ID]);
@@ -114,22 +113,24 @@ export const getBoardDependencies = (query: BoardQuery): QueryDependencies => {
   return { flatFields: boardFields, selectedLabelIdsBySourceTable, isFilterOptionsQuery: false };
 };
 
-export const doesChangeAffectQuery = (change: ChangeEvent, queryDependencies: QueryDependencies): boolean => {
+export const isQueryAffectedByChange = (
+  change: ChangeEvent,
+  queryDependencies: QueryDependencies,
+): boolean => {
   switch (change.kind) {
     case CHANGE_KIND.SOURCE_ROW:
       return (
-        (change.affectedQueryTypes.includes(AFFECTED_QUERY_TYPE.BOARD) &&
+        (isImpactedByChange(QUERY_IMPACT.BOARD, change) &&
           doesLabelChangeAffectQuery(change, queryDependencies)) ||
-        (change.affectedQueryTypes.includes(AFFECTED_QUERY_TYPE.FILTER_OPTIONS) &&
-          queryDependencies.isFilterOptionsQuery)
+        (isImpactedByChange(QUERY_IMPACT.FILTER_OPTIONS, change) && queryDependencies.isFilterOptionsQuery)
       );
     case CHANGE_KIND.EAGLE:
       return (
-        change.affectedQueryTypes.includes(AFFECTED_QUERY_TYPE.BOARD) &&
-        doesEagleChangeAffectQuery(change, queryDependencies)
+        isImpactedByChange(QUERY_IMPACT.BOARD, change) &&
+        isQueryAffectedByEagleChange(change, queryDependencies)
       );
     case CHANGE_KIND.FINDER_SELECTION:
-      return change.affectedQueryTypes.includes(AFFECTED_QUERY_TYPE.BOARD);
+      return isImpactedByChange(QUERY_IMPACT.BOARD, change);
   }
 };
 
@@ -137,13 +138,13 @@ const doesLabelChangeAffectQuery = (change: ChangeEvent, queryDependencies: Quer
   switch (change.sourceTable) {
     case LABEL_SOURCE_TABLE.WOLF:
     case LABEL_SOURCE_TABLE.HAWK:
-      return doesSelectedLabelChangeAffectQuery(change.sourceTable, change.changeKeys, queryDependencies);
+      return isQueryAffectedBySelectedLabelChange(change.sourceTable, change.changeKeys, queryDependencies);
     default:
       return true;
   }
 };
 
-const doesSelectedLabelChangeAffectQuery = (
+const isQueryAffectedBySelectedLabelChange = (
   sourceTable: LabelSourceTable,
   changeKeys: readonly string[],
   queryDependencies: QueryDependencies,
@@ -152,20 +153,14 @@ const doesSelectedLabelChangeAffectQuery = (
   if (!selectedLabelIds) return false;
 
   const sourceKeyPrefix = toSelectionKey(sourceTable, '');
-  let hasSourceRowKey = false;
 
-  for (const changeKey of changeKeys) {
-    if (!changeKey.startsWith(sourceKeyPrefix)) continue;
-    hasSourceRowKey = true;
-    if (selectedLabelIds.has(changeKey.slice(sourceKeyPrefix.length))) return true;
-  }
-  return !hasSourceRowKey;
+  return changeKeys.some((changeKey) => selectedLabelIds.has(changeKey.slice(sourceKeyPrefix.length)));
 };
 
-const doesEagleChangeAffectQuery = (change: ChangeEvent, queryDependencies: QueryDependencies): boolean => {
+const isQueryAffectedByEagleChange = (change: ChangeEvent, queryDependencies: QueryDependencies): boolean => {
   if (change.operation === CHANGE_OPERATION.DELETE || !change.changedFields) return true;
 
-  return change.changedFields.some(
-    (changedField) => !flatFields.has(changedField) || queryDependencies.flatFields.has(changedField as FlatField),
+  return change.changedFields.some((changedField) =>
+    queryDependencies.flatFields.has(changedField as FlatField),
   );
 };

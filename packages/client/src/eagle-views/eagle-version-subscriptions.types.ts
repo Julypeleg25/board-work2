@@ -1,5 +1,9 @@
 import type { EagleView } from './eagle-views.constants';
-import type { EagleViewData, EagleViewRef, EntityVersionViewSubscriptionRequest } from '../models/eagle-views';
+import type {
+  EagleViewData,
+  EagleViewRef,
+  EntityVersionViewSubscriptionRequest,
+} from '../models/eagle-views';
 
 export interface FetchedViews {
   views: EagleViewData[];
@@ -16,6 +20,6 @@ export interface EntityVersionSubscriptionApi {
   updateEntityVersionSubscriptions(
     viewsToWatch: readonly EntityVersionViewSubscriptionRequest[],
     viewsToUnwatch: readonly EagleViewRef[],
-    signal?: AbortSignal,
-  ): Promise<number>;
+    signal: AbortSignal,
+  ): Promise<void>;
 }

@@ -1,9 +1,14 @@
+import { subscriptionUpdateSentCountMetric } from '../../common/metrics/metrics';
+
 export abstract class SubscriptionStream<TUpdate extends object> implements AsyncIterableIterator<TUpdate> {
   private resolveNextUpdate?: (result: IteratorResult<TUpdate, undefined>) => void;
 
   private isClosed = false;
 
-  constructor(private readonly onClose: () => void) {}
+  constructor(
+    private readonly updateKind: string,
+    private readonly onClose: () => void,
+  ) {}
 
   protected abstract getNextUpdate(): TUpdate | undefined;
 
@@ -13,11 +18,9 @@ export abstract class SubscriptionStream<TUpdate extends object> implements Asyn
     const resolveNextUpdate = this.resolveNextUpdate;
     if (!resolveNextUpdate) return;
 
-    const update = this.getNextUpdate();
-    if (!update) return;
-
     this.resolveNextUpdate = undefined;
-    resolveNextUpdate({ value: update, done: false });
+    subscriptionUpdateSentCountMetric.inc({ kind: this.updateKind });
+    resolveNextUpdate({ value: this.getNextUpdate()!, done: false });
   }
 
   async next(): Promise<IteratorResult<TUpdate, undefined>> {
@@ -28,6 +31,8 @@ export abstract class SubscriptionStream<TUpdate extends object> implements Asyn
     const update = this.getNextUpdate();
 
     if (update) {
+      subscriptionUpdateSentCountMetric.inc({ kind: this.updateKind });
+
       return { value: update, done: false };
     }
 

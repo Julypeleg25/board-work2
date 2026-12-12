@@ -1,6 +1,5 @@
 import { z as zod } from 'zod';
-import { isSourceEntityId } from './source-id.utils';
-import { LIMITS } from './validation.constants';
+import { LIMITS, MAX_SOURCE_ID_CHARACTERS } from './validation.constants';
 import { BlockedState } from '../board-query.constants';
 import { HerdMode, GroupOption, HerdEnvironment, SortDirection, SortOption } from '../board-options.constants';
 
@@ -11,15 +10,6 @@ const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\
 
 const postgresInteger = zod.number().int().min(-2_147_483_648).max(2_147_483_647);
 
-const isPostgresTimestamp = (value: string): boolean => {
-  if (!ISO_WITH_OFFSET.test(value) || Number.isNaN(Date.parse(value))) {
-    return false;
-  }
-  const [year, month, day] = value.slice(0, 10).split('-').map(Number);
-  const calendar = new Date(0);
-  calendar.setUTCFullYear(year, month - 1, day);
-  return year > 0 && calendar.getUTCMonth() === month - 1 && calendar.getUTCDate() === day;
-};
 
 const groupOptionSchema = zod.enum(GroupOption);
 
@@ -32,10 +22,8 @@ const groupBySchema = zod
 
 export const idSchema = zod
   .string()
-  .refine(
-    isSourceEntityId,
-    'source identifiers must contain 1 to 255 Unicode characters, with no NUL or unpaired surrogates',
-  );
+  .min(1, 'source identifiers must not be empty')
+  .max(MAX_SOURCE_ID_CHARACTERS, `source identifiers are longer than ${MAX_SOURCE_ID_CHARACTERS} characters`);
 const text = (name: string) =>
   zod.string().max(LIMITS.maxTextLength, `${name} is longer than ${LIMITS.maxTextLength} characters`);
 const valueList = <ItemSchema extends zod.ZodType>(itemSchema: ItemSchema) => zod.array(itemSchema).nullish();
@@ -121,7 +109,7 @@ export const filtersSchema = zod
         (value) =>
           !value?.length ||
           (value.length === 1 && (value[0] === 'true' || value[0] === 'false')) ||
-          (value.length === 2 && value.every(isPostgresTimestamp)),
+          (value.length === 2 && value.every((time) => ISO_WITH_OFFSET.test(time))),
         "filters.latestEventAt must be ['true'], ['false'] or two ISO times with an offset",
       ),
     remark: text('filters.remark').nullish(),

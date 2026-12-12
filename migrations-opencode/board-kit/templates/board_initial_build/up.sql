@@ -61,10 +61,8 @@ BEGIN
   DELETE FROM board.eagle_sync_queue
    WHERE id IN (SELECT id FROM board.eagle_sync_queue FOR UPDATE SKIP LOCKED);
 
-  -- No change-log row was written. A service that is already polling is told through the path it has for unread
-  -- rows that are gone: it drops every result and fetches again.
-  UPDATE board.change_log_cleanup
-     SET highest_deleted_transaction_id = greatest(highest_deleted_transaction_id, pg_current_xact_id()::text::bigint);
+  -- No change-log row was written, so a service that is already polling is not told about these rows: restart it
+  -- after this migration.
 
   SELECT missing, extra INTO missing_rows, leftover_rows FROM board.missing_and_leftover_rows();
   IF missing_rows <> 0 OR leftover_rows <> 0 THEN

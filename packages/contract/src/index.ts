@@ -7,7 +7,6 @@ export type * from './models/filter-options';
 export type * from './models/entities';
 
 export * from './validation/validation.constants';
-export * from './validation/source-id.utils';
 export * from './validation/board-query.schemas';
 
 export * from './query/board-query.utils';

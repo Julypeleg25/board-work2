@@ -99,11 +99,7 @@ export const compareValues = (left: SortableScalar, right: SortableScalar): numb
 
 export const stringifyWithSortedKeys = (value: unknown): string => {
   if (value === null || typeof value !== 'object') {
-    const serializedValue = JSON.stringify(value);
-    if (serializedValue === undefined) {
-      throw new TypeError('Cannot serialize an unsupported primitive as JSON');
-    }
-    return serializedValue;
+    return JSON.stringify(value);
   }
   if (Array.isArray(value)) {
     return `[${Array.from(value, stringifyWithSortedKeys).join(',')}]`;

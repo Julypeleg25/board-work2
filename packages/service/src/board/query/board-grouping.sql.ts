@@ -2,18 +2,17 @@ import { GroupOption, SortDirection, SortOption } from '@herd/contract';
 import type { Selection, Sort } from '@herd/contract';
 import { getGroupFields } from './query-dependencies.utils';
 import { GROUP_FIELDS, SORT_FIELDS } from './query-dependencies.constants';
-import type { BoardRowSqlAlias } from './board-query.types';
 import type { SqlParameterBinder } from '../../database/sql-parameters';
 import { SELECTED_GROUP_LABEL_CTE_NAMES } from './board-query.constants';
 
-export const buildEagleSortSql = (sort: Sort, alias: BoardRowSqlAlias = 'eagle_row'): string => {
+export const buildEagleSortSql = (sort: Sort): string => {
   const sortDirection = sort.direction === SortDirection.DESC ? 'DESC' : 'ASC';
 
   if (sort.field === SortOption.EAGLE_ID) {
-    return `${alias}.eagle_id ${sortDirection}`;
+    return `board_row.eagle_id ${sortDirection}`;
   }
 
-  return `${alias}.${SORT_FIELDS[sort.field]} ${sortDirection} NULLS LAST, ${alias}.eagle_id ASC`;
+  return `board_row.${SORT_FIELDS[sort.field]} ${sortDirection} NULLS LAST, board_row.eagle_id ASC`;
 };
 
 const buildCombinedGroupNameSql = (namesColumn: string): string =>

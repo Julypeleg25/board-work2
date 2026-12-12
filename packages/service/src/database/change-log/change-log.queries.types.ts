@@ -6,9 +6,5 @@ export interface ChangeLogRow {
   readonly impact: number;
   readonly changed_fields: string[] | null;
   readonly source_table: string | null;
-}
-
-export interface ChangeLogReadStateRow {
-  readonly read_position: string;
-  readonly has_missed_changes: boolean;
+  readonly detection_delay_seconds: number;
 }

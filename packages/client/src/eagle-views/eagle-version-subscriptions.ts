@@ -26,7 +26,6 @@ export class EagleVersionSubscriptionSync {
   private readonly pendingEagleViewFetches = new Map<EagleView, Map<string, boolean>>();
   private readonly failedFetchRetryTimes = new Map<string, number>();
   private streamSession?: AbortController;
-  private isDisposed = false;
   private hasFatalFailure = false;
   private watchMutationPending = false;
   private watchMutationFailures = 0;
@@ -44,7 +43,6 @@ export class EagleVersionSubscriptionSync {
     cachedEagleViews: EagleViewsState,
     missingEagleViews: Readonly<MissingEagleViewsState>,
   ): void {
-    if (this.isDisposed) return;
     const viewportMembershipChanged = requiredEagleViews !== this.requiredEagleViews;
     let synchronizationNeeded =
       viewportMembershipChanged || missingEagleViews !== this.missingEagleViews || !this.cachedEagleViews;
@@ -83,7 +81,6 @@ export class EagleVersionSubscriptionSync {
   }
 
   changesReceived(changes: readonly EagleViewChange[]): void {
-    if (this.isDisposed || !this.streamSession || this.streamSession.signal.aborted) return;
     const requiredViewChanges = changes.filter(({ view, eagleId }) =>
       this.requiredEagleViews.get(view)?.has(eagleId),
     );
@@ -98,7 +95,6 @@ export class EagleVersionSubscriptionSync {
   }
 
   streamOpened(): void {
-    if (this.isDisposed || (this.streamSession && !this.streamSession.signal.aborted)) return;
     this.streamSession = new AbortController();
     this.scheduleSynchronization();
   }
@@ -120,23 +116,15 @@ export class EagleVersionSubscriptionSync {
 
   dispose(): void {
     this.streamClosed();
-    this.isDisposed = true;
     this.requiredEagleViews = new Map();
     this.cachedEagleViews = undefined;
     this.missingEagleViews = {};
   }
 
   private synchronizeEagleViews(): void {
-    const streamSession = this.streamSession;
+    const streamSession = this.streamSession!;
     const cachedEagleViews = this.cachedEagleViews;
-    if (
-      this.isDisposed ||
-      this.hasFatalFailure ||
-      !streamSession ||
-      streamSession.signal.aborted ||
-      !cachedEagleViews
-    )
-      return;
+    if (!cachedEagleViews) return;
     const currentTime = Date.now();
     const viewsToUnwatch: EagleViewRef[] = [];
     for (const subscribedView of this.acknowledgedEagleViews.values()) {
@@ -193,13 +181,7 @@ export class EagleVersionSubscriptionSync {
     if (!pendingFetches) this.pendingEagleViewFetches.set(rendererView, (pendingFetches = new Map()));
     for (const eagleId of eagleIds) pendingFetches.set(eagleId, true);
     this.api.fetchEagles(rendererView, eagleIds, (fetchedEagleIds, fetchedViews) => {
-      if (
-        this.streamSession !== streamSession ||
-        streamSession.signal.aborted ||
-        this.isDisposed ||
-        this.hasFatalFailure
-      )
-        return;
+      if (streamSession.signal.aborted || this.hasFatalFailure) return;
       this.publishFetchedEagleViews(rendererView, fetchedEagleIds, fetchedViews);
     });
   }
@@ -254,7 +236,6 @@ export class EagleVersionSubscriptionSync {
     this.watchMutationPending = true;
     try {
       await this.api.updateEntityVersionSubscriptions(viewsToWatch, viewsToUnwatch, streamSession.signal);
-      if (this.streamSession !== streamSession || streamSession.signal.aborted || this.isDisposed) return;
       for (const viewToUnwatch of viewsToUnwatch)
         this.acknowledgedEagleViews.delete(eagleViewKey(viewToUnwatch.view, viewToUnwatch.eagleId));
       for (const viewToWatch of viewsToWatch)
@@ -262,16 +243,14 @@ export class EagleVersionSubscriptionSync {
       this.watchMutationFailures = 0;
       this.watchMutationRetryAt = 0;
     } catch (mutationError) {
-      if (this.streamSession !== streamSession || this.isDisposed || isCancelledRequest(mutationError))
-        return;
+      if (isCancelledRequest(mutationError)) return;
       this.reportSynchronizationFailure(mutationError);
       if (isDefiniteWatchRejection(mutationError) && !this.hasFatalFailure) {
         this.watchMutationRetryAt =
-          Date.now() +
-          Math.min(MAX_RETRY_DELAY_MS, WATCH_RETRY_BASE_MS * 2 ** Math.min(this.watchMutationFailures++, 16));
+          Date.now() + Math.min(MAX_RETRY_DELAY_MS, WATCH_RETRY_BASE_MS * 2 ** this.watchMutationFailures++);
       }
     } finally {
-      if (this.streamSession === streamSession && !streamSession.signal.aborted) {
+      if (!streamSession.signal.aborted) {
         this.watchMutationPending = false;
         this.scheduleSynchronization();
       }
@@ -298,7 +277,6 @@ export class EagleVersionSubscriptionSync {
 
   private scheduleSynchronization(runAt = Date.now()): void {
     if (
-      this.isDisposed ||
       this.hasFatalFailure ||
       !this.streamSession ||
       this.streamSession.signal.aborted ||

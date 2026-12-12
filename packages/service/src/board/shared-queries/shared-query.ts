@@ -1,4 +1,12 @@
+import { Logger } from '@nestjs/common';
 import deepEqual from 'fast-deep-equal';
+import { getErrorInfo } from '../../common/logging/error-info.utils';
+import {
+  sharedQueryFetchCountMetric,
+  sharedQueryRefreshDurationMetric,
+  sharedQueryResultItemCountMetric,
+} from '../../common/metrics/metrics';
+import { MILLISECONDS_PER_SECOND } from '../../common/time.constants';
 import { getRequiredWalPosition, hasReachedWalPosition } from '../../database/wal/wal-position.utils';
 import type { WalPosition } from '../../database/wal/wal-position.types';
 import type { QueryDependencies } from '../query/query-dependencies.types';
@@ -11,6 +19,8 @@ import type {
   SharedQueryResultListener,
 } from './shared-query.types';
 
+const logger = new Logger('SharedQuery');
+
 export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements ChangeNotifiedQuery {
   private readonly resultListeners = new Set<SharedQueryResultListener<TQueryResult>>();
   private latestResult?: TQueryResult;
@@ -18,6 +28,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
   private lastFetchedQueryWalPosition?: WalPosition;
   private fetchAbortController?: AbortController;
   private fetchRetryTimer?: NodeJS.Timeout;
+  private invalidatedAt?: number;
   private isDisposed = false;
 
   constructor(
@@ -40,14 +51,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
   addResultListener(listener: SharedQueryResultListener<TQueryResult>): () => void {
     this.resultListeners.add(listener);
 
-    try {
-      if (this.latestResult !== undefined) {
-        listener(this.latestResult);
-      }
-    } catch (error) {
-      this.removeResultListener(listener);
-      throw error;
-    }
+    if (this.latestResult !== undefined) listener(this.latestResult);
 
     this.fetchIfRequired();
 
@@ -55,6 +59,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
   }
 
   invalidate(requiredWalPosition: WalPosition): void {
+    this.invalidatedAt ??= performance.now();
     this.requiredWalPosition = getRequiredWalPosition(this.requiredWalPosition, requiredWalPosition);
     this.fetchIfRequired();
   }
@@ -64,14 +69,10 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
   }
 
   dispose(): void {
-    if (this.isDisposed) return;
-
     this.isDisposed = true;
     clearTimeout(this.fetchRetryTimer);
-    this.fetchRetryTimer = undefined;
     this.fetchAbortController?.abort();
     this.resultListeners.clear();
-    this.latestResult = undefined;
     this.options.onDisposed();
   }
 
@@ -83,7 +84,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
     if (this.isDisposed || this.fetchAbortController || this.fetchRetryTimer || !this.isFetchRequired) return;
     if (!this.context.isQueryFetchAllowed()) return;
 
-    this.fetchAndProcessResult().catch((error) => this.context.logQueryError(error));
+    void this.fetchAndProcessResult();
   }
 
   private retryFailedFetchAfterDelay(): void {
@@ -103,6 +104,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
 
     const abortController = new AbortController();
     this.fetchAbortController = abortController;
+    const fetchStartedAt = performance.now();
 
     try {
       const fetchResult = await this.options.fetchQueryResult(
@@ -110,12 +112,20 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
         abortController.signal,
       );
 
-      if (!abortController.signal.aborted) this.onQueryResultFetched(fetchResult);
+      this.onQueryResultFetched(fetchResult);
     } catch (error) {
       if (abortController.signal.aborted || !this.context.isQueryFetchAllowed()) return;
 
       this.retryFailedFetchAfterDelay();
-      this.context.logQueryError(error);
+      logger.warn({
+        message: 'Shared query fetch failed',
+        queryKind: this.options.queryKind,
+        queryKey: this.options.queryKey,
+        listenerCount: this.resultListeners.size,
+        durationMs: Math.round(performance.now() - fetchStartedAt),
+        retryDelayMs: FAILED_FETCH_RETRY_DELAY_MS,
+        error: getErrorInfo(error),
+      });
     } finally {
       this.fetchAbortController = undefined;
       this.fetchIfRequired();
@@ -127,34 +137,38 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
       fetchResult.dependencyKeys &&
       this.context.queryChangeNotifier.updateDependencyKeys(this, fetchResult.dependencyKeys)
     ) {
-      const lastNotifiedWalPosition = this.context.getLastNotifiedWalPosition();
-
-      if (lastNotifiedWalPosition) {
-        this.requiredWalPosition = getRequiredWalPosition(this.requiredWalPosition, lastNotifiedWalPosition);
-      }
+      this.requiredWalPosition = getRequiredWalPosition(
+        this.requiredWalPosition,
+        this.context.getLastNotifiedWalPosition()!,
+      );
     }
     const hasResultChanged =
       this.latestResult === undefined || !deepEqual(this.latestResult, fetchResult.queryResult);
+    let refreshDurationSeconds: number | undefined;
+
     if (hasReachedWalPosition(fetchResult.readWalPosition, this.requiredWalPosition)) {
       this.requiredWalPosition = undefined;
+      refreshDurationSeconds =
+        this.invalidatedAt === undefined
+          ? undefined
+          : (performance.now() - this.invalidatedAt) / MILLISECONDS_PER_SECOND;
+      this.invalidatedAt = undefined;
     }
 
     this.lastFetchedQueryWalPosition = fetchResult.queryWalPosition;
 
+    const kind = this.options.queryKind;
+    const itemCount = this.options.getResultItemCount?.(fetchResult.queryResult);
+
+    sharedQueryFetchCountMetric.inc({ kind, outcome: hasResultChanged ? 'changed' : 'unchanged' });
+    if (itemCount !== undefined) sharedQueryResultItemCountMetric.observe({ kind }, itemCount);
+    if (refreshDurationSeconds !== undefined) {
+      sharedQueryRefreshDurationMetric.observe({ kind }, refreshDurationSeconds);
+    }
+
     if (!hasResultChanged) return;
 
     this.latestResult = fetchResult.queryResult;
-    this.notifyResultListeners(fetchResult.queryResult);
-  }
-
-  private notifyResultListeners(queryResult: TQueryResult): void {
-    for (const listener of this.resultListeners) {
-      try {
-        listener(queryResult);
-      } catch (error) {
-        this.removeResultListener(listener);
-        this.context.logQueryError(error);
-      }
-    }
+    for (const listener of this.resultListeners) listener(fetchResult.queryResult);
   }
 }

@@ -35,7 +35,7 @@ import { connectionFeature } from '../connection/connection.state';
 import { missingEagleViewsFeature } from '../eagle-views/missing-eagle-views.state';
 import { createHerdSocket, type HerdSocket } from '../transport/herd-socket';
 import { HerdApi } from '../transport/herd-api';
-import { createClientFailureLogger } from '../diagnostics/client-diagnostics';
+import { logClientFailureToConsole } from '../diagnostics/client-diagnostics';
 import type { HerdBoardConfig } from './provide-herd-board.types';
 export type { HerdBoardConfig } from './provide-herd-board.types';
 
@@ -85,15 +85,14 @@ export function provideHerdBoard(config: HerdBoardConfig): EnvironmentProviders 
     { provide: HERD_BOARD_CONFIG, useValue: config },
     {
       provide: HERD_SAVED_BOARDS_STORAGE,
-      useFactory: () =>
-        localSavedBoardsStorage(undefined, createClientFailureLogger(inject(HERD_BOARD_CONFIG).diagnostics)),
+      useFactory: () => localSavedBoardsStorage(inject(HERD_BOARD_CONFIG).logClientFailure),
     },
     {
       provide: HERD_SOCKET,
       useFactory: () => {
         const config = inject(HERD_BOARD_CONFIG);
         const socket = createHerdSocket(config.url);
-        const logClientFailure = createClientFailureLogger(config.diagnostics);
+        const logClientFailure = config.logClientFailure ?? logClientFailureToConsole;
         inject(DestroyRef).onDestroy(() => {
           void socket.dispose().catch(() => logClientFailure('socket_disposal_failed'));
         });

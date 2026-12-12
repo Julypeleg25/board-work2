@@ -26,7 +26,7 @@ Hasura CLI project (config v3, Hasura v2) that installs the board objects onto a
 
 ## Metadata
 
-`metadata/` tracks the four board tables (`change_log`, `change_log_cleanup`, `eagle_row`, `eagle_sync_queue`) on
+`metadata/` tracks the three board tables (`change_log`, `eagle_row`, `eagle_sync_queue`) on
 the `default` source, which connects through `HASURA_GRAPHQL_DATABASE_URL`. No permissions are defined, so only
 the admin role can query them, and there are no relationships: the board tables have no foreign keys. The board
 views and the source tables are not tracked.

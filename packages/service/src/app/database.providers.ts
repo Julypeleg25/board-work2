@@ -3,20 +3,18 @@ import { SERVICE_CONFIG } from '../config/config.tokens';
 import type { ServiceConfig } from '../config/service-config.types';
 import { createDatabasePool } from '../database/database-pool.factory';
 import {
+  CHANGE_MONITOR_STATEMENT_TIMEOUT_MS,
   DATABASE_POOL_NAMES,
   MAX_CHANGE_MONITOR_CONNECTIONS,
   MAX_WRITE_CONNECTIONS,
 } from '../database/database-pool.constants';
-import {
-  DATABASE_WRITE_SHUTDOWN_CONTROLLER,
-  DATABASE_CHANGE_MONITOR_POOL,
-  DATABASE_READ_POOL,
-  DATABASE_WRITE_POOL,
-} from './database.tokens';
+import { SYNC_STATEMENT_TIMEOUT_MS } from '../database/eagle-row-sync/eagle-row-sync.constants';
+import { DATABASE_CHANGE_MONITOR_POOL, DATABASE_READ_POOL, DATABASE_WRITE_POOL } from './database.tokens';
+import { SERVICE_SHUTDOWN_CONTROLLER } from './eagles.tokens';
 
 export const DATABASE_PROVIDERS: Provider[] = [
   {
-    provide: DATABASE_WRITE_SHUTDOWN_CONTROLLER,
+    provide: SERVICE_SHUTDOWN_CONTROLLER,
     useFactory: () => new AbortController(),
   },
   {
@@ -33,30 +31,28 @@ export const DATABASE_PROVIDERS: Provider[] = [
   },
   {
     provide: DATABASE_CHANGE_MONITOR_POOL,
-    inject: [SERVICE_CONFIG],
-    useFactory: ({ database }: ServiceConfig) =>
+    inject: [SERVICE_CONFIG, SERVICE_SHUTDOWN_CONTROLLER],
+    useFactory: ({ database }: ServiceConfig, serviceShutdownController: AbortController) =>
       createDatabasePool({
         url: database.primaryUrl,
         maxConnections: MAX_CHANGE_MONITOR_CONNECTIONS,
         acquireTimeoutMs: database.acquireTimeoutMs,
-        statementTimeoutMs: database.changeMonitorStatementTimeoutMs,
+        statementTimeoutMs: CHANGE_MONITOR_STATEMENT_TIMEOUT_MS,
         applicationName: DATABASE_POOL_NAMES.CHANGE_MONITOR,
+        shutdownSignal: serviceShutdownController.signal,
       }),
   },
   {
     provide: DATABASE_WRITE_POOL,
-    inject: [SERVICE_CONFIG, DATABASE_WRITE_SHUTDOWN_CONTROLLER],
-    useFactory: (
-      { database, eagleRowSync }: ServiceConfig,
-      databaseWriteShutdownController: AbortController,
-    ) =>
+    inject: [SERVICE_CONFIG, SERVICE_SHUTDOWN_CONTROLLER],
+    useFactory: ({ database }: ServiceConfig, serviceShutdownController: AbortController) =>
       createDatabasePool({
         url: database.primaryUrl,
         maxConnections: MAX_WRITE_CONNECTIONS,
         acquireTimeoutMs: database.acquireTimeoutMs,
-        statementTimeoutMs: eagleRowSync.statementTimeoutMs,
+        statementTimeoutMs: SYNC_STATEMENT_TIMEOUT_MS,
         applicationName: DATABASE_POOL_NAMES.WRITE,
-        shutdownSignal: databaseWriteShutdownController.signal,
+        shutdownSignal: serviceShutdownController.signal,
       }),
   },
 ];

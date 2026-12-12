@@ -1,6 +1,6 @@
-import { normalizeSelection, type Selection } from '@herd/contract';
+import { createHash } from 'node:crypto';
+import { normalizeSelection, stringifyWithSortedKeys, type Selection } from '@herd/contract';
 import type { SharedBoardSelection } from './shared-board-selections.types';
-import { getSelectionHash } from './shared-board-selections.utils';
 
 export class SharedBoardSelections {
   private readonly selectionsByHash = new Map<string, SharedBoardSelection>();
@@ -11,10 +11,16 @@ export class SharedBoardSelections {
 
   getOrCreateSelection(selection: Selection): SharedBoardSelection {
     const normalizedSelection = normalizeSelection(selection);
-    const selectionHash = getSelectionHash(normalizedSelection);
+    const selectionHash = createHash('sha256')
+      .update(stringifyWithSortedKeys(normalizedSelection))
+      .digest('base64url');
 
     return (
-      this.selectionsByHash.get(selectionHash) ?? this.createSelection(normalizedSelection, selectionHash)
+      this.selectionsByHash.get(selectionHash) ?? {
+        selectionHash,
+        selection: normalizedSelection,
+        queryCount: 0,
+      }
     );
   }
 
@@ -29,9 +35,5 @@ export class SharedBoardSelections {
     sharedSelection.queryCount -= 1;
 
     if (!sharedSelection.queryCount) this.selectionsByHash.delete(sharedSelection.selectionHash);
-  }
-
-  private createSelection(selection: Selection, selectionHash: string): SharedBoardSelection {
-    return { selectionHash, selection, queryCount: 0 };
   }
 }
