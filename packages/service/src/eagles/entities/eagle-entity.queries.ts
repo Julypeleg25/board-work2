@@ -1,4 +1,3 @@
-/** Unified entity content; joins are restricted to requested IDs. */
 export const EAGLE_ENTITY_DATA_SQL = `
  SELECT eagle_row.id,jsonb_build_object(
  'id',eagle_row.id,

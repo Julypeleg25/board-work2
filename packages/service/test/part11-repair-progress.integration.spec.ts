@@ -55,7 +55,6 @@ describe('Part 11 durable repair progress', () => {
     expect(partial.done_at).toBe(null);
     expect(partial.eagle_ids).toEqual(original.eagle_ids);
     expect(partial.scope_keys).toEqual(original.scope_keys);
-    // An old worker cannot discard new progress by replacing the list with its own remainder.
     await expect(
       db.raw('UPDATE board.queued_row_refresh SET eagle_ids=eagle_ids[51:] WHERE id=?', [id]),
     ).rejects.toMatchObject({ code: '55000' });

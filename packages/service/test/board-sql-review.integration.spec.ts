@@ -2,10 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Knex } from 'knex';
 import { createTestKnex, ID, loadHerdFixture } from './fixtures/herd-fixture';
 
-/**
- * Phase 8 review fixes in the board SQL (db/board/10, 11): the elephant trigger's symmetric difference (SQL-P2-3), the pelt change rows' inline limit and fail-open guard (O-P1-5), and the
- * re-runnable trigger install (O-P1-4).
- */
 const db = createTestKnex();
 
 beforeAll(async () => {
@@ -35,7 +31,6 @@ describe('board SQL review fixes', () => {
     const seq = await maxSeq();
     const repair = await maxRepair();
     await db.transaction(async (trx) => {
-      // limit 1: re-projecting all listed eagles (e1, e3, e2) would be queued as oversize instead
       await trx.raw(`SET LOCAL board.inline_limit = '1'`);
       await trx.raw(`UPDATE herd.elephant SET "eagleIds" = ? WHERE id = ?`, [[ID.e1, ID.e3, ID.e2], ID.el1]);
     });
@@ -87,16 +82,13 @@ describe('board SQL review fixes', () => {
       'SELECT eagle_id::text, impact FROM board.change_log WHERE seq > ?::bigint ORDER BY eagle_id',
       [seq],
     );
-    expect(await viewToken(ID.e1)).toBe(before); // the projection is unchanged: only the VIEW signal tells cards
+    expect(await viewToken(ID.e1)).toBe(before);
     expect(rows).toEqual(affectedEagles.map(({ id }) => ({ eagle_id: id, impact: 2 })));
   });
 
-  /** Calls of a board function made by `statement`, counted within one transaction (audit A10 gates). */
   async function callsDuring(fn: string, statement: string, bindings: string[] = []): Promise<number> {
     return db.transaction(async (trx) => {
       await trx.raw(`SET LOCAL track_functions = 'pl'`);
-      // the "xact" counter can still hold unflushed calls of earlier transactions on this connection (PG15+ flushes
-      // pending statistics at most once a second): measure the difference around the statement
       const calls = async () =>
         Number(
           (

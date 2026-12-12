@@ -1,5 +1,3 @@
-// The freshness fence (§7.4) on a real PostgreSQL 14 primary with a streaming hot standby.
-// Needs `npm run cluster:up`; run with `npm run test:cluster` (or HERD_CLUSTER_PRIMARY_URL / HERD_CLUSTER_STANDBY_URL).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Knex } from 'knex';
 import type { RequiredReadVisibility } from "../src/consistency/read-visibility.types";
@@ -38,7 +36,6 @@ const syncValue = (trx: Knex.Transaction) =>
     .raw<{ rows: { value: string }[] }>('SELECT dataversion::text AS value FROM herd.eagle_sync')
     .then((result) => result.rows[0].value);
 
-/** Bumps eagle_sync on the primary and returns the fence of a monitor poll that sees the bump. */
 async function bumpAndObserve(on: Knex): Promise<{ value: string; fence: RequiredReadVisibility }> {
   const { rows } = await primary.raw<{ rows: { value: string }[] }>(
     'UPDATE herd.eagle_sync SET dataversion = dataversion + 1 RETURNING dataversion::text AS value',
@@ -116,7 +113,6 @@ describe('the LSN fence (§7.4)', () => {
       await expect(reader().read(fence, syncValue)).rejects.toBeInstanceOf(ReadVisibilityTimeoutError);
       expect(Date.now() - started).toBeGreaterThanOrEqual(550);
 
-      // With the primary fallback the read returns the change right away from the primary.
       const fallback = await reader({ fallback: 'primary' }).read(fence, syncValue);
       expect(fallback.replicationStateBeforeRead.standby).toBe(false);
       expect(fallback.value).toBe(value);
@@ -133,13 +129,12 @@ describe('the LSN fence (§7.4)', () => {
   it('checks a standby observation conservatively on the primary: no transaction below its xmax may still run', async () => {
     const holder = await primary.client.acquireConnection();
     try {
-      // An open transaction with an xid, started before the observation.
       await primary.raw('BEGIN').connection(holder);
       await primary.raw('SELECT pg_current_xact_id()').connection(holder);
 
       const { value, fence } = await bumpAndObserve(standby);
       expect(fence.observedOnStandby).toBe(true);
-      const onPrimary = reader({}, primary); // replica = primary: the conservative check applies
+      const onPrimary = reader({}, primary);
       await expect(onPrimary.read(fence, syncValue)).rejects.toBeInstanceOf(ReadVisibilityTimeoutError);
 
       await primary.raw('ROLLBACK').connection(holder);

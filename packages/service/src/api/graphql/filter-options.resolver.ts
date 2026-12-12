@@ -8,16 +8,18 @@ import { subscribeToQueryUpdates } from './query-subscription.utils';
 
 @Resolver()
 export class FilterOptionsResolver {
-  constructor(private readonly sharedQueries: SharedQueryRegistry) {}
+  constructor(private readonly sharedQueryRegistry: SharedQueryRegistry) {}
 
   @Subscription('boardFilterOptions', {
-    resolve: (options: FilterOptions) => options,
+    resolve: (filterOptions: FilterOptions) => filterOptions,
   })
-  boardFilterOptions(@Args('query') input: FilterOptionsQueryInput): AsyncIterableIterator<FilterOptions> {
-    const query = parseGraphQLInput(filterOptionsQueryInputSchema, input);
+  subscribeToBoardFilterOptions(
+    @Args('query') queryInput: FilterOptionsQueryInput,
+  ): AsyncIterableIterator<FilterOptions> {
+    const query = parseGraphQLInput(filterOptionsQueryInputSchema, queryInput);
 
-    return subscribeToQueryUpdates<FilterOptions>((listener) =>
-      this.sharedQueries.subscribeToFilterOptions(query, listener),
+    return subscribeToQueryUpdates<FilterOptions>('filter_options', (listener) =>
+      this.sharedQueryRegistry.subscribeToFilterOptions(query, listener),
     );
   }
 }

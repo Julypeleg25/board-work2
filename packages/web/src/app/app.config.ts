@@ -22,11 +22,6 @@ const mapEffects = {
   ),
 };
 
-/**
- * The service endpoint: `/graphql` on the page's own origin (`wss` under HTTPS), which the deployment's reverse
- * proxy and the dev server's proxy route to the service. A `?service=` override is honoured in development only,
- * so a link can never point a production page at another server.
- */
 export function serviceUrl(
   page: Pick<Location, 'protocol' | 'host' | 'search'> = location,
   dev = isDevMode(),

@@ -159,7 +159,6 @@ it('bounds raw sockets before init, releases them on close and admits a GraphQL 
     const closed = once(first, 'close');
     first.terminate();
     await closed;
-    // Server-side close is delivered independently of the client's close event.
     await vi.waitFor(async () => expect((await openSockets.get()).values[0].value).toBe(before));
     const next = connect();
     await once(next, 'open');

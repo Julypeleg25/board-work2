@@ -40,7 +40,6 @@ describe('standalone SQL consumers against authoritative local DDL', () => {
         (await transaction.raw(`SELECT jsonb_typeof("hornetIds") AS type FROM herd.eagle WHERE id='0007'`))
           .rows[0].type,
       ).toBe('array');
-      // JSON null is a scalar, not an empty membership array; test PostgreSQL representation separately.
       expect(
         (
           await transaction.raw(
@@ -55,7 +54,6 @@ describe('standalone SQL consumers against authoritative local DDL', () => {
         transaction.raw(`UPDATE herd.eagle SET "hornetIds"=NULL WHERE id='101'`),
       ),
     ).rejects.toThrow(/null value/);
-    // Source JSON null is legal JSONB. A projection error is retained as queued work, not lost or coerced.
     await db.raw(`UPDATE herd.eagle SET "hornetIds"='null'::jsonb WHERE id='101'`);
     try {
       expect(

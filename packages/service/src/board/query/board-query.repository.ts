@@ -8,15 +8,7 @@ import type {
   ExpandedPresetSelection,
 } from './board-query.types';
 
-/**
- * Runs the board and count statements over the flat read model inside the caller's read transaction, the same
- * database transaction in which presets were expanded.
- */
 export class BoardQueryRepository {
-  /**
-   * The exact total and the displayed rows as the database returns them, so the tree is built from them after the
-   * connection is released. The statement's outer SELECT has no FROM: it always returns exactly one row.
-   */
   async fetchBoardRows(
     query: BoardQuery,
     transaction: Knex.Transaction,
@@ -28,7 +20,6 @@ export class BoardQueryRepository {
     return rows[0];
   }
 
-  /** The exact number of matching eagles; PostgreSQL still evaluates them, but returns no eagle rows. */
   async fetchBoardCount(
     query: BoardCountQuery,
     transaction: Knex.Transaction,

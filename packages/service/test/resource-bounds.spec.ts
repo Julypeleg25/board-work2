@@ -35,7 +35,6 @@ const graphqlFailureCodeOf = (run: () => unknown) => {
   return undefined;
 };
 
-// ---- S-P1-1: per-socket selection quota and releaseSelection ---------------------------------------------------
 
 describe('SelectedItemsStore per-socket quota', () => {
   it('admits a schema-valid maximum-length selection at the default budget', () => {
@@ -55,9 +54,9 @@ describe('SelectedItemsStore per-socket quota', () => {
     store.define(other, { foxIds: ['1'] });
     store.define(other, { foxIds: ['2'] });
     expect(() => store.define(other, { foxIds: ['3'] })).toThrow(SelectedItemsLimitError);
-    store.define(socket, { foxIds: ['1'] }); // already interned: still charged
+    store.define(socket, { foxIds: ['1'] });
     store.define(socket, { foxIds: ['2'] });
-    store.define(socket, { foxIds: ['2'] }); // idempotent: no second charge
+    store.define(socket, { foxIds: ['2'] });
     expect(() => store.define(socket, { foxIds: ['3'] })).toThrow(SelectedItemsLimitError);
   });
 
@@ -72,7 +71,7 @@ describe('SelectedItemsStore per-socket quota', () => {
     const socket = {};
     store.define(socket, { foxIds: ids(50, 'a') });
     expect(() => store.define(socket, { foxIds: ids(100, 'b') })).not.toThrow();
-    expect(() => store.define({}, { foxIds: ids(100, 'b') })).not.toThrow(); // another socket has its own quota
+    expect(() => store.define({}, { foxIds: ids(100, 'b') })).not.toThrow();
   });
 
   it('frees a released handle and its quota, and a second release is a no-op', () => {
@@ -84,8 +83,8 @@ describe('SelectedItemsStore per-socket quota', () => {
     expect(store.releaseHandle({}, handle)).toBe(false);
     expect(store.stats()).toEqual({ selections: 0, bytes: 0, holders: 0 });
     expect(() => store.resolve(socket, handle)).toThrow(UnknownSelectedItemsError);
-    store.define(socket, { foxIds: ['2'] }); // the quota slot is free again
-    store.release(socket); // socket close after a release: nothing is dropped twice
+    store.define(socket, { foxIds: ['2'] });
+    store.release(socket);
     expect(store.stats().selections).toBe(0);
   });
 
@@ -113,7 +112,6 @@ describe('SelectedItemsStore per-socket quota', () => {
   });
 });
 
-// ---- S-P2-1 / S-P2-2: handle validation and the request id budget -------------------------------------------
 
 describe('selection handles at the GraphQL boundary', () => {
   it('validates the filter-options handle and never echoes a handle in UNKNOWN_SELECTION', async () => {
@@ -151,7 +149,6 @@ describe('selection handles at the GraphQL boundary', () => {
   });
 });
 
-// ---- A-P1-3: a shared entry holds its interned selection ------------------------------------------------------
 
 describe('SharedQueryRegistry entries as selection holders', () => {
   afterEach(() => vi.useRealTimers());
@@ -207,15 +204,14 @@ describe('SharedQueryRegistry entries as selection holders', () => {
     };
     const unsubscribe = registry.openBoard({ query, keys }, () => undefined);
     await vi.advanceTimersByTimeAsync(0);
-    unsubscribe(); // the entry idles
-    store.release(socket); // the socket closes
+    unsubscribe();
+    store.release(socket);
     expect(store.stats()).toMatchObject({ selections: 1, holders: 1 });
-    await vi.advanceTimersByTimeAsync(1000); // idle expiry closes the entry
+    await vi.advanceTimersByTimeAsync(1000);
     expect(store.stats()).toEqual({ selections: 0, bytes: 0, holders: 0 });
   });
 });
 
-// ---- C-P1-4: cancel only while the statement runs, never after the connection is released ---------------------
 
 describe('FencedReader cancellation', () => {
   const createCancelableReaderDatabase = (cancellationFailure?: Error) => {
@@ -354,7 +350,7 @@ describe('FencedReader cancellation', () => {
     abort.abort();
     finish();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(order).toEqual(['cancel:start']); // not released while the cancel may still land
+    expect(order).toEqual(['cancel:start']);
     finishCancel();
     await read;
     expect(order).toEqual(['cancel:start', 'cancel:done', 'release']);
@@ -368,7 +364,7 @@ describe('FencedReader cancellation', () => {
       sleep: async () => undefined,
       now: () => clock,
     });
-    const busy = reader.read(undefined, () => workDone); // holds the only replica slot
+    const busy = reader.read(undefined, () => workDone);
     const fence: RequiredReadVisibility = {
       databaseSourceId: 'S/1',
       lsn: 0x10n,
@@ -377,7 +373,7 @@ describe('FencedReader cancellation', () => {
     };
     const queued = reader.read(fence, async () => 'painted');
     await new Promise((resolve) => setTimeout(resolve, 0));
-    clock = 5_000; // far past maxWaitMs (1,000) while queued behind the busy read
+    clock = 5_000;
     finish();
     await busy;
     await expect(queued).resolves.toMatchObject({ value: 'painted' });
@@ -395,7 +391,6 @@ describe('FencedReader cancellation', () => {
   });
 });
 
-// ---- C-P1-5 / O-P1-5: interest fences and the watcher index ---------------------------------------------------
 
 describe('InterestRegistry fences and watcher index', () => {
   afterEach(() => vi.useRealTimers());
@@ -455,7 +450,6 @@ describe('InterestRegistry fences and watcher index', () => {
       snapshotVisibilityUpperBound: fence(60n),
     });
     await vi.advanceTimersByTimeAsync(0);
-    // L0 55 is past the lower bound 50 but behind the upper bound 60: not delivered, retried past 60
     reads.push({
       entityVersions: new Map([['e1', 'old']]),
       databaseSourceId: 'L',
@@ -482,15 +476,14 @@ describe('InterestRegistry fences and watcher index', () => {
     registry.updateSubscribedEntityIds(a, [], [{ eagleId: 'e1', view: 'ROW' }]);
     registry.onEntityDataChanged(['e1']);
     await vi.advanceTimersByTimeAsync(0);
-    expect(calls.map((c) => c.ids)).toEqual([['e1']]); // b still watches it
+    expect(calls.map((c) => c.ids)).toEqual([['e1']]);
     registry.disconnect(b);
     registry.onEntityDataChanged(['e1']);
     await vi.advanceTimersByTimeAsync(0);
-    expect(calls).toHaveLength(1); // nobody watches it now
+    expect(calls).toHaveLength(1);
   });
 });
 
-// ---- C-P1-2: feed batches of another lineage --------------------------------------------------------------------
 
 describe('feed batches and the accepted lineage', () => {
   it('accepts a batch only when its fence is on the guard lineage', () => {

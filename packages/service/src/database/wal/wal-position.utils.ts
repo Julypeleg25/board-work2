@@ -1,32 +1,22 @@
 import type { WalPosition } from './wal-position.types';
 
-/**
- * Converts PostgreSQL's text form of an LSN, two 32-bit hexadecimal halves separated by a slash (`16/B374D848`),
- * into one 64-bit number.
- */
-export const parseLsn = (lsn: string): bigint => {
-  const [high, low] = lsn.split('/');
+export const parseLsn = (lsnText: string): bigint => {
+  const [high, low] = lsnText.split('/');
 
   return (BigInt(`0x${high}`) << 32n) | BigInt(`0x${low}`);
 };
 
-export const createWalHistoryId = (systemIdentifier: string, timelineId: number): string =>
+export const formatLsn = (lsn: bigint): string =>
+  `${(lsn >> 32n).toString(16).toUpperCase()}/${(lsn & 0xffffffffn).toString(16).toUpperCase()}`;
+
+export const createWalSourceId = (systemIdentifier: string, timelineId: number): string =>
   `${systemIdentifier}/${timelineId}`;
 
-export const hasReachedWalPosition = (
-  currentPosition: WalPosition,
-  requiredPosition?: WalPosition,
-): boolean =>
-  !requiredPosition ||
-  (currentPosition.walHistoryId === requiredPosition.walHistoryId &&
-    currentPosition.lsn >= requiredPosition.lsn);
+export const hasReachedWalPosition = (current: WalPosition, required?: WalPosition): boolean =>
+  !required || current.lsn >= required.lsn;
 
-/**
- * Keeps the later position within the same history.
- * A position from a different history replaces the previous requirement.
- */
 export const getRequiredWalPosition = (
-  currentPosition: WalPosition | undefined,
+  previousPosition: WalPosition | undefined,
   newPosition: WalPosition,
 ): WalPosition =>
-  currentPosition && hasReachedWalPosition(currentPosition, newPosition) ? currentPosition : newPosition;
+  previousPosition && previousPosition.lsn >= newPosition.lsn ? previousPosition : newPosition;

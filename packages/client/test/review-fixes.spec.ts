@@ -1,5 +1,4 @@
 import { withCurrentRequest } from './current-request';
-// NgRx injectables need Angular's JIT compiler outside an Angular build.
 import '@angular/compiler';
 import { describe, expect, it, vi } from 'vitest';
 import { Action } from '@ngrx/store';
@@ -25,8 +24,6 @@ import {
   SavedBoardsActions,
   SavedBoardsState,
 } from '../src';
-
-/** Phase 8 review findings: one focused regression test per fix. */
 
 const query = (foxIds: string[], extra: Partial<BoardQuery> = {}): BoardQuery => ({
   herdEnvironment: 'LOCAL',
@@ -83,7 +80,6 @@ describe('CL-P1-1: restoring saved boards validates the full persisted query', (
     const loaded = storage.load();
     expect(loaded.map((board) => board.boardId)).toEqual(['ok']);
     expect(loaded[0]).toEqual(valid);
-    // what is restored works with the reducers and selectors without throwing
     const state = reduceSaved(initialSavedBoardsState, SavedBoardsActions.restored({ boards: loaded }));
     expect(state.boards['ok']).toMatchObject({ open: false, acknowledgedTotal: 3 });
   });
@@ -99,7 +95,7 @@ describe('CL-P2-2: changing a board query resets the acknowledged total', () => 
     );
     expect(state.boards['b1'].acknowledgedTotal).toBeUndefined();
     state = reduceSaved(state, BoardsActions.boardClosed({ boardId: 'b1' }), count('b1', 900));
-    expect(hasBadge(state.boards['b1'])).toBe(false); // 900 is the new query's first total, not a change
+    expect(hasBadge(state.boards['b1'])).toBe(false);
     state = reduceSaved(state, count('b1', 901, 2));
     expect(hasBadge(state.boards['b1'])).toBe(true);
   });
@@ -148,7 +144,6 @@ describe('CL-P2-6 / A-P2-11: folder toggles and map saves are per-eagle explicit
     );
     s = reducer(s, MapActions.folderToggled({ eagleIds: ['e1'], folderIds: ['b1/A'], show: true }));
     expect(s.eagleActions['e1']).toEqual({ show: true, seq: s.seq });
-    // the board holding b2/B is reopened and e1 appears there: the newer folder action on e1 wins
     expect(eyeForNewcomer('e1', ['b2/B'], s)).toBe(true);
   });
 
@@ -161,7 +156,6 @@ describe('CL-P2-6 / A-P2-11: folder toggles and map saves are per-eagle explicit
     expect(s.shownOnMap['x1']).toBe(true);
     expect(s.eagleActions['x1']).toEqual({ show: true, seq: s.seq });
     expect(eyeForNewcomer('x1', ['b2/B'], s)).toBe(true);
-    // a later folder hide is newer again
     s = reducer(s, MapActions.folderToggled({ eagleIds: [], folderIds: ['b2/B'], show: false }));
     expect(eyeForNewcomer('x1', ['b2/B'], s)).toBe(false);
   });

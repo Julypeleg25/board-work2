@@ -1,22 +1,27 @@
-import { DATABASE_READ_FAILURE_REASON } from './database-read.errors.constants';
-import type { DatabaseReadFailureReason } from './database-read.errors.types';
+import type { LogFields } from '../common/logging/logging.types';
 
-/** A database read failed for a reason the service reports to callers and metrics by `reason`. */
+export const DATABASE_READ_ERROR_REASON = {
+  READ_DATABASE_LAGGING: 'read_database_lagging',
+  DATABASE_SOURCE_CHANGED: 'database_source_changed',
+  READ_CANCELLED: 'read_cancelled',
+} as const;
+
+export type DatabaseReadErrorReason =
+  (typeof DATABASE_READ_ERROR_REASON)[keyof typeof DATABASE_READ_ERROR_REASON];
+
 export class DatabaseReadError extends Error {
   override readonly name = 'DatabaseReadError';
+  readonly details?: LogFields;
 
   constructor(
-    readonly reason: DatabaseReadFailureReason,
+    readonly reason: DatabaseReadErrorReason,
     message: string,
-    errorOptions?: ErrorOptions,
+    options?: ErrorOptions & { readonly details?: LogFields },
   ) {
-    super(message, errorOptions);
+    super(message, options);
+    this.details = options?.details;
   }
 }
 
-export const getDatabaseReadFailureReason = (error: unknown): DatabaseReadFailureReason | undefined =>
+export const getDatabaseReadErrorReason = (error: unknown): DatabaseReadErrorReason | undefined =>
   error instanceof DatabaseReadError ? error.reason : undefined;
-
-/** The caller cancelled or the service is shutting down; `cause` is whatever the interrupted step threw. */
-export const createDatabaseReadCancelledError = (cause?: unknown): DatabaseReadError =>
-  new DatabaseReadError(DATABASE_READ_FAILURE_REASON.READ_CANCELLED, 'Database read cancelled', { cause });

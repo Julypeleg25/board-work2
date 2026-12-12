@@ -65,7 +65,7 @@ H09 | REPORTED-SOURCE: read-only diagnostics timed out during a long rebuild; ex
 The following is the authorized local design direction, not a source equivalence statement. Validate the actual checkout; an approved decision is not proof of implementation.
 
 D01 APPROVED: use Herd aliases and synthetic data; standalone npm workspaces. No external domain terminology, evidence screenshots, original mappings or historical application copies in the published repo. Preserve the batch 1 audit.
-D02 APPROVED: separate source-like tables and derived board read model. board.eagle_row, change_log, change_log_cleanup and eagle_sync_queue are new local architecture. Do not try to find a source counterpart for every one.
+D02 APPROVED: separate source-like tables and derived board read model. board.eagle_row, change_log and eagle_sync_queue are new local architecture. Do not try to find a source counterpart for every one.
 D03 APPROVED: transaction-aware change monitoring and WAL consistency; missed-change recovery invalidates current active results. Keep previous complete result while fresh data is unavailable. No partial board replacement.
 D04 APPROVED: entity-data version is document hash, not a copy of historical maximum timestamps. Do not persist a redundant view token. Exact version granularity and resultStreamId/resultVersion necessity remain deferred to end-to-end review.
 D05 APPROVED: inline synchronization plus deferred queue; service processes queued work, not an autonomous PostgreSQL worker. Explicit rebuild does not automatically drain the queue. Keep queue records until successfully processed. Reconciliation direction approved earlier, but exact design and concurrent-discovery correctness are still open. Do not present them as solved.
@@ -218,8 +218,6 @@ column board.change_log #007 changed_at type=timestamp with time zone not-null d
 column board.change_log #008 impact type=smallint not-null default=3
 column board.change_log #009 changed_fields type=text[]
 column board.change_log #010 source_table type=text
-column board.change_log_cleanup #001 only_row type=boolean not-null default=true
-column board.change_log_cleanup #002 highest_deleted_transaction_id type=bigint not-null default=0
 column board.eagle_row #001 eagle_id type=text not-null
 column board.eagle_row #002 moose_id type=text
 column board.eagle_row #003 fox_id type=text
@@ -577,8 +575,6 @@ column zoo.hornet_sync #001 id type=integer not-null default=1
 column zoo.hornet_sync #002 dataversion type=bigint not-null
 column zoo.hornet_sync #003 updatedAt type=timestamp with time zone not-null default=now()
 constraint board.change_log change_log_pkey type=primary key PRIMARY KEY (sequence)
-constraint board.change_log_cleanup change_log_cleanup_only_row_check type=check CHECK (only_row)
-constraint board.change_log_cleanup change_log_cleanup_pkey type=primary key PRIMARY KEY (only_row)
 constraint board.eagle_row eagle_row_pkey type=primary key PRIMARY KEY (eagle_id)
 constraint board.eagle_sync_queue eagle_sync_queue_pkey type=primary key PRIMARY KEY (id)
 constraint herd.badger badger_pkey type=primary key PRIMARY KEY (id)
@@ -647,7 +643,6 @@ extension pg_trgm 1.6
 extension plpgsql 1.0
 extension postgis 3.4.3
 index board.change_log_changed_at on change_log valid=t ready=t comment=- :: CREATE INDEX change_log_changed_at ON board.change_log USING btree (changed_at, sequence)
-index board.change_log_cleanup_pkey on change_log_cleanup valid=t ready=t comment=- :: CREATE UNIQUE INDEX change_log_cleanup_pkey ON board.change_log_cleanup USING btree (only_row)
 index board.change_log_pkey on change_log valid=t ready=t comment=- :: CREATE UNIQUE INDEX change_log_pkey ON board.change_log USING btree (sequence)
 index board.change_log_transaction_id on change_log valid=t ready=t comment=- :: CREATE INDEX change_log_transaction_id ON board.change_log USING btree (transaction_id)
 index board.eagle_row_boar on eagle_row valid=t ready=t comment=- :: CREATE INDEX eagle_row_boar ON board.eagle_row USING btree (fox_boar_id)
@@ -753,7 +748,6 @@ index zoo.hornet_monitor_pkey on hornet_monitor valid=t ready=t comment=- :: CRE
 index zoo.hornet_pkey on hornet valid=t ready=t comment=- :: CREATE UNIQUE INDEX hornet_pkey ON zoo.hornet USING btree (id)
 index zoo.hornet_sync_pkey on hornet_sync valid=t ready=t comment=- :: CREATE UNIQUE INDEX hornet_sync_pkey ON zoo.hornet_sync USING btree (id)
 relation board.change_log kind=table
-relation board.change_log_cleanup kind=table
 relation board.change_log_sequence_seq kind=sequence
 relation board.eagle_row kind=table
 relation board.eagle_sync_queue kind=table
@@ -825,7 +819,7 @@ relation zoo.hornet_monitor kind=table
 relation zoo.hornet_monitor_id_seq kind=sequence
 relation zoo.hornet_sync kind=table
 routine board.changed_fields(old_row board.eagle_row, new_row board.eagle_row) kind=function returns=text[] language=sql volatility=i security-definer=f settings=- body-md5=6285ed9d77e585d8baa28c2fb599c9c8
-routine board.delete_expired_change_log_rows(batch_size integer, retention_period interval) kind=function returns=bigint language=sql volatility=v security-definer=f settings=- body-md5=0e04cb1fc5961f2cd763582b519be85b
+routine board.delete_expired_change_log_rows(batch_size integer, retention_period interval) kind=function returns=bigint language=sql volatility=v security-definer=f settings=- body-md5=1cb117348c4ead0ffd42021244be0177
 routine board.eagle_ids_by_badger_ref(badger_refs text[]) kind=function returns=text[] language=plpgsql volatility=s security-definer=f settings=plan_cache_mode=force_generic_plan body-md5=1856755ffa54ec29cb20658eb63e29a3
 routine board.eagle_ids_by_column(source_column text, source_values text[]) kind=function returns=text[] language=plpgsql volatility=s security-definer=f settings=- body-md5=babbd13bb6d9cafb0e1d94944bb7a3d6
 routine board.eagle_ids_by_json_member(source_column text, source_values text[]) kind=function returns=text[] language=plpgsql volatility=s security-definer=f settings=- body-md5=54bb06552ea81093a6a1202a48c737e1

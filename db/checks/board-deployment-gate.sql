@@ -8,7 +8,7 @@ SELECT json_agg(gates ORDER BY gate) FROM (
          AND to_regprocedure('board.sync_queued_eagles(integer)') IS NOT NULL
          AND to_regprocedure('board.delete_expired_change_log_rows(integer, interval)') IS NOT NULL
          AND to_regclass('board.eagle_row') IS NOT NULL AND to_regclass('board.change_log') IS NOT NULL
-         AND to_regclass('board.eagle_sync_queue') IS NOT NULL AND to_regclass('board.change_log_cleanup') IS NOT NULL AS passed,
+         AND to_regclass('board.eagle_sync_queue') IS NOT NULL AS passed,
          NULL::text AS detail
   UNION ALL
 

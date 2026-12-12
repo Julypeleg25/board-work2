@@ -1,5 +1,4 @@
 import { getCachedEagleView } from '../src/eagle-views/eagle-view-cache';
-// NgRx injectables need Angular's JIT compiler outside an Angular build.
 import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
 import {
@@ -55,7 +54,6 @@ describe('eagle views cache', () => {
   });
 
   it('keeps an entry stale when its refetch returns an older token than the newest push (NGRX-01)', () => {
-    // cached t1 → push t2 → (refetch in flight) → push t3 → the refetch returns t2's content
     let state = views(
       loaded,
       EagleViewsActions.changesReceived({ changes: [{ eagleId: 'e1', view: 'ROW', token: 't2' }] }),
@@ -73,7 +71,6 @@ describe('eagle views cache', () => {
       stale: true,
       pushedToken: 't3',
     });
-    // the next refetch returns t3: settled
     state = views(
       state,
       EagleViewsActions.viewsReceived({ views: [{ eagleId: 'e1', view: 'ROW', token: 't3', data: {} }] }),

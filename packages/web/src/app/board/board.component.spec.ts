@@ -49,7 +49,6 @@ async function render(groupBy: BoardQuery['groupBy']) {
 }
 
 describe('BoardComponent', () => {
-  // jsdom lacks the browser scrollTo API used by CDK; layout itself is a browser acceptance gate.
   beforeEach(() =>
     Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() }),
   );

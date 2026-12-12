@@ -3,7 +3,6 @@ export interface JsonObject {
   [key: string]: JsonValue;
 }
 
-/** Distinct, sorted planning names; absent and unlinked Eagles return empty arrays. */
 export interface EaglePlanningNames {
   readonly wolfNames: readonly string[];
   readonly hawkNames: readonly string[];
@@ -15,7 +14,6 @@ interface NamedNumber {
   readonly number: string | null;
 }
 
-/** One complete entity document, shaped by the service's SQL; `version` is its opaque content hash. */
 export interface EagleEntity {
   readonly id: string;
   readonly version: string;
@@ -51,7 +49,6 @@ export interface EagleEntity {
   };
 }
 
-/** A watched entity's current version; `null` when the entity no longer exists. */
 export interface EntityVersionChange {
   readonly id: string;
   readonly version: string | null;
@@ -62,7 +59,6 @@ export interface EntityVersionSubscriptionRequest {
   version?: string | null;
 }
 
-export interface EntityVersionSubscriptionAck {
-  /** Distinct entity IDs the socket subscribes to after the mutation. */
+export interface EntityVersionSubscriptionResponse {
   readonly subscribedEntityCount: number;
 }

@@ -74,7 +74,6 @@ describe('Part 11 group-first population and full counts', () => {
   });
 
   it('returns a 10k prefix with exact partial-leaf counts over 60k synthetic matches', async () => {
-    // Direct flat rows isolate the read algorithm; these are not production/source-relationship evidence.
     await db.transaction(async (trx) => {
       await trx.raw(`INSERT INTO board.eagle_row
         (kind,eagle_id,feather_code,moose_id,fox_id,clan,fang,grove_rank,updated_at,version)

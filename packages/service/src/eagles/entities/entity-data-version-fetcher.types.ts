@@ -9,17 +9,7 @@ export interface EntityDataVersionFetchDependencies {
   readonly shutdownSignal: AbortSignal;
 }
 
-/**
- * Fetched versions: the content hash of each fetched entity, absent for entities that do not exist. `entityIds` are
- * the fetched IDs still subscribed without interruption since the fetch started.
- */
 export type EntityDataVersionsListener = (
   versionByEntityId: ReadonlyMap<string, string>,
   entityIds: ReadonlySet<string>,
 ) => void;
-
-/** The fetch in progress, kept until its database work has completed, also after cancellation. */
-export interface EntityDataVersionsFetch {
-  readonly abortController: AbortController;
-  readonly fetchPromise: Promise<void>;
-}

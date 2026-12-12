@@ -154,7 +154,7 @@ input BoardCountQueryInput {
 }
 
 "One message of a board stream: the complete result (group ids are relative to the board root)."
-type BoardSnapshotEvent {
+type BoardResultEvent {
   "Always snapshot"
   kind: String!
   boardId: ID!
@@ -200,7 +200,7 @@ type EntityVersionChange {
   version: String
 }
 
-type EntityVersionSubscriptionAck {
+type EntityVersionSubscriptionResponse {
   "How many distinct entity IDs this socket subscribes to after the mutation."
   subscribedEntityCount: Int!
 }
@@ -211,7 +211,7 @@ type EaglePlanningNames {
   campaignNames: [String!]!
 }
 type Query {
-  eagleIdsForBank(input: EagleBankInput!): [String!]!
+  bankEagleIds(input: EagleBankInput!): [String!]!
   "Literal case-sensitive substring search within supplied IDs; keyboard conversion is not established."
   searchEagleIds(ids: [ID!]!, text: String!): [ID!]!
   "Sorted distinct linked names; missing and unlinked entities both return empty arrays."
@@ -225,11 +225,12 @@ type Mutation {
   updateEntityVersionSubscriptions(
     entitiesToWatch: [EntityVersionSubscriptionInput!]
     entityIdsToUnwatch: [ID!]
-  ): EntityVersionSubscriptionAck!
+  ): EntityVersionSubscriptionResponse!
 }
 
 type Subscription {
-  board(boardId: ID!, query: BoardQueryInput!): BoardSnapshotEvent!
+  "An open board's complete result: a snapshot on subscribe and whenever the result changes. Equal queries share one query."
+  board(boardId: ID!, query: BoardQueryInput!): BoardResultEvent!
   "A closed board's exact total: a count event on subscribe and whenever the total changes."
   boardCount(boardId: ID!, query: BoardCountQueryInput!): BoardCountEvent!
   "An open filter panel's complete options: on subscribe and whenever they change. Equal selections share one query."

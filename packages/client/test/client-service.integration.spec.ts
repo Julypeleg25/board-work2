@@ -1,6 +1,4 @@
 import { getCachedEagleView, cachedEagleViewEntries } from '../src/eagle-views/eagle-view-cache';
-// End to end: the client's effect streams and reducers against the built service over a real graphql-ws socket.
-// Needs `npm run build` and `npm run db:test:up`.
 import '@angular/compiler';
 import { ChildProcess, spawn } from 'node:child_process';
 import { join } from 'node:path';
@@ -49,7 +47,6 @@ let socket: HerdSocket;
 let api: HerdApi;
 const subscriptions = new Subscription();
 
-/** The four client features with NgRx's own reducers and selectors, without an Angular injector. */
 function createStore() {
   const reducers: Record<string, ActionReducer<unknown, Action>> = {
     connection: connectionFeature.reducer as ActionReducer<unknown, Action>,
@@ -127,9 +124,7 @@ beforeAll(async () => {
   for (;;) {
     try {
       if ((await fetch(`http://127.0.0.1:${PORT}/readiness`)).ok) break;
-    } catch {
-      // not listening yet
-    }
+    } catch {}
     if (Date.now() - start > 60_000) throw new Error('service did not start');
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
@@ -259,7 +254,7 @@ describe('client against the service', () => {
       );
       const label = reference.rows[0].label;
       const groupId = `WOLF=${encodeURIComponent(label).replace(/~/g, '%7E')}`;
-      expect(groupId.length).toBeGreaterThan(32_000); // The previous per-path ceiling rejected this valid group.
+      expect(groupId.length).toBeGreaterThan(32_000);
       const snapshot = await firstValueFrom(
         api
           .boardEvents('combined-unicode-plan-label', {
@@ -400,7 +395,7 @@ describe('client against the service', () => {
   it('draws the eagles whose eye is open from their MAP views', async () => {
     store.dispatch(MapActions.eaglesToggled({ eagleIds: ['101', '102'], show: true }));
     const { eagleIds } = store.snapshot(selectMapViewport);
-    expect(eagleIds).toEqual(['102', '101']); // the board's display order (GROVE_RANK), not id order (D14)
+    expect(eagleIds).toEqual(['102', '101']);
     store.dispatch(EagleViewsActions.viewportChanged({ consumerId: 'map', view: 'MAP', eagleIds }));
     const features = await waitUntil(() => {
       const drawn = store.snapshot(selectMapFeatures);
@@ -430,19 +425,16 @@ describe('client against the service', () => {
     await waitUntil(() => saved()?.latestTotal === 3 && saved(), 'the first count of the closed board');
     expect(hasBadge(saved())).toBe(false);
 
-    // a change that keeps the total (a label): no badge
     await db.raw(`UPDATE herd.wolf SET name = 'Pack A renamed' WHERE id = '701'`);
     await new Promise((resolve) => setTimeout(resolve, 2500));
     expect(hasBadge(saved())).toBe(false);
 
-    // an eagle leaves the board: 3 → 2, badge
     await db.raw(
       `UPDATE herd.wolf SET "preyIds" = array_remove("preyIds", '00000000-0000-4000-8000-000000000005') WHERE id = '702'`,
     );
     await waitUntil(() => saved()?.latestTotal === 2 && saved(), 'the changed count');
     expect(hasBadge(saved())).toBe(true);
 
-    // reopening presents the new total: the badge clears
     store.dispatch(
       BoardsActions.boardOpened({ boardId: '501', rootLabel: 'Wolves', query: { ...query, groupBy: [] } }),
     );

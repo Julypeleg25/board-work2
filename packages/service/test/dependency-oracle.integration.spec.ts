@@ -133,7 +133,6 @@ const mutations = [
   `INSERT INTO herd.eagle(id,"featherCode","mooseId") VALUES('106','00000000-0000-4000-8000-000000000006','201')`,
 ];
 
-// Fixed seed gives repeatable mixed NULL/scalar/irrelevant/relationship cases alongside the inventory examples.
 let seed = 0x20261119;
 for (let trial = 0; trial < 16; trial++) {
   seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;

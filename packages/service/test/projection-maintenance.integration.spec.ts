@@ -31,7 +31,6 @@ describe('projection maintenance review', () => {
       await db.raw<{ rows: { n: string }[] }>('SELECT count(*)::text AS n FROM board.queued_row_refresh')
     ).rows[0].n;
     await db.transaction(async (trx) => {
-      // Any accidental projection obligation must become visible in the queue, even if a row compared equal.
       await trx.raw(`SET LOCAL board.inline_limit='0'`);
       for (const table of ['eagle', '"bankEagle"', 'moose', 'otter', 'fox', 'badger']) {
         await trx.raw(`UPDATE herd.${table} SET "updatedAt"="updatedAt"+interval '1 day'`);
@@ -186,7 +185,6 @@ describe('projection maintenance review', () => {
   });
 
   it('cleans orphan rows in committed chunks and can restart after interruption', async () => {
-    // Bypass source triggers only in this disposable fixture to simulate reconciliation drift.
     await db.transaction(async (trx) => {
       await trx.raw(`ALTER TABLE herd.eagle DISABLE TRIGGER USER`);
       await trx.raw(`DELETE FROM herd.eagle WHERE id=ANY(?::text[])`, [[ID.e1, ID.e2, ID.e3]]);

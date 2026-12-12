@@ -13,6 +13,7 @@ import {
   sql,
   verifyCatalog,
 } from '../database.mjs';
+import { migrations } from '../hasura-migrations.mjs';
 
 const runner = (command, ...flags) =>
   spawnSync(process.execPath, ['scripts/database.mjs', command, ...flags], {
@@ -27,9 +28,10 @@ describe('disposable Herd installation and verification', { concurrency: false }
     await main(['reset', '--reset-local']);
     install([...sequence.source, ...sequence.board]);
     assert.equal(sql('SELECT count(*) FROM board.eagle_row'), '0');
-    check(true);
     await main(['seed']);
     await main(['build']);
+    // The flat-row indexes exist only after the build, so the catalog matches from here on.
+    check(true);
     assert.equal(sql('SELECT count(*) FROM herd.eagle'), '5');
     assert.equal(sql('SELECT count(*) FROM board.eagle_row'), '5');
     assert.equal(runner('check').status, 0);
@@ -58,7 +60,7 @@ describe('disposable Herd installation and verification', { concurrency: false }
     try {
       assert.equal(runner('check', '--catalog-only').status, 1);
     } finally {
-      runFile('db/board/10-board-tables.sql');
+      runFile('db/board/22-board-row-indexes.sql');
     }
     sql('ALTER TABLE herd.otter ALTER COLUMN name TYPE varchar(128)');
     try {
@@ -85,7 +87,7 @@ describe('disposable Herd installation and verification', { concurrency: false }
       assert.equal(runner('check').status, 1);
     } finally {
       sql('DROP INDEX IF EXISTS board.eagle_row_fox');
-      runFile('db/board/10-board-tables.sql');
+      runFile('db/board/22-board-row-indexes.sql');
     }
   });
 
@@ -170,6 +172,33 @@ describe('disposable Herd installation and verification', { concurrency: false }
       install(sequence.board);
       await main(['build']);
     }
+    check();
+  });
+
+  it('applies the Hasura migrations in transactions to the same catalog and rolls them back', async () => {
+    assert.equal(
+      spawnSync(process.execPath, ['scripts/hasura-migrations.mjs', '--check'], { cwd: root }).status,
+      0,
+    );
+    // Hasura sends each file to the server inside one transaction: no psql commands, nothing transaction-hostile.
+    const apply = (file) => {
+      const text = readFileSync(root + file, 'utf8');
+      assert.doesNotMatch(text, /^\s*\\/m);
+      sql('BEGIN;\n' + text + '\nCOMMIT;');
+    };
+    const expected = runFile('db/checks/catalog-manifest.sql');
+    await main(['uninstall']);
+    const sourceOnly = runFile('db/checks/catalog-manifest.sql');
+    for (const migration of migrations) apply(migration + 'up.sql');
+    assert.equal(runFile('db/checks/catalog-manifest.sql'), expected);
+    for (const migration of migrations) apply(migration + 'up.sql'); // Reapplying changes nothing.
+    await main(['build']);
+    check();
+    for (const migration of [...migrations].reverse()) apply(migration + 'down.sql');
+    assert.equal(sql('SELECT count(*) FROM herd.eagle'), '5');
+    assert.equal(runFile('db/checks/catalog-manifest.sql'), sourceOnly);
+    install(sequence.board);
+    await main(['build']);
     check();
   });
 

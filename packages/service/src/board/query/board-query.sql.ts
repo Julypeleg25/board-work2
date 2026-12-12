@@ -3,18 +3,15 @@ import type { BoardCountQuery, BoardQuery, Selection } from '@herd/contract';
 import { getGroupFields } from './query-dependencies.utils';
 import { FLAT_FIELD, SORT_FIELDS } from './query-dependencies.constants';
 import type { FlatField } from './query-dependencies.types';
-import type { ExpandedPresetSelection, FlatStatement, GroupKeyColumn } from './board-query.types';
-import { MAX_BOARD_ITEMS, SELECTED_GROUP_LABEL_TABLE } from './board-query.constants';
-import { toFullGroupCountColumn, toGroupKeyColumn } from './board-query.utils';
+import type { ExpandedPresetSelection, GroupKeyColumnName } from './board-query.types';
+import { MAX_BOARD_RESULT_ITEMS, SELECTED_GROUP_LABEL_CTE_NAMES } from './board-query.constants';
+import { getFullGroupCountColumnName, getGroupKeyColumnName } from './board-query.utils';
 import { SqlParameterBinder } from '../../database/sql-parameters';
+import type { SqlStatement } from '../../database/sql.types';
 import { buildSelectionConditions } from './board-selection.sql';
 import { buildFilterConditions } from './board-filters.sql';
 import { buildEagleSortSql, buildGroupValueSql } from './board-grouping.sql';
 
-/**
- * Rows a board or count includes: eagles with a moose reference, then the selection and active filters. Whether the
- * referenced moose exists is the separate `onlyExistingSites` filter. Filter options use the selection alone.
- */
 const buildBoardRowConditions = (
   query: BoardCountQuery,
   expandedPresetSelection: ExpandedPresetSelection,
@@ -25,11 +22,10 @@ const buildBoardRowConditions = (
   ...buildFilterConditions(query.filters, sql),
 ];
 
-/** Names of the selected wolves/hawks that label their groups, one WITH table per such grouping. */
 const buildSelectedGroupLabelTables = (query: BoardQuery, sql: SqlParameterBinder): string[] => {
   const selectableGroups = [
-    [GroupOption.WOLF, SELECTED_GROUP_LABEL_TABLE.WOLF, 'herd.wolf', query.selection.wolfIds],
-    [GroupOption.HAWK, SELECTED_GROUP_LABEL_TABLE.HAWK, 'herd.hawk', query.selection.hawkIds],
+    [GroupOption.WOLF, SELECTED_GROUP_LABEL_CTE_NAMES.WOLF, 'herd.wolf', query.selection.wolfIds],
+    [GroupOption.HAWK, SELECTED_GROUP_LABEL_CTE_NAMES.HAWK, 'herd.hawk', query.selection.hawkIds],
   ] as const;
   const selectedLabelTables: string[] = [];
   for (const [groupOption, selectedLabelTable, sourceTable, selectedIds] of selectableGroups) {
@@ -44,26 +40,17 @@ const buildSelectedGroupLabelTables = (query: BoardQuery, sql: SqlParameterBinde
   return selectedLabelTables;
 };
 
-/**
- * Labels each matching row with its group keys, counts every group path in full, and ranks the paths so rows can
- * be read group by group. Paths are ranked level by level on the key's bytes (collation "C", the same on every
- * database); a null key and the literal 'null' share the text 'null', and the null key comes first. The tree
- * assembler lists sibling groups in the order their first row arrives, so this ranking is also the sibling order of
- * the returned tree. Past the group key expressions only the displayed-row columns and the group keys are kept: the
- * source columns those expressions read are not used again.
- */
 const buildGroupPathTables = (
   displayedRowColumns: ReadonlySet<FlatField>,
   groupKeyExpressions: readonly string[],
-  groupKeyColumns: readonly GroupKeyColumn[],
+  groupKeyColumns: readonly GroupKeyColumnName[],
 ): string => {
   const groupKeyList = groupKeyColumns.join(', ');
   const deepestDepth = groupKeyColumns.length - 1;
-  // A leaf group is one complete group path, so its full population is its own row count.
   const fullGroupCountExpressions = groupKeyColumns.map((_column, depth) =>
     depth === deepestDepth
-      ? `leaf_row_count AS ${toFullGroupCountColumn(depth)}`
-      : `sum(leaf_row_count) OVER (PARTITION BY ${groupKeyColumns.slice(0, depth + 1).join(', ')})::int AS ${toFullGroupCountColumn(depth)}`,
+      ? `leaf_row_count AS ${getFullGroupCountColumnName(depth)}`
+      : `sum(leaf_row_count) OVER (PARTITION BY ${groupKeyColumns.slice(0, depth + 1).join(', ')})::int AS ${getFullGroupCountColumnName(depth)}`,
   );
   const groupPathOrderExpressions = groupKeyColumns.map(
     (groupKeyColumn) => `coalesce(${groupKeyColumn}, 'null') COLLATE "C", (${groupKeyColumn} IS NOT NULL)`,
@@ -83,29 +70,21 @@ const buildGroupPathTables = (
 )`;
 };
 
-/** Null-safe group key equality: a null key matches only a null key, never an empty string. */
-const buildSameGroupKeySql = (column: GroupKeyColumn): string =>
+const buildSameGroupKeySql = (column: GroupKeyColumnName): string =>
   `coalesce(board_row.${column}, '') = coalesce(group_path.${column}, '') AND (board_row.${column} IS NULL) = (group_path.${column} IS NULL)`;
 
-/**
- * One statement, so one database transaction: the exact total, full group counts, group-first traversal and one
- * global display limit. `json_agg` receives the limited rows in the subquery's order (nothing above the LIMIT can
- * reorder them), which the tree assembler relies on for leaf eagle order and sibling group order.
- */
 export const buildBoardStatement = (
   query: BoardQuery,
   expandedPresetSelection: ExpandedPresetSelection,
-): FlatStatement => {
+): SqlStatement => {
   const sql = new SqlParameterBinder();
-  // Bindings are appended in SQL text order: row conditions, label tables, group keys, then the limit.
   const rowConditions = buildBoardRowConditions(query, expandedPresetSelection, sql);
   const selectedLabelTables = buildSelectedGroupLabelTables(query, sql);
-  const groupKeyColumns = query.groupBy.map((_option, depth) => toGroupKeyColumn(depth));
+  const groupKeyColumns = query.groupBy.map((_option, depth) => getGroupKeyColumnName(depth));
   const groupKeyExpressions = query.groupBy.map(
     (option, depth) => `${buildGroupValueSql(option, query.selection, sql)} AS ${groupKeyColumns[depth]}`,
   );
   const isGrouped = groupKeyColumns.length > 0;
-  // The eagle ID and its sort field: everything a displayed row reads besides its group keys.
   const displayedRowColumns = new Set<FlatField>([FLAT_FIELD.EAGLE_ID, SORT_FIELDS[query.sort.field]]);
   const matchingRowColumns = new Set<FlatField>([
     ...displayedRowColumns,
@@ -122,15 +101,12 @@ export const buildBoardStatement = (
   const displayedRowsSource = isGrouped
     ? `rows_with_group_keys board_row JOIN group_paths group_path ON ${groupKeyColumns.map(buildSameGroupKeySql).join(' AND ')}`
     : 'matching_rows board_row';
-  const displayOrder = [
-    ...(isGrouped ? ['group_path.group_path_rank'] : []),
-    buildEagleSortSql(query.sort, 'board_row'),
-  ];
+  const displayOrder = [...(isGrouped ? ['group_path.group_path_rank'] : []), buildEagleSortSql(query.sort)];
   const displayedColumns = [
     'board_row.eagle_id AS id',
     ...groupKeyColumns.flatMap((column, depth) => [
       `board_row.${column}`,
-      `group_path.${toFullGroupCountColumn(depth)}`,
+      `group_path.${getFullGroupCountColumnName(depth)}`,
     ]),
   ];
   return {
@@ -140,7 +116,7 @@ SELECT (SELECT count(*) FROM matching_rows)::int AS total,
           FROM (SELECT ${displayedColumns.join(', ')}
                   FROM ${displayedRowsSource}
                  ORDER BY ${displayOrder.join(', ')}
-                 LIMIT ${sql.bind(MAX_BOARD_ITEMS)}) displayed_row) AS rows`,
+                 LIMIT ${sql.bind(MAX_BOARD_RESULT_ITEMS)}) displayed_row) AS rows`,
     bindings: sql.bindings,
   };
 };
@@ -148,7 +124,7 @@ SELECT (SELECT count(*) FROM matching_rows)::int AS total,
 export const buildCountStatement = (
   query: BoardCountQuery,
   expandedPresetSelection: ExpandedPresetSelection,
-): FlatStatement => {
+): SqlStatement => {
   const sql = new SqlParameterBinder();
   const rowConditions = buildBoardRowConditions(query, expandedPresetSelection, sql);
   return {
@@ -157,10 +133,6 @@ export const buildCountStatement = (
   };
 };
 
-/**
- * The given columns of every selected row, without filters or the existing-site check (used by filter options). Its
- * values are bound to the caller's binder, so the caller emits this SQL before any later placeholder.
- */
 export const buildSelectedRowsSql = (
   selection: Selection,
   expandedPresetSelection: ExpandedPresetSelection,

@@ -202,8 +202,6 @@ describe('InterestRegistry', () => {
 });
 
 describe('VIEW-only change routing (audit A09/A14)', () => {
-  // The flat column each ROW and MAP field is projected as. A new ROW/MAP field must be added here, and must be a
-  // board.board_fields_text column: otherwise a change of it would be a VIEW-only row, which only CARD re-checks.
   const FLAT_COLUMN: Record<'ROW' | 'MAP', Record<string, string>> = {
     ROW: {
       trailStep: 'trail_step',

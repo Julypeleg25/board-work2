@@ -5,9 +5,8 @@ import type { EntityDataVersionSubscriptions } from '../eagles/entities/entity-d
 import type { EagleRowSync } from '../database/eagle-row-sync/eagle-row-sync';
 import type { SharedBoardSelections } from '../board/shared-queries/shared-board-selections';
 import type { SharedQueryRegistry } from '../board/shared-queries/shared-query-registry';
-import { registerCollectedGauge } from '../common/metrics/metrics.utils';
+import { registerGaugeWithCollector } from '../common/metrics/metrics.utils';
 
-// Used only for metrics collection.
 export const registerEaglesMetrics = (
   databaseChangeMonitor: DatabaseChangeMonitor,
   sharedQueryRegistry: SharedQueryRegistry,
@@ -16,100 +15,87 @@ export const registerEaglesMetrics = (
   readDatabasePool: Knex,
   eagleRowSync: EagleRowSync,
 ): void => {
-  // This service creates Knex's native Tarn pool.
-  const readDatabaseClient = readDatabasePool.client as Knex.Client & { pool: Pool<unknown> | undefined };
+  const readDatabaseClient = readDatabasePool.client as Knex.Client & { pool: Pool<unknown> };
 
-  registerCollectedGauge(
+  registerGaugeWithCollector(
     'eagles_bff_eagle_row_sync_queued_rows',
-    'Rows in the eagle row sync queue at the last successful stats fetch; NaN before the first fetch.',
+    'Number of rows in the eagle row sync queue at the last stats fetch; NaN before the first fetch and after a failed one.',
     [],
-    (recordValue) => recordValue({}, eagleRowSync.getEagleSyncQueueStats()?.queuedRowCount ?? Number.NaN),
+    (recordValue) => recordValue({}, eagleRowSync.getSyncQueueStats()?.queuedRowCount ?? Number.NaN),
   );
-  registerCollectedGauge(
+  registerGaugeWithCollector(
     'eagles_bff_eagle_row_sync_failed_rows',
-    'Queued rows with at least one failed sync attempt at the last successful stats fetch; NaN before the first fetch.',
+    'Number of queued rows with at least one failed sync attempt at the last stats fetch; NaN before the first fetch and after a failed one.',
     [],
-    (recordValue) => recordValue({}, eagleRowSync.getEagleSyncQueueStats()?.failedRowCount ?? Number.NaN),
+    (recordValue) => recordValue({}, eagleRowSync.getSyncQueueStats()?.failedRowCount ?? Number.NaN),
   );
-  registerCollectedGauge(
+  registerGaugeWithCollector(
     'eagles_bff_eagle_row_sync_oldest_non_failed_row_age_seconds',
-    'Age of the oldest queued row without a failed attempt at the last successful stats fetch; zero when none and NaN before the first fetch.',
+    'Age in seconds of the oldest queued row without a failed attempt at the last stats fetch; zero when none, NaN before the first fetch and after a failed one.',
     [],
     (recordValue) => {
-      const eagleSyncQueueStats = eagleRowSync.getEagleSyncQueueStats();
-      recordValue({}, eagleSyncQueueStats ? (eagleSyncQueueStats.oldestFreshRowAgeSeconds ?? 0) : Number.NaN);
+      const syncQueueStats = eagleRowSync.getSyncQueueStats();
+      recordValue({}, syncQueueStats ? (syncQueueStats.oldestFreshRowAgeSeconds ?? 0) : Number.NaN);
     },
   );
-  registerCollectedGauge(
-    'eagles_bff_eagle_row_sync_last_stats_fetch_timestamp_seconds',
-    'Unix timestamp of the last successful eagle row sync queue stats fetch; zero before the first fetch.',
-    [],
-    (recordValue) => recordValue({}, (eagleRowSync.getEagleSyncQueueStats()?.fetchedAt ?? 0) / 1000),
-  );
-  registerCollectedGauge(
+  registerGaugeWithCollector(
     'eagles_bff_active_shared_queries',
     'Active shared queries on this process, by kind.',
     ['kind'],
     (recordValue) => {
-      for (const [kind, counts] of Object.entries(sharedQueryRegistry.getQueryCounts())) {
-        recordValue({ kind }, counts.queries);
+      for (const [kind, counts] of Object.entries(sharedQueryRegistry.getQueryAndListenerCounts())) {
+        recordValue({ kind }, counts.queryCount);
       }
     },
   );
-  registerCollectedGauge(
+  registerGaugeWithCollector(
     'eagles_bff_shared_query_subscriptions',
     'Subscriptions to shared queries on this process, by kind.',
     ['kind'],
     (recordValue) => {
-      for (const [kind, counts] of Object.entries(sharedQueryRegistry.getQueryCounts())) {
-        recordValue({ kind }, counts.listeners);
+      for (const [kind, counts] of Object.entries(sharedQueryRegistry.getQueryAndListenerCounts())) {
+        recordValue({ kind }, counts.listenerCount);
       }
     },
   );
-  registerCollectedGauge(
+  registerGaugeWithCollector(
     'eagles_bff_retained_shared_selections',
     'Distinct shared selections retained on this process.',
     [],
     (recordValue) => recordValue({}, sharedBoardSelections.selectionCount),
   );
-  registerCollectedGauge(
+  registerGaugeWithCollector(
     'eagles_bff_entity_version_streams',
     'Open entity-version streams on this process.',
     [],
     (recordValue) => recordValue({}, entityDataVersionSubscriptions.openStreamCount),
   );
-  registerCollectedGauge(
+  registerGaugeWithCollector(
     'eagles_bff_entity_version_subscriptions',
     'Watched entity-to-connection relationships on this process; an entity watched by two connections counts twice.',
     [],
     (recordValue) => recordValue({}, entityDataVersionSubscriptions.entitySubscriptionCount),
   );
-  registerCollectedGauge(
-    'eagles_bff_database_change_tracking_current',
-    'Whether database change monitoring is available: its last poll succeeded.',
+  registerGaugeWithCollector(
+    'eagles_bff_database_change_polling_available',
+    'Whether database change monitoring is available: 1 after a successful poll, 0 otherwise.',
     [],
     (recordValue) => recordValue({}, databaseChangeMonitor.isChangePollingAvailable() ? 1 : 0),
   );
-  registerCollectedGauge(
-    'eagles_bff_database_change_last_poll_timestamp_seconds',
-    'Unix timestamp of the last successful change-log poll; zero before the first one.',
-    [],
-    (recordValue) => recordValue({}, (databaseChangeMonitor.getHealth().lastSuccessfulPollAt ?? 0) / 1000),
-  );
-  registerCollectedGauge(
+  registerGaugeWithCollector(
     'eagles_bff_active_read_connections',
     'Read-database physical connections currently borrowed by this process.',
     [],
     (recordValue) => {
-      recordValue({}, readDatabaseClient.pool?.numUsed() ?? Number.NaN);
+      recordValue({}, readDatabaseClient.pool.numUsed());
     },
   );
-  registerCollectedGauge(
+  registerGaugeWithCollector(
     'eagles_bff_pending_read_acquisitions',
     'Read-database connection acquisitions waiting in the native pool on this process.',
     [],
     (recordValue) => {
-      recordValue({}, readDatabaseClient.pool?.numPendingAcquires() ?? Number.NaN);
+      recordValue({}, readDatabaseClient.pool.numPendingAcquires());
     },
   );
 };

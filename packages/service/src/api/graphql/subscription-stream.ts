@@ -1,51 +1,45 @@
-/**
- * The async iterator behind one GraphQL subscription. It has a single reader: graphql-ws's for-await loop (through
- * graphql's `mapAsyncIterator`) reads the next update only after the previous one was sent.
- *
- * Subclasses own the pending updates and decide how new ones merge into them; a read takes everything pending or waits
- * for the next update. `close()`, reached through `return()` on client Complete or socket close, drops pending updates,
- * ends a waiting read with `done` and runs `onClose` exactly once. Updates are objects, so a zero count or empty
- * options are never mistaken for "nothing pending".
- */
-export abstract class SubscriptionStream<Update extends object> implements AsyncIterableIterator<Update> {
-  private resolveNextUpdate?: (result: IteratorResult<Update, undefined>) => void;
+import { subscriptionUpdateSentCountMetric } from '../../common/metrics/metrics';
 
-  private closed = false;
+export abstract class SubscriptionStream<TUpdate extends object> implements AsyncIterableIterator<TUpdate> {
+  private resolveNextUpdate?: (result: IteratorResult<TUpdate, undefined>) => void;
 
-  constructor(private readonly onClose: () => void) {}
+  private isClosed = false;
 
-  /** Returns and removes the next queued update. */
-  protected abstract getNextUpdate(): Update | undefined;
+  constructor(
+    private readonly updateKind: string,
+    private readonly onClose: () => void,
+  ) {}
+
+  protected abstract getNextUpdate(): TUpdate | undefined;
 
   protected abstract clearPendingUpdates(): void;
 
-  /** Supplies an available update to a waiting next() call. */
   protected onUpdateAvailable(): void {
-    const resolve = this.resolveNextUpdate;
-    if (!resolve) return;
-
-    const update = this.getNextUpdate();
-    if (!update) return;
+    const resolveNextUpdate = this.resolveNextUpdate;
+    if (!resolveNextUpdate) return;
 
     this.resolveNextUpdate = undefined;
-    resolve({ value: update, done: false });
+    subscriptionUpdateSentCountMetric.inc({ kind: this.updateKind });
+    resolveNextUpdate({ value: this.getNextUpdate()!, done: false });
   }
 
-  async next(): Promise<IteratorResult<Update, undefined>> {
-    if (this.closed) {
+  async next(): Promise<IteratorResult<TUpdate, undefined>> {
+    if (this.isClosed) {
       return { value: undefined, done: true };
     }
 
     const update = this.getNextUpdate();
 
     if (update) {
+      subscriptionUpdateSentCountMetric.inc({ kind: this.updateKind });
+
       return { value: update, done: false };
     }
 
     return new Promise((resolve) => (this.resolveNextUpdate = resolve));
   }
 
-  async return(): Promise<IteratorResult<Update, undefined>> {
+  async return(): Promise<IteratorResult<TUpdate, undefined>> {
     this.close();
     return { value: undefined, done: true };
   }
@@ -55,15 +49,15 @@ export abstract class SubscriptionStream<Update extends object> implements Async
   }
 
   close(): void {
-    if (this.closed) return;
+    if (this.isClosed) return;
 
-    this.closed = true;
+    this.isClosed = true;
     this.clearPendingUpdates();
 
-    const resolve = this.resolveNextUpdate;
+    const resolveNextUpdate = this.resolveNextUpdate;
     this.resolveNextUpdate = undefined;
 
-    resolve?.({ value: undefined, done: true });
+    resolveNextUpdate?.({ value: undefined, done: true });
     this.onClose();
   }
 }

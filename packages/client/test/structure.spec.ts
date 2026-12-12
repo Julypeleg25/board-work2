@@ -1,5 +1,4 @@
 import { withCurrentRequest } from './current-request';
-// NgRx injectables need Angular's JIT compiler outside an Angular build.
 import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
 import { BoardQuery, BoardResult } from '@herd/contract';

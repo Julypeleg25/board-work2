@@ -50,17 +50,6 @@ WITH (fillfactor = 90);
 COMMENT ON TABLE board.eagle_row IS
   'Flat board read model: one row per eagle, all joins resolved. Written only by board.sync_eagle_rows().';
 
-CREATE INDEX IF NOT EXISTS eagle_row_fox      ON board.eagle_row (fox_id);
-CREATE INDEX IF NOT EXISTS eagle_row_owl      ON board.eagle_row (fox_owl_id);
-CREATE INDEX IF NOT EXISTS eagle_row_boar     ON board.eagle_row (fox_boar_id);
-CREATE INDEX IF NOT EXISTS eagle_row_otter    ON board.eagle_row (otter_id)      WHERE moose_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS eagle_row_moose    ON board.eagle_row (moose_id);
-CREATE INDEX IF NOT EXISTS eagle_row_wolves   ON board.eagle_row USING gin (wolf_ids);
-CREATE INDEX IF NOT EXISTS eagle_row_hawks    ON board.eagle_row USING gin (hawk_ids);
-CREATE INDEX IF NOT EXISTS eagle_row_elephant ON board.eagle_row USING gin (elephant_ids);
-CREATE INDEX IF NOT EXISTS eagle_row_hornets  ON board.eagle_row USING gin (hornet_ids)      WHERE moose_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS eagle_row_geo      ON board.eagle_row USING gist (moose_location) WHERE moose_id IS NOT NULL;
-
 CREATE TABLE IF NOT EXISTS board.change_log (
   sequence       bigserial   PRIMARY KEY,
   kind           smallint    NOT NULL,
@@ -75,12 +64,6 @@ CREATE TABLE IF NOT EXISTS board.change_log (
 );
 CREATE INDEX IF NOT EXISTS change_log_transaction_id      ON board.change_log (transaction_id);
 CREATE INDEX IF NOT EXISTS change_log_changed_at ON board.change_log (changed_at, sequence);
-
-CREATE TABLE IF NOT EXISTS board.change_log_cleanup (
-  only_row                       boolean PRIMARY KEY DEFAULT true CHECK (only_row),
-  highest_deleted_transaction_id bigint NOT NULL DEFAULT 0
-);
-INSERT INTO board.change_log_cleanup(only_row) VALUES (true) ON CONFLICT DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS board.eagle_sync_queue (
   id        bigserial   PRIMARY KEY,

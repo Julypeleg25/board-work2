@@ -21,7 +21,6 @@ import {
   getCachedEagleView,
 } from '@herd/client';
 
-/** The CARD view of one eagle. It is the `card` viewport, so the tab fetches and watches that one card. */
 @Component({
   selector: 'herd-card',
   imports: [JsonPipe],
@@ -43,7 +42,6 @@ export class CardComponent {
   );
 
   constructor() {
-    // Tells the store which card is shown, so the tab fetches and watches it.
     effect(() => {
       const eagleIds = [this.eagleId()];
       untracked(() =>

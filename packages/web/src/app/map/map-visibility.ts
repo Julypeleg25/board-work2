@@ -7,18 +7,6 @@ import type {
   VisibilityResolution,
 } from './map-visibility.types';
 
-/**
- * Map visibility (confirmed product rule, D15):
- *
- * - one global eye per eagle (`shownOnMap`), shared by every board;
- * - every explicit user action is sequenced: an eagle's eye, a folder's eye (which also sets that folder's policy
- *   for eagles that appear in it later), show all / hide all;
- * - **the latest explicit action wins**: an eagle that newly appears in a folder takes the newest of (its own last
- *   explicit eye action, the policies of the folders it now sits in, the last show/hide all). With none of them it
- *   keeps its current eye. So an eagle the user hid stays hidden when it moves, unless the user later opened a
- *   folder it enters; a new entrant inherits the folder's policy (hybrid policy).
- */
-/** Folder ids each listed eagle sits under on one board. */
 export function eagleFolders(boardId: string, result: BoardResult): Map<string, string[]> {
   const folders = new Map<string, string[]>();
   const add = (eagleId: string, folderId: string) => {
@@ -50,7 +38,7 @@ function actionForEagle(
   folderIds: readonly string[],
   state: MapVisibilityState,
 ): ExplicitAction | undefined {
-  let best = Object.hasOwn(state.eagleActions, eagleId) ? state.eagleActions[eagleId] : undefined;
+  let best: ExplicitAction | undefined = state.eagleActions[eagleId];
   for (const folderId of folderIds) {
     const policy = state.showChildren[folderId];
     const seq = state.folderSeq[folderId];
@@ -67,7 +55,6 @@ function actionForEagle(
   return best;
 }
 
-/** Resolve the complete membership union, retaining the original user-action sequence. */
 export function resolveMembershipVisibility(
   folders: ReadonlyMap<string, string[]>,
   state: MapVisibilityState,
@@ -79,9 +66,7 @@ export function resolveMembershipVisibility(
     if (!action) {
       continue;
     }
-    const previousAction = Object.hasOwn(state.eagleActions, eagleId)
-      ? state.eagleActions[eagleId]
-      : undefined;
+    const previousAction: ExplicitAction | undefined = state.eagleActions[eagleId];
     if (action.seq > (previousAction?.seq ?? -1)) {
       setMapRecordValue(actions, eagleId, action);
     }

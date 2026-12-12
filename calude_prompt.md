@@ -1,190 +1,1187 @@
+# Herd Board — Complete Database Correctness, Synchronization, Migrations and Production Stability Review
 
+## 1. Objective
 
+Perform a complete, evidence-based investigation of the current Herd Board database architecture, identify all remaining correctness and stability problems, and resolve all confirmed issues that can be resolved safely.
 
+The main objectives are:
 
-HERD BOARD — APPROVED CORRECTIONS AND CONTINUATION INVESTIGATION
-Batch 4 completion + Batch 5 production-readiness review
+- No committed source changes are silently missed.
+- No synchronization requests are lost.
+- The flat table accurately represents the committed source data.
+- Updates reach users as quickly as reasonably possible.
+- Large updates and concurrent changes are handled efficiently.
+- Slow or failing entities do not unnecessarily delay other entities.
+- Initialization is understandable, efficient, recoverable and measurable.
+- The complete database infrastructure is managed through readable Hasura migrations.
+- The system remains functional under normal load, high load and degraded capacity.
 
-1. PURPOSE AND BASELINE
+This is not a superficial review. Investigate the actual implementation, relevant callers, database behavior and dependencies before reaching conclusions.
 
-Continue the standalone synthetic Herd repository. The latest reviewed archive is board-work2-hornet-catalog-view-and-build-fixes.zip. Do not restart the project or redo resolved reviews. Inspect the actual current checkout before changing anything; the checkout may be newer than the archive. Record the starting revision if Git is available. Preserve unrelated changes.
+## 2. General requirements
 
-There are two distinct kinds of work in this instruction:
-A. IMPLEMENT the approved, independently verifiable local corrections in Batch 4.
-B. INVESTIGATE the remaining unresolved design and fidelity questions, including Batch 5 service/contract and Batch 6 client integration readiness. Implement straightforward local corrections only when their desired behavior is established and the scope explicitly permits it. Present genuine design decisions before implementing a new architecture.
+Use the current repository and migration branch as the authoritative implementation reference.
 
-The user wants the standalone implementation to be as complete, understandable and internally consistent as possible. Where a dependency cannot be supplied by the synthetic repository, describe the integration responsibility in a concise generic comment at the appropriate boundary. Do not invent proprietary interfaces, external behavior, or schema definitions.
+If working in the actual production repository, map every standalone definition to its actual equivalent. Explicitly document any unresolved mapping or behavior.
 
-2. AUTHORIZATION AND CONFIDENTIALITY
+Apply the following principles throughout:
 
-- Work only on the authorized synthetic Herd checkout, using Herd names exclusively.
-- No actual database/repository access, original identifiers, source mappings, screenshots, confidential data, tokens, URLs, infrastructure details, or original source excerpts.
-- Use only independently approved anonymized reference evidence supplied to this task. The local catalog is evidence of local structure, not proof of external equivalence. External application-specific semantics and integrations must be verified separately by the authorized maintainers.
-- No tests: do not create, modify, remove or execute tests in this round. Record affected tests and future validation requirements. Do not weaken tests to make changes appear successful.
-- No benchmarks, Docker database startup, migrations against a running database, database experiments, live commands, destructive database actions, deployment or global configuration changes.
-- Static source inspection, local implementation changes, diff inspection, and non-executing consistency checks are authorized. A normal build/typecheck is optional if available and it does not run tests or require accessing a database; report explicitly whether run. Do not install new tooling just to validate this round.
-- No automatic commits, pushes, remote changes or history rewrites. Do not overwrite unrelated work.
-- If a task depends on missing evidence or cannot be completed within scope, report the precise blocker and continue other independently resolvable work. Do not repeatedly attempt declined work by disguising its purpose.
-- No new tracked investigation documents, prompts, screenshots or evidence files. Return concise anonymized reports in the response or an explicitly private location outside the checkout. Preserve private copies of working evidence outside Git before removing it from the implementation tree.
+- Prefer correctness and freshness.
+- Prefer simple, idiomatic and maintainable implementations.
+- Avoid unnecessary abstractions, services, guards, configurations and infrastructure.
+- Do not introduce arbitrary limitations to hide performance problems.
+- Do not silently change existing business behavior.
+- Do not assume that a mechanism is correct merely because it appears reasonable.
+- Distinguish confirmed defects, conditional risks, performance concerns and unresolved questions.
+- Verify PostgreSQL and Hasura behavior against the actual supported versions.
+- Preserve all existing Board, entity, map, grouping, filtering, counting and filter-option functionality.
+- Keep the previously approved architecture decisions unless evidence establishes a reason to revisit them.
+- Automated test implementation is outside the current scope.
+- Do not deploy to production.
 
-3. USER DECISION REGISTER — CONTROLLING INSTRUCTIONS
+For every issue, provide:
 
-D01 Materialized-view model and current local refresh lifecycle: ACCEPTED for this round. Do not replace the catalog architecture, introduce recurring refresh infrastructure, add catalog triggers or reopen the general materialized-view alternatives without a concrete new local defect. Acceptance is not proof of external parity.
-D02 Current catalog grouping, label ordering and duplicate-label behavior: ACCEPTED. Preserve it. Do not restore older behavior merely because it differs from the previous checkout.
-D03 Full-data synchronization deployment verification: DEFERRED. Keep the existing count_stale_rows procedure and deployment-gate behavior unchanged for now. Document the potential cost; do not make it faster, remove it, execute it, or substitute a different gate without approval.
-D04 Initial-build queue processing: CORRECTION APPROVED. Review the completion condition and correct demonstrably unsafe completion behavior using the existing local mechanisms.
-D05 Initial-build change-log truncation: CORRECTION APPROVED. Eliminate unsafe deletion of notification history; distinguish disposable fixture reset from operational initialization.
-D06 Rebuild notifications: CORRECTION APPROVED IN PRINCIPLE. Preserve the normal notification and consistency guarantees; implement only a minimal solution whose prerequisites are established. If safe suppression needs a new contract, present that decision instead of assuming permission to suppress notifications in all rebuilds.
-D07 Concurrent relationship changes: INVESTIGATE. Review generic consistency guarantees and existing mechanisms. No new reconciliation architecture is approved in this round. Owner-specific relationship semantics require independent confirmation.
-D08 Rebuild performance: SEPARATE INVESTIGATION. No benchmark, runtime tuning or speculative performance refactor in this round.
-D09 Structural fidelity: HIGH PRIORITY. Fix independently established local discrepancies; distinguish them from unverified external definitions. Do not claim full fidelity or reconstruct missing external rules.
-D10 Investigation documents: REMOVE FROM TRACKED IMPLEMENTATION. Preserve private copies outside the repository. Check for historical exposure but do not rewrite history.
+1. Current implementation.
+2. Exact affected files and functions.
+3. Concrete problematic scenario.
+4. Evidence confirming or rejecting the problem.
+5. Correctness and performance implications.
+6. Available solutions.
+7. Recommended solution and justification.
+8. Required implementation changes.
+9. Remaining decisions, if any.
 
-Additional decisions still open: upgrade migration for existing local catalog installations, the need for CLUSTER during initialization, any changes to the deferred deployment gate, and unverified external integration contracts. Fix the known standalone Docker network-name mismatch if still present. Do not infer approval of unrelated refactoring.
+Do not implement speculative architectural changes before establishing their implications.
 
-4. READ THE CURRENT CODE FIRST
+---
 
-Review at least:
-  db/init/ (all seven initialization SQL files)
-  db/board/10-board-tables.sql
-  db/board/11-board-row-sync.sql
-  db/board/12-board-source-triggers.sql
-  db/board/13-board-maintenance.sql
-  db/board/14-board-source-indexes.sql
-  db/board/20-board-initial-build.sql
-  db/board/21-board-source-index-tuning.sql
-  db/board/99-board-uninstall.sql
-  db/install-sequence.json
-  db/checks/board-deployment-gate.sql
-  db/checks/board-expected-triggers.sql
-  db/checks/catalog-manifest.sql
-  db/checks/local-expected.json
-  db/seed/herd-fixture.sql
-  scripts/database.mjs and scripts/test-cluster.mjs
-  loadtest/deploy/docker-compose.yml
-  package.json and the relevant workspace package manifests
+# Part A — Synchronization correctness
 
-Compare the current implementation with the observations below. Do not report a defect as present if it was already fixed. Use file paths and line references from the current checkout in the final report. All names and examples must be synthetic Herd names.
+## A1. Concurrent relationship discovery
 
-5. BATCH 4A — APPROVED LOCAL CORRECTIONS
+Investigate the possibility of permanently missing relationship changes when related source tables are modified concurrently.
 
-5.1 Initial-build completion and history lifecycle
+### Example
 
-Evidence from the latest reviewed archive: 20-board-initial-build.sql checks for connected Herd service application names, calls board.rebuild(), repeatedly calls board.sync_queued_eagles() in a DO block, exits when the returned successful count is zero, truncates board.change_log, clusters board.eagle_row, analyzes it, and prints health and missing/leftover counts.
+Transaction A inserts an eagle with `featherCode = 102`.
 
-The previous unconditional queue truncation was removed. Retain that improvement. Do not restore it. The queue is durable pending work, not temporary rebuild output.
+Transaction B adds `102` to a wolf's `preyIds`.
 
-A zero successful count is not evidence that there is no pending work. It can mean work remains but no requests succeeded, or other work is temporarily unavailable. The archive's sync function returns a count of successfully handled queue rows, not a proof of empty queue. The script must not describe a failed or incomplete initialization as successful.
+While both transactions are still uncommitted:
 
-Implement the smallest local correction that makes incomplete initialization explicit, preserves pending work and avoids an endless loop on persistent failures. Use existing return values, queue-state observations and the existing failure mechanism where sufficient. Distinguish work remaining from successful progress, and fail clearly rather than claiming completion when the required condition is not met. Review the existing gate/runner integration without changing deferred full-data verification. Do not introduce a retry scheduler, new persistent state, automatic startup rebuild or new arbitrary tuning limits. If writes are allowed concurrently, a momentarily empty queue is not a proof of a globally stable dataset; document the deployment preconditions and ownership of readiness. Do not claim the service-connection-name check guarantees quiescence or authentication.
+- A synchronizes the eagle but cannot see B's membership modification.
+- B searches for affected eagles but cannot see A's inserted eagle.
 
-Remove unconditional truncation of operational change history from the general initialization path unless a separately verified disposable-reset contract explicitly requires it. Preserve the distinction between a local disposable fixture reset and real initialization. Do not silently reset identity sequences or cleanup progress, delete pending queue entries, or bypass the existing missed-history recovery model. Trace all callers and keep the normal lifecycle coherent. Do not execute these scripts.
+Both transactions commit.
 
-5.2 Notification behavior — establish scope before modifying
+The source data now contains the relationship, but the Board flat row does not.
 
-The reviewed synchronization function in 11-board-row-sync.sql inserts or updates the local derived row, retains the no-op guard WHERE board_row IS DISTINCT FROM EXCLUDED, and records changed/deleted rows in the history in the same transaction. The rebuild uses that same function and commits by chunk. The final rebuild entry uses a wildcard entity-version notification and a placeholder identifier rather than a real entity ID.
+No additional synchronization is necessarily scheduled.
 
-Preserve the existing unchanged-row protection and transaction atomicity. Do not change normal operation, live rebuild or history consumers merely to reduce history volume. Distinguish initial population, offline rerun, and a rebuild with active consumers. The absence of a service connection at a single instant is not a durable guarantee that no consumer can connect during initialization.
+### Investigate
 
-Determine whether the repository already has an explicit, enforced disposable/offline initialization boundary sufficient to avoid unnecessary initial history without affecting normal producers. If there is a proven safe minimal correction within that boundary, implement it and describe the guarantee. Otherwise retain existing notification generation and report the concrete missing prerequisite or decision. Do not add a process-wide flag that accidentally suppresses unrelated source changes; do not remove the live rebuild completion event or replace detailed invalidation with an incomplete global event. Keep external application-specific invalidation semantics for owner verification. Do not run database operations.
+- Every source relationship used by the flat table.
+- The timing of affected-ID discovery.
+- PostgreSQL transaction visibility.
+- Source trigger execution.
+- Per-eagle advisory locks.
+- Inline synchronization.
+- Queued synchronization.
+- Whether both sides of each relationship trigger synchronization.
+- Whether a later committed change always repairs the relationship.
 
-5.3 Standalone configuration
+Analyze every relevant execution and commit order, not only the example above.
 
-The reviewed loadtest/deploy/docker-compose.yml documents the local cluster network herd-standalone-cluster-net but defaults the external network to herd-cluster-net. Compare the current cluster script and Compose file; correct the inconsistent local default if still present. Preserve explicit environment overrides and existing resource settings. Check associated local documentation/comments and paths for consistency. Do not run Compose, k6, tests or campaigns. Record remaining external synthetic resource dependencies for later rather than adding a new simulator in this batch.
+### Required solution
 
-5.4 Remove private working inputs from the implementation tree
+Investigate durable post-commit affected-ID discovery.
 
-The reviewed archive contains these root files:
-  Codex_Batch_4_Remaining_Database_Investigation.txt
-  Herd_Board_Structural_Fidelity_Evidence_and_Intentional_Differences.txt
-  Herd_Materialized_View_Investigation_Plan.txt
-  calude_prompt.md
+Instead of discovering all affected eagle IDs within the source transaction, consider recording the source identifiers and relevant old/new relationship keys transactionally.
 
-Verify current paths. Preserve private copies outside the checkout where authorized, then remove these files from the tracked implementation and working tree as appropriate. Do not include the private copies in any patch or report. Inspect other tracked documentation/assets only for unauthorized evidence or obsolete investigation material; do not remove necessary license notices, tooling configuration or application files. Add precise ignore rules for private working inputs if appropriate, not a broad rule hiding all documentation or SQL. Report whether any confidential material appears in available history without quoting it. No history rewrite or push. A clean working tree does not erase remote exposure.
+A worker can then discover affected eagles after the source change commits.
 
-6. BATCH 4B — HIGH-PRIORITY STRUCTURAL FIDELITY
+However, simply delaying discovery on one side is not necessarily sufficient. The solution must guarantee correctness regardless of which source transaction commits first and when workers process the queued work.
 
-Use Herd_Board_Structural_Fidelity_Evidence_and_Intentional_Differences.txt only as a private input if provided; it contains a recorded local catalog and separately classified evidence. The baseline is not an independently approved external structural specification. Retain the accepted catalog model and grouping behavior (D01/D02). Reconcile stale local expected-catalog entries with approved local structural changes, not by blindly regenerating expected values to make checks pass.
+Evaluate:
 
-Review the local definitions and local consumers systematically for contradictions in relation types, schema ownership, column names/types/nullability/defaults, constraints, identifier representation, arrays/JSON, geometry types, indexes, views, functions, triggers and migration order. Investigate cross-file mismatches between SQL, local fixtures, runtime queries, GraphQL types, shared models and local verification metadata. Implement verified local structural corrections, with a narrow diff and a clear reason. Do not invent external relationship directions, cardinalities, joins, field mappings, or business rules. If the expected external definition is not independently established, identify the exact category and owner confirmation needed using neutral terms. Do not request or include original screenshots or private mappings.
+- Post-commit discovery only for vulnerable relationships.
+- Post-commit discovery for all source changes.
+- Extending the existing queue.
+- A separate source-change queue, if justified.
+- Other simpler mechanisms that provide equivalent correctness.
 
-For every reviewed discrepancy, report:
-  local identifier and file/line | previous/current definition | intended local invariant or approved evidence | classification | action taken | remaining verification
+Do not automatically introduce another queue or worker.
 
-Use classifications: CONFIRMED_LOCAL_DEFECT, CORRECTED_LOCAL_DEFECT, VERIFIED_OBSERVATION, ACCEPTED_INTENTIONAL_DIFFERENCE, LOCAL_CONSISTENT, EVIDENCE_MISSING, DECISION_REQUIRED, DEFERRED.
-Do not infer external correctness from a passing local catalog comparison. Do not call all existing columns incorrect merely because no independent source reference is available.
+Produce a complete relationship matrix identifying vulnerable and non-vulnerable relationships and explaining why.
 
-7. BATCH 4C — REMAINING STATIC INVESTIGATIONS
+## A2. Missing update notifications
 
-7.1 Migration compatibility: examine whether the current installation process claims support for upgrades of an existing local catalog installation or only fresh/disposable installation. Describe the observed differences, ownership/dependencies, and migration risks. Present the required decision about upgrade support. Do not create a speculative conversion migration. If a verified local command explicitly promises an already supported lifecycle but references a missing object, correct that narrow local mismatch if authorized.
+Investigate whether every relevant source modification produces all necessary synchronization and notification events.
 
-7.2 Initialization operations: explain the purpose and cost of CLUSTER and ANALYZE in the current script. Determine whether the operational preconditions justify them. Report the recommendation; do not remove either merely for aesthetics. Explain the roles of source initialization, board installation, initial population, queue processing, verification, service activation and uninstall. Keep the existing centrally defined install sequence; do not run it.
+Trace all dependencies of:
 
-7.3 Deployment checks: the reviewed gate calls board.count_stale_rows(0), which executes the synchronization function over chunks and rolls back each chunk, then reports the stale-row count. This is not a lightweight read-only check. D03 defers all changes to this behavior. Verify the existing failure handling statically and record the cost and limitations. Do not execute this procedure or modify its behavior in this round.
+- Flat-table columns.
+- Board selection.
+- Grouping.
+- Sorting.
+- Filters.
+- Counts.
+- Map fields.
+- Entity documents.
+- Entity versions.
+- Filter options.
+- Preset expansions.
+- Direct source-table queries.
 
-7.4 Generic concurrency and history invariants: distinguish known-row synchronization, completeness of work discovery, transaction visibility, rollbacks, cleanup and deferred work. Review existing transaction boundaries, lock ownership, queue completion and error propagation at a generic local database level. Preserve atomic writes and existing consistency safeguards. Do not design or implement new domain-specific relationship discovery, source rules or operational optimizations without independent owner verification. State the remaining decision and missing evidence.
+Pay particular attention to changes that do not modify any flat-table value but still modify an entity document or another live query result.
 
-7.5 Rebuild performance: preserve the previous finding that slow execution is unresolved. Do not tune settings, add indexes, change lock semantics, adjust batch sizes, instrument or run a rebuild. Explain at a general PostgreSQL level what evidence would distinguish plan/computation cost, storage, temporary spills, locking and writes. A static observation is not a benchmark or measured improvement. No need to reproduce confidential environment measurements in the new repository.
+The flat-row no-op guard must not accidentally suppress required notifications.
 
-8. BATCH 5 — PRODUCTION-READINESS INVESTIGATION AND LOCAL CORRECTIONS
+Verify:
 
-Start after the authorized Batch 4 changes are complete or independently blocked. This batch must be a real static review of the existing code rather than another broad architectural proposal. Use the synthetic repository's own contracts and approved anonymized requirements. The goal is a maintainable, secure standalone service with clearly defined integration boundaries, not implementation of unknown external application behavior.
+- Inserts and deletes.
+- Changes to primary identifiers.
+- Changes to foreign identifiers.
+- Old and new relationship membership.
+- Array membership removal and addition.
+- Array reordering and duplicate members.
+- Nullable fields.
+- Source-only names and labels.
+- Changes to document fields.
+- Changes to filter-option sources.
+- Changes to preset relationships.
 
-8.1 Review method
-- Inspect the actual file tree, entry points, dependency injection and callers. Trace the lifecycle from application bootstrap through request handling, cancellation and shutdown.
-- For each issue explain what the existing code does, why it exists, what is demonstrably wrong or unnecessary, and the smallest safe correction. Include file/line evidence.
-- Implement only unambiguous locally established defects (e.g., inconsistent local imports/types/configuration, demonstrably incorrect generic lifecycle handling, missing generic security boundary documentation). If a change would alter externally observable semantics, require a new external interface, affect database concurrency or redesign shared state, present a decision rather than silently changing it.
-- Do not introduce a new framework, contract workspace, artificial adapter layer, external API simulation or extensive mocking infrastructure.
+Produce a complete dependency and notification matrix.
 
-8.2 Authentication and authorization
-Inspect the local HTTP and WebSocket context, authentication configuration, service bootstrap, resolvers, client transport and error paths. In the reviewed archive GraphQLContext holds an optional socket and cancellation signal; the HTTP context creates an abort controller. Those observations do not establish an authentication contract.
+Do not rely exclusively on `updatedAt` if relevant values can change without it.
 
-Establish the local trust boundary: authenticated principal, verified credentials, authorization, missing/invalid credentials, connection initialization, request context, expiration/reconnection policy and safe errors. Do not treat an unverified decoded token or a caller-provided role as authenticated. Do not expose tokens in logs or source files. If existing local requirements explicitly specify a safe synthetic authentication mechanism, review it against those requirements. If the external provider, claim mapping, policy or handshake contract is absent, do not guess or construct a production-compatible implementation from assumptions. Identify the appropriate boundary and add a concise generic integration comment where necessary. Never weaken authentication for local convenience.
+## A3. Simultaneous updates to the same entity
 
-8.3 Application context (character and reality)
-The existing local SDL contains HerdEnvironment and HerdMode. Review the actual local types and callers and identify whether concept separation, propagation or validation is inconsistent with established local requirements. Do not assume these enums exactly represent an external context contract. Do not invent context values or endpoint-routing policies. Establish ownership of trusted context and the distinction between identity/authorization, request context and deployment configuration. Mark unresolved external semantics for the owner; document necessary integration responsibilities generically. Correct only verified local inconsistencies.
+Investigate what happens when many source entities change concurrently and affect the same eagle.
 
-8.4 Schemas, contracts, models and functions
-Review packages/contract, GraphQL SDL and resolver declarations, input validation, shared types and reusable local client operations. Check internal agreement between names, scalars, nullability, optional values, required fields, input/output shapes, operation kinds, transport and error handling. Keep local behavior coherent. Preserve the approved workspace structure for now; do not split or reorganize contracts unless the user approves that change separately. Do not infer missing external operations or application-specific field semantics. Where an actual application model or helper is required, leave a concise generic integration comment instead of a fake implementation. Review ordinary generic validation and type safety without adding arbitrary input limits or unrelated schemas.
+Examples:
 
-8.5 Configuration, dependencies and service lifecycle
-Inspect package manifests, application modules, config schemas, database connection utilities, entry points and teardown. Verify local configuration names/defaults and meaningful validation against actual consumers. Distinguish build-time, runtime and local-only configuration. Use explicit secret injection rather than hardcoded production credentials. Keep external integrations at natural existing boundaries. Review cancellation propagation, resource cleanup and ordinary error handling. Identify unused configuration, gratuitous wrappers, duplicate helpers or inconsistent names, but avoid churn to working code. Preserve existing read/write separation and consistency mechanisms; do not optimize capacity or change pool sizing/replica policy in this round.
+- Several wolves are modified.
+- A mission and a plan change.
+- The eagle itself changes.
+- Several queue entries are generated for the same eagle.
+- Multiple pods process different entries referring to the same eagle.
 
-8.6 Query and entity-data infrastructure — static review scope
-Inventory the relevant service files and generic resource ownership, query lifecycle, invalidation contract, entity version and subscription boundaries. Explain existing behavior and document any demonstrable local inconsistencies or unresolved lifecycle decisions. Do not redesign scheduling, caching, batching, relationship selection or version semantics. Keep the deferred resultStreamId/resultVersion question open until an end-to-end review establishes whether either is actually needed; first establish whether these fields still exist in current code. No arbitrary new limits, batch sizes, retry layers, metrics or logging. Preserve approved prior removals. Do not claim scalability or performance from static review.
+Establish whether:
 
-9. BATCH 6 — REUSABLE CLIENT READINESS (STATIC REVIEW AND APPROVED LOCAL FIXES)
+- Synchronization always computes the latest committed source values.
+- A later synchronization can overwrite newer state with older state.
+- Locks protect the complete calculation and write operation.
+- Newly queued work can be deleted accidentally.
+- Duplicate processing is harmless or excessively expensive.
+- Final Board state is correct regardless of processing order.
 
-Review packages/client and packages/web in coordination with the service contracts. Identify which functions are reusable library behavior and which depend on the synthetic demo. Review generic transport ownership, token/context provision boundaries, cancellation, Angular Signals lifecycle, subscriptions, cleanup, cache consistency and error handling. Check that the local operations match the local SDL. Preserve working client functionality and existing state organization; no broad redesign or unnecessary wrappers. Do not invent external UI, domain behavior, service calls or unavailable application APIs. Report unresolved external model and context requirements for authorized owner verification.
+For correctness, not every intermediate source state necessarily needs to be published to clients. However, every relevant committed source change must contribute to convergence on the correct latest state.
 
-The objective is clear integration boundaries. Where a reusable function cannot complete an external dependency locally, document at the actual boundary what the host must supply, what responsibility the local function retains, and which behavior requires confirmation. Do not add integration comments to code that already works and does not require external adaptation. Keep comments concise and non-confidential, for example:
-  // Production integration: obtain credentials from the host application's authenticated credential provider.
-  // Production integration: the host supplies the validated application context; do not infer it from client input.
-  // Production integration: confirm this local model against the host's supported contract before replacing it.
-These are examples, not instructions to insert them verbatim everywhere. Do not leave a security-sensitive production entry point silently accepting requests because a comment exists. Any unavailable mandatory dependency must be explicit and fail safely at the appropriate boundary.
+---
 
-10. ENGINEERING STANDARD FOR EVERY CHANGE
+# Part B — Queue processing and batch stability
 
-Correctness first; simplicity and maintainability; preserve proven behavior and avoid performance regressions. Keep responsibilities clear, names consistent, and dependencies explicit. Prefer the existing local naming vocabulary and straightforward functions. Do not remove important guards to shorten code or add speculative mechanisms for completeness. Do not rename or move code solely for aesthetics. Separate existing defects from new changes. Do not assume an optimization is faster without later measurement. Use normal errors where sufficient; retain required transport/security semantics. Remove redundant comments, but retain concise explanations of non-obvious invariants and genuinely unavailable integrations.
+## B1. Failed queue entries can starve indefinitely
 
-For changes that are safe and authorized, make the change rather than returning only suggestions. For genuine decisions, supply alternatives, trade-offs and a recommendation; do not implement the decision without approval. Do not let an unresolved external requirement block an unrelated local fix.
+Inspect `board.sync_queued_eagles()`.
 
-11. REQUIRED FINAL OUTPUT (ONE CONSOLIDATED REPORT, NOT TRACKED DOCS)
+The current implementation processes fresh entries first and previously failed entries only when capacity remains.
 
-A. Starting revision and files actually inspected. Note missing private inputs.
-B. Decision register D01–D10: accepted/deferred/implemented/blocked status, what changed or was deliberately preserved.
-C. Implemented corrections: exact local file paths and line references, old/new behavior, reason, authorization basis, effect on consistency and affected callers. Summarize private-file removal without exposing contents.
-D. Structural comparison register using the classifications in section 6. Explicitly separate verified local corrections from externally unverified definitions.
-E. Remaining database decisions, with options, recommendation, trade-offs and prerequisites. Include migration support, CLUSTER, deferred deployment gate, and notification suppression only if unresolved.
-F. Service/client readiness register: local implementation complete / local correction implemented / generic integration comment added / decision required / missing external evidence. Give the integration boundary and required owner input without original names or private details.
-G. Ordered next implementation plan for unresolved and approved work, preserving existing architecture. State whether Batch 4 can be considered implementation-complete or not and why. State the exact Batch 5/6 checkpoint.
-H. Validation record: static checks performed, any build/typecheck performed, failures and affected future tests. Tests, benchmarks and database execution are explicitly deferred. Do not claim runtime verification. No generated test changes.
-I. List every remaining blocker and every item not investigated. Do not label work complete solely because a report was produced.
+If fresh entries continuously fill the batch, previously failed entries may never receive another processing opportunity.
 
-12. COMPLETION CONDITIONS
+Investigate:
 
-Finish all independently resolvable authorized corrections, then provide the report. Preserve the accepted materialized view and grouping. Leave the full-data gate deferred. Do not discard pending work or notification history as an expedient. Use a single coherent local implementation and preserve the user's no-tests instruction. Keep external structural and application-specific verification explicitly separate from local correctness. No actual-repository migrations or deployment. No private source artifacts in the implementation repository. No automatic push.
+- Fairness between fresh and failed work.
+- Retry ordering.
+- Permanently failing entities.
+- Whether failures receive sufficient processing opportunities.
+- Whether a failing entity can block healthy entities.
 
+Recommend the simplest reliable scheduling policy.
 
+Do not blindly prioritize failed entries over all fresh work, as that may create the opposite starvation problem.
 
+## B2. Batch timeout prevents individual fallback
 
+Inspect the SQL exception handling and the service worker.
+
+The current synchronization function attempts a full batch and falls back to processing individual entries when certain errors occur.
+
+PostgreSQL's `WHEN OTHERS` does not catch `QUERY_CANCELED`, including statement timeout cancellation.
+
+Therefore, a timed-out batch can roll back entirely without reaching the individual-entry fallback.
+
+Investigate whether the worker can repeatedly select and time out on the same problematic batch.
+
+Example:
+
+- A batch contains 500 queue entries.
+- One entity is extremely expensive to synchronize.
+- The batch reaches its statement timeout.
+- The entire transaction rolls back.
+- The same queue entries are selected again.
+- The same problem repeats.
+
+This can delay hundreds of otherwise healthy entries.
+
+### Required solution
+
+Establish a recovery mechanism for failed batch transactions that allows healthy work to continue.
+
+Compare:
+
+- Retrying the same batch.
+- Splitting failed batches.
+- Processing problematic entries individually.
+- Temporarily isolating failed entries.
+- Adaptive batch reduction after confirmed failures.
+- Other simpler alternatives.
+
+Do not merely increase statement timeouts.
+
+Do not swallow cancellation errors indiscriminately, particularly during shutdown.
+
+Failed work must remain durable and recoverable.
+
+## B3. Premature worker-loop termination
+
+Inspect the worker logic that terminates processing when:
+
+`syncRowCount < SYNC_BATCH_SIZE`
+
+The number of successfully synchronized rows does not necessarily indicate whether more work is available.
+
+A batch may claim 500 entries, successfully process 499, and leave thousands of unrelated entries waiting.
+
+Investigate the distinction between:
+
+- Claimed entries.
+- Successfully processed entries.
+- Failed entries.
+- Locked entries.
+- Remaining eligible work.
+
+The worker should continue processing while productive work is available.
+
+Avoid unnecessary waits while substantial work remains, but also avoid a tight retry loop against permanently failing work.
+
+Keep the SQL return contract simple and make the meaning of its returned values explicit.
+
+## B4. Queue entries and entity IDs are not the same thing
+
+The current batch size refers to queue rows, not necessarily distinct eagle IDs.
+
+A batch of 500 entries could represent:
+
+- 500 distinct eagles.
+- 100 distinct eagles with five updates each.
+- A single eagle updated 500 times.
+
+Investigate how this affects:
+
+- Actual synchronization throughput.
+- Duplicate computation.
+- Change-log generation.
+- Queue deletion.
+- Worker scheduling.
+- Advisory lock contention.
+
+The batch implementation should not perform unnecessarily repeated synchronization of the same entity.
+
+Preserve append-only semantics unless a separately justified architectural decision changes them.
+
+## B5. Cross-worker contention
+
+`FOR UPDATE SKIP LOCKED` prevents multiple workers from claiming the same queue row.
+
+It does not prevent different workers from claiming different rows concerning the same eagle.
+
+Investigate:
+
+- Multiple workers processing the same eagle.
+- Waiting on per-eagle advisory locks.
+- Duplicate computation.
+- Whether workers hold other useful queue entries while waiting.
+- Whether one hot entity can delay many unrelated entities.
+- Whether increasing pod count actually improves throughput.
+
+Compare append-only and coalescing approaches using concrete evidence.
+
+Do not switch to coalescing solely because duplicate rows are theoretically possible.
+
+## B6. Queue deletion correctness
+
+Verify that queue entries are removed only when their corresponding work has successfully completed.
+
+Establish what happens if:
+
+- New entries are inserted while an eagle is being synchronized.
+- A pod crashes after claiming entries.
+- A pod crashes after writing flat rows.
+- A pod crashes before deleting queue entries.
+- A database transaction rolls back.
+- A batch partially fails.
+- Several workers process the same entity.
+- A source change occurs immediately before or after synchronization.
+
+The flat-row write, required change-log writes and completion of the claimed work must have appropriate transactional guarantees.
+
+No committed source change may disappear because of queue deletion or acknowledgement timing.
+
+## B7. Fixed batching and worker waits
+
+Review the existing settings:
+
+- Inline threshold: 200 affected IDs.
+- Queue batch size: 500 rows.
+- Maximum batches per worker iteration: 20.
+- Synchronization interval: 5 seconds.
+- Synchronization statement timeout: 600 seconds.
+
+These are starting values from the reference implementation, not automatically correct production settings.
+
+For each setting, establish:
+
+- Why it exists.
+- What problem it solves.
+- Whether the current value is justified.
+- What happens at different values.
+- Whether the setting should exist at all.
+- Whether it affects correctness or only performance.
+
+Specifically investigate why the worker waits after an incomplete batch or failure.
+
+Prefer continuous productive processing and freshness over artificial minimum processing intervals.
+
+---
+
+# Part C — Database locking and source-write interference
+
+## C1. Inline synchronization overhead
+
+The current design can perform substantial Board computation inside the original source transaction.
+
+Even when an update is queued, affected-ID discovery may still perform expensive work before the source transaction commits.
+
+Investigate:
+
+- Trigger execution duration.
+- Source transaction duration.
+- Source table lock duration.
+- Relationship discovery queries.
+- Flat-row computation.
+- Advisory lock waiting.
+- Index maintenance.
+- Change-log generation.
+- Replication throughput.
+
+Compare inline synchronization, asynchronous synchronization and hybrid approaches.
+
+Favor asynchronous processing where it provides better source-system isolation and correctness.
+
+Do not allow Herd Board unnecessarily to interfere with the original source system.
+
+## C2. Advisory lock correctness
+
+Review the existing per-eagle advisory lock mechanism.
+
+Establish:
+
+- What exactly the lock protects.
+- When it is acquired.
+- When it is released.
+- Whether all synchronization paths use it.
+- Whether the value used to calculate the lock is stable.
+- Whether concurrent transactions acquire locks consistently.
+- Whether the lock is genuinely necessary under the proposed queue architecture.
+
+Do not remove locks without proving that synchronization remains correct.
+
+Do not retain unnecessary locks merely because they were previously implemented.
+
+## C3. Deadlocks across complete transactions
+
+The current implementation sorts advisory locks within individual synchronization calls.
+
+This does not necessarily guarantee consistent ordering across an entire transaction.
+
+For example:
+
+- Transaction A already holds the lock for eagle 1 and later requests eagle 2.
+- Transaction B already holds the lock for eagle 2 and later requests eagle 1.
+
+This can occur across multiple source statements, multiple synchronization calls, fresh and failed work, or fallback processing.
+
+Investigate all actual transaction and lock boundaries.
+
+Determine whether deadlocks cause:
+
+- Synchronization retries.
+- Source transaction failures.
+- Queue delays.
+- Repeated failed work.
+- Incorrect health reporting.
+
+Design a simple lock strategy with predictable recovery rather than introducing additional unnecessary locks.
+
+---
+
+# Part D — Initialization and Hasura migrations
+
+## D1. Readable migration organization
+
+Use the actual repository's existing Hasura migration and metadata structure.
+
+Do not concatenate the entire database installation into one enormous SQL file.
+
+Organize the migrations into cohesive, independently reviewable responsibilities:
+
+1. Board schema.
+2. Board tables and constraints.
+3. Board indexes.
+4. Required source indexes.
+5. Flat-row synchronization.
+6. Synchronization queue.
+7. Source trigger functions.
+8. Source trigger installation.
+9. Maintenance and rebuild.
+10. Health and consistency mechanisms.
+11. Initial build and validation.
+
+Split large groups further when justified by clarity.
+
+Every migration must include an appropriate `up.sql` and `down.sql`.
+
+Do not modify already-applied migration versions.
+
+Preserve existing source objects and unrelated Hasura metadata.
+
+## D2. Service readiness before successful initialization
+
+The current readiness endpoint can become successful once the database monitor establishes its baseline, even if the Board flat table has not been populated.
+
+Investigate the actual deployment lifecycle.
+
+The service must not begin serving normal Board results before initialization has successfully completed.
+
+Determine whether the existing deployment mechanism provides a sufficient guarantee or whether a lightweight explicit readiness condition is necessary.
+
+Avoid expensive full-table consistency checks on every readiness request.
+
+## D3. Exact initialization flow
+
+Make every phase of the initial build explicit and reviewable.
+
+Investigate and document:
+
+1. Prerequisites.
+2. Source writer coordination.
+3. Board service shutdown, if required.
+4. Source index availability.
+5. Trigger installation timing.
+6. Flat-table population.
+7. Batch selection and ordering.
+8. Shared row computation.
+9. Initial index maintenance.
+10. Statistics preparation.
+11. Consistency validation.
+12. Change-log handling.
+13. Transaction completion.
+14. Service startup.
+15. Safe resumption of source writes.
+
+Explain precisely what happens if any stage fails.
+
+The initial build must work through the existing Hasura deployment process without unnecessary manual SQL execution.
+
+## D4. Transaction-level lock accumulation during initialization
+
+The current `sync_eagle_rows()` implementation acquires transaction-level advisory locks for individual eagles.
+
+If initialization processes all eagles inside one enclosing transaction, those locks can accumulate across all batches until that transaction commits.
+
+Processing 500 entities per loop does not automatically limit the transaction to 500 held locks.
+
+Investigate:
+
+- Actual PostgreSQL lock behavior.
+- Shared lock memory.
+- `max_locks_per_transaction`.
+- Number of source entities.
+- Lock duration.
+- Whether lock exhaustion is possible.
+
+The reference implementation separates shared row-writing logic from the runtime synchronization wrapper.
+
+During controlled initialization, the same computation can run without per-eagle advisory locks only if concurrent relevant writes are provably excluded.
+
+Verify this approach against the actual repository.
+
+Preserve runtime synchronization correctness.
+
+## D5. Initial build bottlenecks
+
+Investigate every expensive operation in initialization.
+
+Specifically:
+
+- Keyset pagination.
+- Source-table scans.
+- Reverse relationship joins.
+- Array and JSONB membership queries.
+- Lateral joins.
+- Aggregations.
+- Geography calculations.
+- Primary key writes.
+- GIN, GiST and B-tree index maintenance.
+- Change-log generation.
+- WAL generation.
+- Temporary disk usage.
+- Memory usage.
+- Database CPU and I/O.
+- Transaction and lock duration.
+- Hasura, database and deployment timeouts.
+
+Investigate whether the batch size of 500 is appropriate.
+
+Determine whether indexes should be created before or after initial population.
+
+Investigate whether `CLUSTER` provides a measurable runtime benefit that justifies its initialization cost.
+
+Investigate whether the full validation pass duplicates expensive computation unnecessarily.
+
+Do not remove required validation or indexes merely to make initialization faster.
+
+Produce a phase-by-phase timing and bottleneck report using available evidence.
+
+If runtime measurements are unavailable, provide the exact measurement commands and explain what remains unknown.
+
+## D6. Initial build failure handling
+
+The original initialization script displays health and consistency information but does not necessarily raise an exception when validation fails.
+
+It can also stop processing the queue when zero entries were successfully synchronized, even when unresolved entries remain.
+
+Establish explicit mandatory initialization success conditions.
+
+If initialization fails:
+
+- Stop deployment.
+- Surface useful diagnostic information.
+- Do not start the service normally.
+- Do not declare the database ready.
+- Roll back the affected migration as appropriate.
+- Provide a clear recovery or rollback procedure.
+
+Do not silently ignore failed queue entries.
+
+## D7. Change-log handling during initialization
+
+Investigate the purpose of creating change-log records during initial population and subsequently clearing them.
+
+Determine whether initial notifications are necessary when no Board service is running.
+
+Consider avoiding unnecessary initialization log writes if this can be done cleanly without duplicating synchronization business logic.
+
+Never clear the live change log while consumers depend on it.
+
+Do not silently remove unprocessed synchronization work.
+
+Establish how active monitors behave if initialization or a rebuild takes place during service operation.
+
+## D8. Complete rollback support
+
+Provide complete rollback migrations in dependency-safe order.
+
+A failed transactional migration rolls back its own SQL operations. Previously successful Hasura migrations may remain applied.
+
+Document the actual deployment rollback procedure for the partially completed migration sequence.
+
+Rollback must not:
+
+- Delete original source data.
+- Remove unrelated source objects.
+- Drop existing source-owned indexes.
+- Remove unrelated triggers.
+- Modify unrelated Hasura metadata.
+
+Avoid broad `CASCADE` operations.
+
+Verify index and trigger ownership.
+
+Keep individual migrations readable rather than forcing everything into a single file solely for global transaction rollback.
+
+---
+
+# Part E — Source schema changes and table replacement
+
+## E1. Full source table replacement
+
+The actual source system independently rebuilds source tables and then switches the replacement tables into place.
+
+Investigate the exact production mechanism.
+
+Do not assume that source triggers, indexes or database dependencies automatically follow a replacement table merely because its name is identical.
+
+For each replaced table, determine:
+
+- How replacement is performed.
+- Which table objects are renamed, dropped or recreated.
+- Whether Board triggers survive.
+- Whether required source indexes survive.
+- Whether required permissions survive.
+- What happens to source writes during the replacement.
+- What happens to Board readers during the replacement.
+- How new entities are detected.
+- How removed entities are detected.
+- How changed entities are detected.
+- How affected relationship keys are discovered.
+- How pending queue work remains correct.
+- How all necessary Board and direct-source query invalidations occur.
+
+Design a reliable integration with the actual replacement process.
+
+The source replacement process is under our control, so prefer integrating into that mechanism instead of creating unnecessary detection infrastructure.
+
+If source writers are temporarily paused during replacement, establish the exact boundaries of that guarantee.
+
+## E2. Source table structure changes
+
+Investigate what happens when the actual source schema changes:
+
+- Column added.
+- Column removed.
+- Column renamed.
+- Column type changed.
+- Nullability changed.
+- Relationship representation changed.
+- Table moved or renamed.
+- Index removed or replaced.
+
+Determine whether deployment fails clearly, continues correctly, or silently produces incorrect results.
+
+Do not introduce generic schema-management infrastructure unless needed.
+
+Provide a practical migration strategy and explicit integration requirements for future source changes.
+
+## E3. TRUNCATE and bypassed triggers
+
+Inspect whether any real source operations use TRUNCATE, table replacement, replication modes or other mechanisms that bypass normal source trigger behavior.
+
+Do not add generic TRUNCATE handling if the actual source system does not use TRUNCATE.
+
+Handle the mechanisms that actually exist.
+
+Every supported source replacement or bulk-load method must preserve Board correctness.
+
+---
+
+# Part F — Health, observability and recovery
+
+## F1. Missing triggers are not detected reliably
+
+The current trigger health view counts existing triggers that are incorrectly enabled.
+
+That does not necessarily detect missing triggers.
+
+If every expected trigger is removed, the number of incorrectly enabled triggers can still be zero.
+
+Investigate the expected-trigger verification script and normal runtime health behavior.
+
+Validate:
+
+- Every expected trigger exists.
+- It belongs to the correct actual source table.
+- It executes the correct function.
+- Its event, timing and transition tables are correct.
+- It has the required enabled state.
+- Source replacement has not attached the trigger to an obsolete table.
+
+Do not perform expensive inventory checks on every ordinary request.
+
+Find the appropriate deployment, replacement and operational verification boundaries.
+
+## F2. Missing indexes are not detected reliably
+
+The existing validation checks for invalid or unready indexes.
+
+However, a required index that does not exist is neither invalid nor unready.
+
+Establish how to verify all required indexes and their actual definitions, including:
+
+- Columns and ordering.
+- Index method.
+- Operator classes.
+- Partial predicates.
+- Validity.
+- Ownership.
+- Equivalent source-owned indexes.
+
+Do not require unrelated source indexes merely because they exist in the standalone environment.
+
+## F3. Queue health does not guarantee correctness
+
+An empty queue does not prove that all source changes were successfully discovered.
+
+A healthy worker does not prove that the flat table matches the source data.
+
+Investigate which health checks detect:
+
+- Missing synchronization work.
+- Failed synchronization work.
+- Stale flat rows.
+- Missing triggers.
+- Missing indexes.
+- Growing queue lag.
+- Stopped workers.
+- Database outages.
+- Replica lag.
+
+Avoid misleading health indicators and excessive health infrastructure.
+
+Establish a reasonable recovery and reconciliation strategy for genuine inconsistencies.
+
+## F4. Queue monitoring overhead
+
+The service periodically calculates exact queue counts, failed row counts and queue age.
+
+With several pods and a substantial backlog, these monitoring queries may become expensive themselves.
+
+Investigate:
+
+- Query frequency.
+- Actual scan cost.
+- Queue indexes.
+- Duplicate monitoring across pods.
+- Queue statistics staleness.
+- Whether monitoring contributes significant database load.
+
+Keep useful observability but avoid making backlog monitoring worsen the backlog.
+
+## F5. Timestamp semantics
+
+The current `queued_at` and `changed_at` defaults use `now()`.
+
+In PostgreSQL, `now()` represents the transaction start time, not the exact insertion or commit time.
+
+Investigate how this affects:
+
+- Queue age.
+- Queue freshness measurements.
+- Change-log retention.
+- Long-running source transactions.
+- Synchronization latency measurements.
+
+Determine the appropriate timestamp semantics for each use case.
+
+Do not confuse queue insertion time, transaction start time and actual commit time.
+
+## F6. Failure visibility and recovery
+
+For every important failure scenario, specify:
+
+- What is rolled back.
+- What remains durable.
+- What is retried.
+- What is reported.
+- Whether unrelated work continues.
+- Whether manual intervention is required.
+
+Use clear operational error messages.
+
+Do not silently discard problematic work or automatically rebuild the entire database for every minor error.
+
+---
+
+# Part G — Change-log correctness and performance
+
+## G1. Unbounded change-log polling
+
+The current monitor reads all relevant newly visible change-log records in one polling operation.
+
+Investigate what happens after:
+
+- Extended polling interruption.
+- Large source transactions.
+- Large synchronization batches.
+- Significant change-log backlog.
+- Pod restart.
+- Database overload.
+
+Determine whether large results can cause:
+
+- Excessive memory consumption.
+- Query timeouts.
+- Large network transfers.
+- Long event processing.
+- Repeated polling failures.
+- Delayed updates to all users.
+
+Do not automatically reintroduce arbitrary per-poll resource budgets or pagination.
+
+Measure the actual problem and determine the simplest reliable recovery mechanism.
+
+If pagination is necessary, it must preserve transaction-visibility correctness and late-commit handling.
+
+## G2. Invalid change-log records can block subsequent updates
+
+The change-event decoder rejects unknown change kinds, operations and impact codes.
+
+If an incompatible record is stored, polling may repeatedly fail on the same range without advancing.
+
+Investigate:
+
+- Database constraints.
+- Supported change kinds.
+- Supported operations.
+- Supported impact combinations.
+- Older service compatibility.
+- Migration ordering.
+- Rolling deployments.
+- Whether obsolete event codes can remain in the database.
+
+Prevent unsupported records where appropriate.
+
+Do not simply skip invalid events, as that may silently lose relevant changes.
+
+Establish a safe recovery behavior if such a record is encountered.
+
+## G3. Transaction visibility and late commits
+
+Review the current transaction-visibility-based change-log mechanism.
+
+Do not replace it with a simple maximum sequence cursor without proving equivalent correctness.
+
+Verify:
+
+- Transactions committing out of sequence.
+- Long-running transactions.
+- Concurrent cleanup.
+- Transaction visibility calculations.
+- Retry behavior after listener failure.
+- Initial monitoring baseline.
+- Repeated event processing.
+- Missed-change recovery.
+- Transaction ID handling.
+
+Retain the current visibility-based design if it is correct.
+
+## G4. Change-log cleanup
+
+Investigate cleanup behavior under high write rates.
+
+Review:
+
+- Retention period.
+- Cleanup batching.
+- Cleanup throughput.
+- Table and index growth.
+- Autovacuum.
+- Cleanup watermark updates.
+- Multiple pods performing cleanup.
+- Lock contention.
+- Cleanup statement and lock timeouts.
+- Failed cleanup recovery.
+
+Determine whether cleanup can keep up with actual event generation.
+
+Do not introduce partitioning, a dedicated cleanup service or leader election unless evidence establishes a need.
+
+## G5. WAL and read-replica consistency
+
+Review the database monitor and consistent-read mechanism end to end.
+
+Verify that:
+
+- Notifications establish an appropriate WAL requirement.
+- Reads include the relevant committed changes.
+- Old results do not overwrite newer results.
+- Replica lag is handled correctly.
+- Late commits are not ignored.
+- WAL history changes are detected.
+- Missed-change recovery invalidates all necessary results.
+- Connection routing and PostgreSQL session behavior match the assumptions.
+
+Investigate the actual PgBouncer or database proxy configuration where applicable.
+
+Preserve the existing correctness guarantees while removing only demonstrably unnecessary complexity.
+
+---
+
+# Part H — Performance and capacity
+
+## H1. End-to-end update latency
+
+Measure or establish how to measure the complete update lifecycle:
+
+1. Source update begins.
+2. Source trigger executes.
+3. Source transaction commits.
+4. Durable synchronization work becomes visible.
+5. Worker claims work.
+6. Affected entities are discovered.
+7. Flat rows are computed and written.
+8. Change-log records commit.
+9. Each pod discovers the relevant changes.
+10. Relevant queries or entity versions refresh.
+11. Updated results reach clients.
+
+Do not treat the configured polling interval or synchronization interval as an end-to-end latency guarantee.
+
+Report p50, p95, p99 and maximum durations where actual measurements exist.
+
+## H2. Throughput and overload
+
+Investigate the following scenarios:
+
+- Frequent single-entity changes.
+- Many updates affecting one eagle.
+- Many related entities affecting one eagle.
+- One source change affecting thousands of eagles.
+- Sustained high update rates.
+- Large queue backlog.
+- Multiple simultaneously active workers.
+- Failed rows mixed with healthy rows.
+- Frequent membership changes.
+- Worker or pod restarts.
+- Database outages.
+- Full source table replacement.
+
+Measure:
+
+- Incoming queue entries per second.
+- Distinct affected entities per second.
+- Successfully processed entities per second.
+- Batch durations.
+- Queue depth and oldest age.
+- Failed-entry age.
+- Advisory lock waiting.
+- Source transaction latency.
+- WAL generation.
+- Database CPU and memory.
+- Network transfers.
+- Connection pool usage.
+
+Establish whether the system drains work faster than it arrives under the expected production workload.
+
+## H3. Production topology and degraded capacity
+
+Evaluate the intended deployment:
+
+- Four service pods.
+- Approximately 1,000 concurrent users per pod.
+- Up to ten boards per user.
+- Up to approximately 40,000 open boards.
+- Pod resources of approximately 200m CPU and 500 MiB RAM.
+- Continued operation with only one surviving pod.
+
+Investigate whether synchronization, change-log polling and query processing can maintain reasonable freshness within these constraints.
+
+Review total database connection usage across all pools and pods, including Hasura and other database consumers.
+
+Do not assume that additional workers improve throughput when the bottleneck is database locks, CPU, I/O or connection availability.
+
+---
+
+# Part I — Actual repository mapping and implementation quality
+
+## I1. Complete SQL mapping
+
+Map every standalone SQL dependency to the actual repository.
+
+Include:
+
+- Schemas.
+- Tables.
+- Columns.
+- Types.
+- Identifiers.
+- Relationships.
+- Array and JSONB structures.
+- Status values.
+- Derived calculations.
+- Geographic fields.
+- Query dependencies.
+- Source table ownership and permissions.
+
+Classify every mapping as:
+
+- Exact match.
+- Confirmed adaptation.
+- Derived value.
+- Not applicable.
+- Unresolved.
+
+Implement confirmed adaptations.
+
+For unresolved mappings, explicitly provide the reference expectation, actual findings, affected functionality, evidence, reason for uncertainty and required manual decision.
+
+Do not invent mappings.
+
+## I2. Hasura YAML and metadata
+
+Integrate all required Board table YAML definitions into the existing Hasura project.
+
+Preserve unrelated metadata.
+
+Investigate whether internal Board tables actually require Hasura tracking.
+
+Do not unnecessarily expose synchronization queues, internal logs or maintenance tables through GraphQL permissions.
+
+## I3. Code quality
+
+Review every relevant SQL and TypeScript file for:
+
+- Incorrect or misleading names.
+- Unnecessary helpers.
+- Duplicated logic.
+- Long or unclear functions.
+- Unnecessary SQL operations.
+- Unnecessary configuration.
+- Overly complicated error handling.
+- Incorrect transaction boundaries.
+- Inefficient queries.
+- Unnecessary database round trips.
+- Unclear ownership and responsibilities.
+
+Prefer straightforward implementations and clear file boundaries.
+
+Avoid custom mechanisms when PostgreSQL, Hasura, Knex or the existing application infrastructure already provides the necessary behavior.
+
+---
+
+# Part J — Required output and implementation process
+
+## J1. Complete problem register
+
+Create a complete issue register, including all issues described above and any additional issues discovered.
+
+For every issue include:
+
+- Stable identifier.
+- Title.
+- Severity.
+- Current status.
+- Confirmed bug, conditional risk, optimization or unresolved question.
+- Exact files and functions.
+- Evidence.
+- Concrete scenario.
+- User-visible or operational impact.
+- Recommended solution.
+- Alternative solutions.
+- Required decisions.
+- Implementation status.
+
+Do not classify every theoretical risk as a production blocker.
+
+Identify actual blockers separately from optional improvements.
+
+## J2. Required decision register
+
+Create a dedicated list of all questions that require a decision.
+
+For each question provide:
+
+- What must be decided.
+- Why a decision is needed.
+- Available options.
+- Advantages and disadvantages.
+- Correctness implications.
+- Performance implications.
+- Complexity.
+- Recommended option.
+- Whether implementation can continue independently.
+
+Resolve routine implementation choices independently.
+
+Only ask for decisions that materially affect architecture, business behavior, production safety or correctness.
+
+## J3. Implementation stages
+
+Organize the work in the following order:
+
+### Stage 1 — Correctness
+
+- Concurrent relationship discovery.
+- Missing notifications.
+- Source table replacement.
+- Missing trigger detection.
+- Initial deployment correctness.
+
+### Stage 2 — Runtime synchronization stability
+
+- Batch timeout recovery.
+- Failed-entry starvation.
+- Premature worker termination.
+- Queue deletion correctness.
+- Cross-worker contention.
+- Advisory lock behavior.
+- Source write interference.
+
+### Stage 3 — Initialization and migrations
+
+- Readable Hasura migration structure.
+- Initialization correctness.
+- Complete rollback.
+- Actual schema mapping.
+- Metadata integration.
+- Initial build bottlenecks.
+
+### Stage 4 — Performance and operational stability
+
+- Queue throughput.
+- Batch performance.
+- Change-log polling.
+- Cleanup.
+- Database connections.
+- Health reporting.
+- End-to-end latency.
+- Degraded operation.
+
+Implement confirmed, noncontroversial fixes while respecting the existing architecture.
+
+For significant architectural changes, provide the full investigation and recommended decision before implementation.
+
+Do not stop the entire review because one issue requires a decision. Continue independent work.
+
+## J4. Required deliverables
+
+Provide separate, clearly organized Markdown documents containing:
+
+1. Complete database architecture investigation.
+2. Full issue register.
+3. Complete relationship and notification matrix.
+4. Complete actual-source mapping matrix.
+5. Initialization architecture and phase-by-phase bottleneck analysis.
+6. Synchronization and batch-processing investigation.
+7. Change-log and WAL correctness investigation.
+8. Required architecture decisions.
+9. Complete migration and metadata inventory.
+10. Production deployment and rollback instructions.
+11. Performance measurements or explicit measurement plans.
+12. Implementation summary.
+13. Remaining unresolved issues.
+14. Final production readiness assessment.
+
+Every document must distinguish verified findings from assumptions and measurements from estimates.
+
+## J5. Final completion criteria
+
+The work is complete only when:
+
+- Every described issue has been investigated and answered.
+- Additional discovered issues are documented.
+- Confirmed defects have an implemented fix or an explicit unresolved blocker.
+- All required architecture decisions are clearly presented.
+- Source changes cannot silently disappear under supported operating conditions.
+- Synchronization failure and recovery behavior is clearly established.
+- Initialization and rollback behavior are clearly established.
+- Migrations are readable and complete.
+- Actual repository mappings are correct or explicitly unresolved.
+- Performance bottlenecks are identified using evidence.
+- No unrelated architecture has been unnecessarily modified.
+
+Do not claim production readiness solely because the SQL compiles, migrations apply, the queue is empty or health endpoints return success.
+
+The final objective is an understandable, correct, efficient and stable Herd Board database infrastructure that reliably serves fresh data under realistic production conditions.

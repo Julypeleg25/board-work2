@@ -1,19 +1,10 @@
-/** The `board.change_log` columns the service reads. */
 export interface ChangeLogRow {
-  kind: number;
-  eagle_id: string;
-  operation: string;
-  keys: string[];
-  impact: number;
-  changed_fields: string[] | null;
-  source_table: string | null;
-}
-
-export interface ChangeLogStateRow {
-  read_position: string;
-  reset_required: boolean;
-}
-
-export interface DeletedChangeLogCountRow {
-  readonly deleted_row_count: string;
+  readonly kind: number;
+  readonly eagle_id: string;
+  readonly operation: string;
+  readonly keys: string[];
+  readonly impact: number;
+  readonly changed_fields: string[] | null;
+  readonly source_table: string | null;
+  readonly detection_delay_seconds: number;
 }

@@ -23,7 +23,6 @@ describe('polygonWkt', () => {
       { x: 1, y: 1, serialNumber: 3 },
     ];
     expect(polygonWkt(corners)).toBe('POLYGON((0 0, 2 0, 1 1, 0 0))');
-    // An already closed ring is closed again (the source compares corners by reference).
     expect(
       polygonWkt([
         { x: 0, y: 0 },
@@ -120,7 +119,6 @@ describe('ClientUpdateQueue', () => {
     stream.queueLatestEvent({ kind: 'status', n: 2 });
     stream.queueLatestEvent({ kind: 'snapshot', n: 3 });
 
-    // r1 is replaced by r3, which moves behind the status: a fresh snapshot is never followed by an older STALE.
     expect((await stream.next()).value).toEqual({ kind: 'status', n: 2 });
     expect((await stream.next()).value).toEqual({ kind: 'snapshot', n: 3 });
     await stream.return();

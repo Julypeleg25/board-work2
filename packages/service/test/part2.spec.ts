@@ -320,7 +320,7 @@ describe('Part 2 finite work', () => {
   });
 
   it('rejects a 10k arrival storm at a finite queue and serves all work in FIFO order', async () => {
-    vi.useFakeTimers(); // FIFO/admission test; elapsed host CPU time must not turn this into an expiry test
+    vi.useFakeTimers();
     const limiter = new DatabaseReadAdmission(1, { maxQueued: 8, maxQueueWaitMs: 1000 });
     const blocker = deferred<void>();
     const active = limiter.run(() => blocker.promise);

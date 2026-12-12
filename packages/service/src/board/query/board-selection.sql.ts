@@ -4,10 +4,6 @@ import { EMPTY_IDS } from './board-query.constants';
 import type { ExpandedPresetSelection } from './board-query.types';
 import type { SqlParameterBinder } from '../../database/sql-parameters';
 
-/**
- * The IDs of one family selected directly or through presets, copied only when both have IDs; an ID in both does not
- * change ANY().
- */
 const getSelectedIdsWithPresets = (
   selectedIds: readonly string[] | undefined,
   presetSelectedIds: readonly string[],
@@ -68,7 +64,7 @@ export const buildSelectionConditions = (
   if (selection.elephantIds?.length) {
     selectionConditions.push(`eagle_row.elephant_ids && ${sql.bind(selection.elephantIds)}::text[]`);
   }
-  if (selection.campaignId !== undefined && selection.campaignId !== null) {
+  if (selection.campaignId !== undefined) {
     selectionConditions.push(`eagle_row.campaign_ids @> ARRAY[${sql.bind(selection.campaignId)}::int]`);
   }
 

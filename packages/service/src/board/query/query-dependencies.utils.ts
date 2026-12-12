@@ -7,11 +7,12 @@ import {
   type Selection,
 } from '@herd/contract';
 import {
-  AFFECTED_RESULT,
   CHANGE_KIND,
   CHANGE_OPERATION,
+  QUERY_IMPACT,
 } from '../../database/change-log/change-event.constants';
 import type { ChangeEvent } from '../../database/change-log/change-event.types';
+import { isImpactedByChange } from '../../database/change-log/change-event.utils';
 import { toSelectionKey } from './selection-keys.utils';
 import {
   FILTER_FIELDS,
@@ -22,9 +23,6 @@ import {
 } from './query-dependencies.constants';
 import type { FlatField, LabelSourceTable, QueryDependencies } from './query-dependencies.types';
 
-const flatFields: ReadonlySet<string> = new Set(Object.values(FLAT_FIELD));
-
-/** Fields that decide whether a row belongs to the selection. Presets can expand to foxes, owls and boars. */
 export const getSelectionDependencyFields = (selection: Selection): Set<FlatField> => {
   const selectionFields = new Set<FlatField>([FLAT_FIELD.EAGLE_ID]);
   const selectsPresets = Boolean(selection.presetIds?.length);
@@ -40,7 +38,6 @@ export const getSelectionDependencyFields = (selection: Selection): Set<FlatFiel
   return selectionFields;
 };
 
-/** The fields a group label is computed from; groups of selected wolves/hawks/boars read IDs, not stored names. */
 export const getGroupFields = (
   groupOption: GroupOption,
   selection: Selection,
@@ -66,10 +63,8 @@ const isFilterActive = (filters: Filters, filter: keyof Filters): boolean => {
   return filterValue !== undefined && !(Array.isArray(filterValue) && filterValue.length === 0);
 };
 
-/** Fields of the row conditions boards and counts share: selection, moose reference and active filters. */
 const getBoardRowFields = (query: BoardCountQuery): Set<FlatField> => {
   const boardRowFields = getSelectionDependencyFields(query.selection);
-  // Boards and counts include only rows with a moose reference; whether that moose exists is a separate filter.
   boardRowFields.add(FLAT_FIELD.MOOSE_ID);
 
   for (const filter of Object.keys(FILTER_FIELDS) as (keyof Filters)[]) {
@@ -85,11 +80,6 @@ export const getCountDependencies = (query: BoardCountQuery): QueryDependencies 
   isFilterOptionsQuery: false,
 });
 
-/**
- * Filter options read the selected rows before any moose or scalar filter: their membership and the otter, fang,
- * tangle and tangle-reason columns. Otter names and existence, and the wolf, hawk and boar rows they list, are read
- * from the source tables and followed through FILTER_OPTIONS events.
- */
 export const getFilterOptionsDependencies = (selection: Selection): QueryDependencies => {
   const filterOptionsFields = getSelectionDependencyFields(selection);
   filterOptionsFields.add(FLAT_FIELD.OTTER_ID);
@@ -123,47 +113,38 @@ export const getBoardDependencies = (query: BoardQuery): QueryDependencies => {
   return { flatFields: boardFields, selectedLabelIdsBySourceTable, isFilterOptionsQuery: false };
 };
 
-/**
- * Whether a recorded update whose selection keys already matched the query can change its result. Updates naming
- * unknown fields, or without field details, are treated as relevant. BOARD updates concern
- * every query kind; FILTER_OPTIONS updates concern filter-options queries only.
- */
-export const doesChangeAffectQuery = (change: ChangeEvent, queryDependencies: QueryDependencies): boolean => {
+export const isQueryAffectedByChange = (
+  change: ChangeEvent,
+  queryDependencies: QueryDependencies,
+): boolean => {
   switch (change.kind) {
     case CHANGE_KIND.SOURCE_ROW:
       return (
-        (change.affectedResults.includes(AFFECTED_RESULT.BOARD) &&
+        (isImpactedByChange(QUERY_IMPACT.BOARD, change) &&
           doesLabelChangeAffectQuery(change, queryDependencies)) ||
-        (change.affectedResults.includes(AFFECTED_RESULT.FILTER_OPTIONS) &&
-          queryDependencies.isFilterOptionsQuery)
+        (isImpactedByChange(QUERY_IMPACT.FILTER_OPTIONS, change) && queryDependencies.isFilterOptionsQuery)
       );
     case CHANGE_KIND.EAGLE:
       return (
-        change.affectedResults.includes(AFFECTED_RESULT.BOARD) &&
-        doesEagleChangeAffectQuery(change, queryDependencies)
+        isImpactedByChange(QUERY_IMPACT.BOARD, change) &&
+        isQueryAffectedByEagleChange(change, queryDependencies)
       );
-    // A preset's contents changed: its expansion must be read again.
     case CHANGE_KIND.FINDER_SELECTION:
-      return change.affectedResults.includes(AFFECTED_RESULT.BOARD);
+      return isImpactedByChange(QUERY_IMPACT.BOARD, change);
   }
 };
 
-/** BOARD source-row events come from wolf/hawk labels; another table, from a newer database, is treated as relevant. */
 const doesLabelChangeAffectQuery = (change: ChangeEvent, queryDependencies: QueryDependencies): boolean => {
   switch (change.sourceTable) {
     case LABEL_SOURCE_TABLE.WOLF:
     case LABEL_SOURCE_TABLE.HAWK:
-      return doesSelectedLabelChangeAffectQuery(change.sourceTable, change.changeKeys, queryDependencies);
+      return isQueryAffectedBySelectedLabelChange(change.sourceTable, change.changeKeys, queryDependencies);
     default:
       return true;
   }
 };
 
-/**
- * A wolf/hawk name change matters only to a query that shows that row's name as a selected label. The change already
- * matched one of the query's keys, so its keys are not empty.
- */
-const doesSelectedLabelChangeAffectQuery = (
+const isQueryAffectedBySelectedLabelChange = (
   sourceTable: LabelSourceTable,
   changeKeys: readonly string[],
   queryDependencies: QueryDependencies,
@@ -172,25 +153,14 @@ const doesSelectedLabelChangeAffectQuery = (
   if (!selectedLabelIds) return false;
 
   const sourceKeyPrefix = toSelectionKey(sourceTable, '');
-  let hasSourceRowKey = false;
 
-  for (const changeKey of changeKeys) {
-    if (!changeKey.startsWith(sourceKeyPrefix)) continue;
-    hasSourceRowKey = true;
-    if (selectedLabelIds.has(changeKey.slice(sourceKeyPrefix.length))) return true;
-  }
-  // An event without a key of this table cannot be narrowed down.
-  return !hasSourceRowKey;
+  return changeKeys.some((changeKey) => selectedLabelIds.has(changeKey.slice(sourceKeyPrefix.length)));
 };
 
-/**
- * The flat-row refresh records changed fields for updates only: an inserted row has none. Deletes and events without
- * changed fields can change which rows belong.
- */
-const doesEagleChangeAffectQuery = (change: ChangeEvent, queryDependencies: QueryDependencies): boolean => {
+const isQueryAffectedByEagleChange = (change: ChangeEvent, queryDependencies: QueryDependencies): boolean => {
   if (change.operation === CHANGE_OPERATION.DELETE || !change.changedFields) return true;
 
-  return change.changedFields.some(
-    (changedField) => !flatFields.has(changedField) || queryDependencies.flatFields.has(changedField as FlatField),
+  return change.changedFields.some((changedField) =>
+    queryDependencies.flatFields.has(changedField as FlatField),
   );
 };

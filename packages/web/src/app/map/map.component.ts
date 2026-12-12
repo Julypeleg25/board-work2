@@ -35,7 +35,6 @@ import type { MapFeature } from './map-data.types';
 import type { MapSelectionIntent } from './map-selection.types';
 
 const SOURCE = 'eagles';
-/** Colours of the hunt statuses seen in the data; any other value is grey. */
 const HUNT_COLOR: ExpressionSpecification = [
   'match',
   ['get', 'huntStatus'],
@@ -46,12 +45,6 @@ const HUNT_COLOR: ExpressionSpecification = [
   '#7a8590',
 ];
 
-/**
- * The map of the open boards: every listed eagle whose eye is open, drawn from its MAP view. It is the `map`
- * viewport, so the tab fetches and watches exactly the MAP views it draws.
- *
- * The default style draws no base map and makes no network request; `?mapStyle=<style url>` sets one.
- */
 @Component({
   selector: 'herd-map',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -68,7 +61,6 @@ export class MapComponent {
   private readonly listed = this.store.selectSignal(selectMapCandidates);
   private readonly canvas = viewChild.required<ElementRef<HTMLDivElement>>('canvas');
   private readonly ready = signal(false);
-  /** A style, source or rendering failure, shown instead of a silently blank map. */
   protected readonly failed = signal<string | null>(null);
   private map: MapLibreMap | undefined;
 
@@ -187,9 +179,7 @@ function mapFeaturesToGeoJson(features: readonly MapFeature[]): FeatureCollectio
   };
 }
 
-/** A configured style, or a self-contained one: a plain background with a one-degree graticule. */
 function resolveMapStyle(): string | StyleSpecification {
-  // A base-map style URL makes the browser fetch tiles from that host: honoured in development only.
   const configured = isDevMode() ? new URLSearchParams(location.search).get('mapStyle') : null;
   if (configured && /^https?:\/\//.test(configured)) {
     return configured;

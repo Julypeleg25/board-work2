@@ -19,7 +19,6 @@ describe('source delta gates and additive migration', () => {
       await db.raw(`INSERT INTO board.queued_row_refresh(kind,eagle_ids,reason,source)
         VALUES(0,ARRAY[101]::text[],'manual','scope-budget-test'),
               (0,ARRAY[102]::text[],'manual','scope-budget-test')`);
-      // Simulate a future producer's larger payload. Even duplicate keys count against the work budget.
       await db.raw(`UPDATE board.queued_row_refresh SET scope_keys=array_fill('eagle:101'::text,ARRAY[1025])
                    WHERE source='scope-budget-test'`);
       await feed.poll();
@@ -51,7 +50,6 @@ describe('source delta gates and additive migration', () => {
                 : ['int8', 'int4', 'int2'].includes(type)
                   ? 999
                   : `changed-${field}`;
-      // For booleans compare true/false directly; for other types also check NULL in both directions.
       const first = type === 'bool' ? true : replacement;
       const second = type === 'bool' ? false : null;
       const { rows } = await db.raw<{ rows: { forward: string[]; backward: string[]; same: string[] }[] }>(
@@ -95,7 +93,6 @@ describe('source delta gates and additive migration', () => {
   });
   it('does not resolve fanout or enqueue work for unrelated source columns', async () => {
     await db.transaction(async (trx) => {
-      // Tripwire runs only when the resolver would issue a real SQL lookup; empty calls stay harmless.
       await trx.raw(`CREATE OR REPLACE FUNCTION board.eagle_ids_by_column(p_column text, p_values text[], OUT eagle_ids text[], OUT bank_eagle_ids text[])
         LANGUAGE plpgsql AS $test$ BEGIN IF coalesce(cardinality(p_values),0)>0 THEN
           RAISE EXCEPTION 'irrelevant update entered fanout resolver'; END IF; END $test$`);
@@ -129,7 +126,6 @@ describe('source delta gates and additive migration', () => {
         (await trx.raw('SELECT count(*)::int AS n FROM board.change_log WHERE seq > ?::bigint', [seq]))
           .rows[0].n,
       ).toBe(0);
-      // Roll back the test's function replacements and mutations as one isolated unit.
       await trx.rollback();
     });
   });
@@ -222,7 +218,6 @@ describe('durable view field signals with frozen updatedAt', () => {
     const feed = new ChangeJournalReader(db, { pollMs: 1000, pageSize: 100 });
     await feed.poll();
     const trx = await db.transaction();
-    // Commit so the real feed, not a test decoder, observes each durable obligation.
     await trx.raw(sql);
     await trx.commit();
     const batch = await feed.poll();

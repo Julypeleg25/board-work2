@@ -12,7 +12,6 @@ import {
 } from '@herd/client';
 import { GROUP_OPTION_LABELS, GROUP_OPTIONS, HERD_ENVIRONMENTS, SORT_OPTION_LABELS, SORT_OPTIONS } from '../query-options';
 
-/** Opens a board from a selection, grouping and sort. */
 @Component({
   selector: 'herd-launcher',
   imports: [ReactiveFormsModule],

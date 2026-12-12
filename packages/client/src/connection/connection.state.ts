@@ -2,7 +2,6 @@ import { createActionGroup, createFeature, createReducer, on, props } from '@ngr
 import type { ConnectionState } from '../transport/herd-socket';
 import { EagleViewsActions } from '../eagle-views/eagle-views.state';
 
-/** The socket's state and the last item-sync failure, for the UI's connection banner. */
 export interface ConnectionFeatureState {
   state: ConnectionState;
   lastError: { message: string; at: number } | null;

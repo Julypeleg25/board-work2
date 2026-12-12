@@ -163,7 +163,6 @@ export class BoardComponent {
   );
   protected readonly selected = computed(() => new Set(this.selectedIds()));
   constructor() {
-    // Only board identity owns teardown. Scroll, layout and mode update the same mounted consumer.
     effect((onCleanup) => {
       const consumerId = this.consumerId(this.boardId());
       untracked(() => {
@@ -379,7 +378,6 @@ export class BoardComponent {
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
       event.preventDefault();
-      // Selection covers expanded logical entities, including unmounted rows; collapsed descendants stay excluded.
       this.selectionChanged.emit(
         this.logicalRows().flatMap((row) => (row.kind === 'eagle' ? [row.eagleId] : [])),
       );
@@ -450,7 +448,6 @@ export class BoardComponent {
   }
 
   private consumerId(boardId: string): string {
-    // Instances can coexist in docked/popup hosts without releasing each other's viewport.
     return `board:${boardId}:viewport:${this.viewportInstance}`;
   }
   private resetWheel(): void {

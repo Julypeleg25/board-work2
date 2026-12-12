@@ -5,14 +5,6 @@ import { buildBoardStatement, buildSelectedRowsStatement, FlatStatement } from '
 import { NO_PRESETS } from '../src/registry/selection-keys';
 import { createTestKnex, ID, loadHerdFixture } from './fixtures/herd-fixture';
 
-/**
- * Plan shape of the flat statements. The fixture is tiny, so sequential scans are disabled for the check.
- * - Neither the board statement nor the selected-rows statement of the filter options (no site condition, source
- *   semantics) may scan the flat table sequentially. With partial selection indexes the options statement fell back
- *   to a parallel scan of the whole table on the lab data (06-SQL-AND-INDEX-PLANS).
- * - WHICH index is chosen is not asserted here: on five rows any index is cheapest. Index choice is verified on the
- *   lab database with tools/sql/explain-matrix.mjs.
- */
 const db = createTestKnex();
 
 const query = (selection: Selection, filters: Filters = {}): BoardQuery => ({
@@ -28,7 +20,6 @@ async function plan(board: BoardQuery): Promise<string> {
   return explain(buildBoardStatement(board, NO_PRESETS));
 }
 
-/** The rows the filter options read: the selection only, no site or scalar condition. */
 async function optionsPlan(selection: Selection): Promise<string> {
   return explain(buildSelectedRowsStatement(selection, NO_PRESETS, ['otter_id']));
 }

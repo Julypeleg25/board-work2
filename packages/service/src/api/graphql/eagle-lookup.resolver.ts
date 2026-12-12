@@ -1,4 +1,4 @@
-import { Args, Context, Query, Resolver } from '@nestjs/graphql';
+import { Args, Query, Resolver } from '@nestjs/graphql';
 import {
   idSchema,
   eagleBankInputSchema,
@@ -21,50 +21,34 @@ export class EagleLookupResolver {
     private readonly databaseQueryFetcher: DatabaseQueryFetcher,
   ) {}
 
-  @Query('eagleIdsForBank')
-  async findEagleIdsForBank(
-    @Args('input') input: EagleBankInput,
-    @Context('queryAbortSignal') queryAbortSignal: AbortSignal,
-  ): Promise<string[]> {
-    const selection: EagleBankQuery = parseGraphQLInput(eagleBankInputSchema, input);
+  @Query('bankEagleIds')
+  async fetchBankEagleIds(@Args('input') queryInput: EagleBankInput): Promise<string[]> {
+    const selection: EagleBankQuery = parseGraphQLInput(eagleBankInputSchema, queryInput);
 
     if (!hasSelectionFields(selection)) return [];
 
-    return this.databaseQueryFetcher
-      .fetchQueryResult(
-        (transaction) => this.searchRepository.findEagleIdsBySelection(selection, transaction),
-        { cancellationSignal: queryAbortSignal },
-      );
+    return this.databaseQueryFetcher.fetchQueryResult('bankEagleIds', (transaction) =>
+      this.searchRepository.findEagleIdsBySelection(selection, transaction),
+    );
   }
 
   @Query('searchEagleIds')
-  async searchEagleIds(
-    @Args('ids') ids: string[],
-    @Args('text') text: string,
-    @Context('queryAbortSignal') queryAbortSignal: AbortSignal,
-  ): Promise<string[]> {
+  async searchEagleIds(@Args('ids') ids: string[], @Args('text') text: string): Promise<string[]> {
     const { ids: eagleIds, text: searchText } = parseGraphQLInput(eagleCodeSearchInputSchema, { ids, text });
 
     if (!eagleIds.length) return [];
 
-    return this.databaseQueryFetcher
-      .fetchQueryResult(
-        (transaction) => this.searchRepository.findEagleIdsByMooseCode(eagleIds, searchText, transaction),
-        { cancellationSignal: queryAbortSignal },
-      );
+    return this.databaseQueryFetcher.fetchQueryResult('searchEagleIds', (transaction) =>
+      this.searchRepository.findEagleIdsByMooseCode(eagleIds, searchText, transaction),
+    );
   }
 
   @Query('eaglePlanningNames')
-  fetchEaglePlanningNames(
-    @Args('eagleId') eagleId: string,
-    @Context('queryAbortSignal') queryAbortSignal: AbortSignal,
-  ): Promise<EaglePlanningNames> {
-    const validatedEagleId = parseGraphQLInput(idSchema, eagleId);
+  fetchEaglePlanningNames(@Args('eagleId') eagleId: string): Promise<EaglePlanningNames> {
+    const parsedEagleId = parseGraphQLInput(idSchema, eagleId);
 
-    return this.databaseQueryFetcher
-      .fetchQueryResult(
-        (transaction) => this.planningNamesRepository.fetchEaglePlanningNames(validatedEagleId, transaction),
-        { cancellationSignal: queryAbortSignal },
-      );
+    return this.databaseQueryFetcher.fetchQueryResult('eaglePlanningNames', (transaction) =>
+      this.planningNamesRepository.fetchEaglePlanningNames(parsedEagleId, transaction),
+    );
   }
 }

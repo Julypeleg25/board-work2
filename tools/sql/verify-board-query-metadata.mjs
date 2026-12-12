@@ -16,8 +16,9 @@ const {
 } = require('./dist/board/query/query-dependencies.utils');
 const { EAGLE_ENTITY_DATA_SQL } = require('./dist/eagles/entities/eagle-entity.queries');
 
+// Line ends are normalized: a Windows checkout has CRLF, and the section markers below are written with LF.
 const readBoardSql = (fileName) =>
-  readFileSync(new URL(`../../db/board/${fileName}`, import.meta.url), 'utf8');
+  readFileSync(new URL(`../../db/board/${fileName}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const tableSql = readBoardSql('10-board-tables.sql');
 const rowSyncSql = readBoardSql('11-board-row-sync.sql');
 const triggerSql = readBoardSql('12-board-source-triggers.sql');
@@ -192,10 +193,6 @@ const comparedFields = new Set(
   ].map((match) => match[1]),
 );
 requireSameSet(comparedFields, flatFields, 'board.changed_fields compared with FLAT_FIELD:');
-
-for (const removedField of ['feather_code', 'meadow_seq', 'link_status', 'updated_at', 'version', 'kind', 'view_token']) {
-  if (flatFields.has(removedField)) throw new Error(`FLAT_FIELD still lists the dropped column ${removedField}`);
-}
 
 // 3. Every herd.eagle column the sync or the entity data reads is watched by on_eagle_change, either for a
 //    sync or as an entity-data change. (Joined tables have their own triggers; this covers the eagle itself.)

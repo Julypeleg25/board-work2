@@ -167,6 +167,7 @@ export async function main(args = process.argv.slice(2)) {
       break;
     case 'build':
       runFile('db/board/20-board-initial-build.sql');
+      runFile('db/board/22-board-row-indexes.sql');
       break;
     case 'check':
       check(flags.includes('--catalog-only'));

@@ -1,5 +1,4 @@
-/** `board.sync_queued_eagles` returns `int`, which pg parses to a number. */
-export interface SyncedRowCountRow {
+export interface SyncCountRow {
   readonly synced_row_count: number;
 }
 

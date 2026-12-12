@@ -1,13 +1,8 @@
 import type { Filters, GroupOption, SortOption } from '@herd/contract';
 import type { FlatField } from './query-dependencies.types';
 
-/** Source table names emitted by label-change triggers for selected group labels. */
 export const LABEL_SOURCE_TABLE = { WOLF: 'wolf', HAWK: 'hawk' } as const;
 
-/**
- * Every column of the flat `board.eagle_row` table, which change-log events name in their changed fields. Not every
- * column is read by a query; a changed field missing from this list is treated as relevant to every query.
- */
 export const FLAT_FIELD = {
   EAGLE_ID: 'eagle_id',
   MOOSE_ID: 'moose_id',

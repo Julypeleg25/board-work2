@@ -2,18 +2,17 @@ import type { EntityVersionChange } from '@herd/contract';
 import type { EntityVersionUpdateStream } from '../../eagles/entities/entity-data-version-subscriptions.types';
 import { SubscriptionStream } from './subscription-stream';
 
-/**
- * One connection's entityVersionChanges stream. Pending versions keep only the latest version per subscribed entity,
- * and versions that are no longer relevant are removed when subscriptions change. After collecting the versions of
- * one fetch, the subscriptions notify the stream once, so the reader receives all of them as one update.
- */
 export class EntityVersionUpdatesStream
   extends SubscriptionStream<EntityVersionChange[]>
   implements EntityVersionUpdateStream
 {
   private readonly pendingEntityVersionsById = new Map<string, string | null>();
 
-  addPendingEntityVersion(entityId: string, version: string | null): void {
+  constructor(onClose: () => void) {
+    super('entity_versions', onClose);
+  }
+
+  setPendingEntityVersion(entityId: string, version: string | null): void {
     this.pendingEntityVersionsById.set(entityId, version);
   }
 
@@ -30,10 +29,13 @@ export class EntityVersionUpdatesStream
   protected getNextUpdate(): EntityVersionChange[] | undefined {
     if (!this.pendingEntityVersionsById.size) return;
 
-    const entityVersions = Array.from(this.pendingEntityVersionsById, ([id, version]) => ({ id, version }));
+    const entityVersionChanges = Array.from(this.pendingEntityVersionsById, ([id, version]) => ({
+      id,
+      version,
+    }));
     this.pendingEntityVersionsById.clear();
 
-    return entityVersions;
+    return entityVersionChanges;
   }
 
   protected clearPendingUpdates(): void {

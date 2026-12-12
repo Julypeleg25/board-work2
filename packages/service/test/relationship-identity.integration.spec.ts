@@ -24,7 +24,6 @@ describe('Herd relationship identity distinctions', () => {
     const existingMooseQuery = { ...eagleQuery, filters: { onlyExistingSites: true } };
     const beforeMap = (await views.fetch('MAP', ['101']))[0];
     await db.raw(`DELETE FROM herd.moose WHERE id='201'`);
-    // The approved mandatory gate checks the eagle's moose reference, not moose-row existence.
     expect((await boards.readBoardRows(eagleQuery)).ranked.eagleIds).toEqual(['101']);
     expect((await boards.readBoardRows(existingMooseQuery)).ranked.eagleIds).toEqual([]);
     const missingMap = (await views.fetch('MAP', ['101']))[0];
