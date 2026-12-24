@@ -1,7 +1,7 @@
 SET LOCAL lock_timeout = '5s';
 
--- The one list of source triggers the board needs: installed below, verified by board.trigger_problems.
-CREATE OR REPLACE FUNCTION board.expected_source_triggers()
+-- The one list of source triggers the board needs: installed below, and read by the rollback.
+CREATE FUNCTION board.expected_source_triggers()
 RETURNS TABLE (source_schema text, source_table text, name_prefix text, function_name text, argument text)
 LANGUAGE sql IMMUTABLE AS $$
   VALUES
@@ -28,53 +28,27 @@ LANGUAGE sql IMMUTABLE AS $$
     ('{{boar@schema}}', '{{boar}}',         'board_filter_option_change', 'on_filter_option_source_change', 'boar')
 $$;
 
-CREATE OR REPLACE FUNCTION board.install_source_triggers(
-  source_schema text, source_table_name text, trigger_function_name text, trigger_argument text DEFAULT NULL,
-  trigger_name_prefix text DEFAULT 'board')
-RETURNS void LANGUAGE plpgsql AS $$
+-- Three statement triggers per row of the list: after insert, after update and after delete.
+DO $$
 DECLARE
-  argument text := coalesce(quote_literal(trigger_argument), '');
+  expected      record;
   trigger_event record;
+  trigger_name  text;
 BEGIN
-  FOR trigger_event IN SELECT * FROM (VALUES
-      ('after_insert', 'AFTER INSERT', 'REFERENCING NEW TABLE AS new_rows'),
-      ('after_update', 'AFTER UPDATE', 'REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows'),
-      ('after_delete', 'AFTER DELETE', 'REFERENCING OLD TABLE AS old_rows')
-    ) AS events(suffix, event, transition_tables)
-  LOOP
-    EXECUTE format('CREATE OR REPLACE TRIGGER %I %s ON %I.%I %s FOR EACH STATEMENT EXECUTE FUNCTION %s(%s)',
-                   trigger_name_prefix || '_' || trigger_event.suffix, trigger_event.event, source_schema, source_table_name,
-                   trigger_event.transition_tables, trigger_function_name, argument);
-    EXECUTE format('ALTER TABLE %I.%I ENABLE ALWAYS TRIGGER %I',
-                   source_schema, source_table_name, trigger_name_prefix || '_' || trigger_event.suffix);
+  FOR expected IN SELECT * FROM board.expected_source_triggers() LOOP
+    FOR trigger_event IN SELECT * FROM (VALUES
+        ('after_insert', 'AFTER INSERT', 'REFERENCING NEW TABLE AS new_rows'),
+        ('after_update', 'AFTER UPDATE', 'REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows'),
+        ('after_delete', 'AFTER DELETE', 'REFERENCING OLD TABLE AS old_rows')
+      ) AS events(suffix, event, transition_tables)
+    LOOP
+      trigger_name := expected.name_prefix || '_' || trigger_event.suffix;
+      EXECUTE format('CREATE TRIGGER %I %s ON %I.%I %s FOR EACH STATEMENT EXECUTE FUNCTION board.%I(%s)',
+                     trigger_name, trigger_event.event, expected.source_schema, expected.source_table,
+                     trigger_event.transition_tables, expected.function_name,
+                     coalesce(quote_literal(expected.argument), ''));
+      EXECUTE format('ALTER TABLE %I.%I ENABLE ALWAYS TRIGGER %I',
+                     expected.source_schema, expected.source_table, trigger_name);
+    END LOOP;
   END LOOP;
 END $$;
-
--- Puts every expected trigger on the table that now has the expected name. Safe to run again, and the way to put
--- the triggers back after source tables were dropped and recreated: a trigger goes with its table.
--- A trigger of the same name that calls something else belongs to the source system: it is not replaced.
-CREATE OR REPLACE FUNCTION board.install_expected_source_triggers()
-RETURNS void LANGUAGE plpgsql AS $$
-DECLARE
-  foreign_triggers text;
-BEGIN
-  SELECT string_agg(format('%I.%I %I', expected.source_schema, expected.source_table, source_trigger.tgname), ', ')
-    INTO foreign_triggers
-    FROM board.expected_source_triggers() expected
-    JOIN pg_trigger source_trigger
-      ON source_trigger.tgrelid = format('%I.%I', expected.source_schema, expected.source_table)::regclass
-     AND source_trigger.tgname IN (expected.name_prefix || '_after_insert', expected.name_prefix || '_after_update',
-                                   expected.name_prefix || '_after_delete')
-    JOIN pg_proc trigger_function ON trigger_function.oid = source_trigger.tgfoid
-   WHERE NOT source_trigger.tgisinternal
-     AND (trigger_function.pronamespace IS DISTINCT FROM to_regnamespace('board')
-          OR trigger_function.proname IS DISTINCT FROM expected.function_name);
-  IF foreign_triggers IS NOT NULL THEN
-    RAISE EXCEPTION 'Cannot install the board triggers: these names are taken by other triggers: %', foreign_triggers;
-  END IF;
-
-  PERFORM board.install_source_triggers(source_schema, source_table, 'board.' || function_name, argument, name_prefix)
-     FROM board.expected_source_triggers();
-END $$;
-
-SELECT board.install_expected_source_triggers();

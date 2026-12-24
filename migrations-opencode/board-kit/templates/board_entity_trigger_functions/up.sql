@@ -12,7 +12,6 @@
 -- Every function is a statement-level AFTER trigger. old_rows and new_rows are the rows the statement removed and
 -- wrote. A column counts as changed only when its value really differs (never "the row was written"), and a
 -- statement that changes none of the listed columns writes nothing.
-SET LOCAL lock_timeout = '5s';
 
 -- eagle: the main table. One flat row per eagle.
 CREATE OR REPLACE FUNCTION board.on_eagle_change() RETURNS trigger
@@ -104,7 +103,7 @@ BEGIN
           OR old_row.{{i:moose.biteCause}} IS DISTINCT FROM new_row.{{i:moose.biteCause}}
           OR old_row.{{i:moose.code}} IS DISTINCT FROM new_row.{{i:moose.code}}
           OR old_row.{{i:moose.hasPartner}} IS DISTINCT FROM new_row.{{i:moose.hasPartner}}
-          OR old_row.{{i:moose.isBlocked}} IS DISTINCT FROM new_row.{{i:moose.isBlocked}}
+          OR old_row.{{i:moose.isPrevented}} IS DISTINCT FROM new_row.{{i:moose.isPrevented}}
           -- Geometry is compared by its bytes, which does not depend on the PostGIS version.
           OR public.ST_AsEWKB(old_row.{{i:moose.location}}) IS DISTINCT FROM public.ST_AsEWKB(new_row.{{i:moose.location}})
       ;
@@ -186,7 +185,7 @@ BEGIN
   END IF;
   -- The list of otters a board can be filtered by has changed for every reader.
   INSERT INTO board.change_log (kind, eagle_id, operation, keys, impact, source_table)
-    VALUES (3, 0, 'U', ARRAY['options:*'], 4, 'otter');
+    VALUES (2, 0, 'U', ARRAY['options:*'], 4, 'otter');
   PERFORM board.sync_or_queue_eagles(board.eagle_ids_by_column('{{eagle.otterId}}', otter_ids));
   RETURN NULL;
 END $$;
@@ -254,9 +253,6 @@ DECLARE
   entity_parent_ids text[];  -- parents whose change shows in entity data
   den_ids           text[];
 BEGIN
-  IF TG_ARGV[0] IS NULL OR TG_ARGV[0] NOT IN ('{{fox.owlId}}', '{{fox.boarId}}') THEN
-    RAISE EXCEPTION 'unsupported fox parent relationship' USING ERRCODE = '22023';
-  END IF;
   CASE TG_OP
     WHEN 'INSERT' THEN
       SELECT array_agg(DISTINCT {{i:owl.id}}) INTO entity_parent_ids FROM new_rows;

@@ -1,4 +1,5 @@
 import type { BoardCountQuery, BoardQuery } from '@herd/contract';
+import { Injectable } from '@nestjs/common';
 import type { Knex } from 'knex';
 import { buildBoardStatement, buildCountStatement } from './board-query.sql';
 import type {
@@ -8,6 +9,7 @@ import type {
   ExpandedPresetSelection,
 } from './board-query.types';
 
+@Injectable()
 export class BoardQueryRepository {
   async fetchBoardRows(
     query: BoardQuery,
@@ -26,7 +28,10 @@ export class BoardQueryRepository {
     expandedPresetSelection: ExpandedPresetSelection,
   ): Promise<number> {
     const countStatement = buildCountStatement(query, expandedPresetSelection);
-    const { rows } = await transaction.raw<BoardCountQueryResult>(countStatement.sql, countStatement.bindings);
+    const { rows } = await transaction.raw<BoardCountQueryResult>(
+      countStatement.sql,
+      countStatement.bindings,
+    );
 
     return rows[0].total;
   }

@@ -1,12 +1,21 @@
 <header>
-  <strong>{{ eagleId() }}</strong>
+  <strong>Eagle {{ eagleId() }}</strong>
   @if (card()?.stale) {
     <span class="muted">updating…</span>
   }
   <button type="button" (click)="closed.emit()" [attr.aria-label]="'Close card ' + eagleId()">×</button>
 </header>
 @if (card(); as card) {
-  <pre>{{ card.data | json }}</pre>
+  <dl>
+    @for (field of fields(); track field.label) {
+      <div>
+        <dt>{{ field.label }}</dt>
+        <dd>{{ field.value }}</dd>
+      </div>
+    } @empty {
+      <p class="muted">No details for this eagle.</p>
+    }
+  </dl>
 } @else if (missing()) {
   <p class="muted" role="status">This eagle no longer exists.</p>
 } @else {

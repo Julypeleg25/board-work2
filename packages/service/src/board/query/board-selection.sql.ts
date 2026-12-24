@@ -1,6 +1,5 @@
 import { hasSelectionFields } from '@herd/contract';
 import type { Selection } from '@herd/contract';
-import { EMPTY_IDS } from './board-query.constants';
 import type { ExpandedPresetSelection } from './board-query.types';
 import type { SqlParameterBinder } from '../../database/sql-parameters';
 
@@ -37,8 +36,7 @@ export const buildSelectionConditions = (
     const foxIds = getSelectedIdsWithPresets(selection.foxIds, expandedPresetSelection.foxIds);
     const owlIds = getSelectedIdsWithPresets(selection.owlIds, expandedPresetSelection.owlIds);
     const boarIds = getSelectedIdsWithPresets(selection.boarIds, expandedPresetSelection.boarIds);
-    const wolfIds = selection.wolfIds ?? EMPTY_IDS;
-    const hawkIds = selection.hawkIds ?? EMPTY_IDS;
+
     if (foxIds.length) {
       relatedSelectionConditions.push(`eagle_row.fox_id = ANY(${sql.bind(foxIds)}::text[])`);
     }
@@ -48,11 +46,11 @@ export const buildSelectionConditions = (
     if (boarIds.length) {
       relatedSelectionConditions.push(`eagle_row.fox_boar_id = ANY(${sql.bind(boarIds)}::text[])`);
     }
-    if (wolfIds.length) {
-      relatedSelectionConditions.push(`eagle_row.wolf_ids && ${sql.bind(wolfIds)}::text[]`);
+    if (selection.wolfIds?.length) {
+      relatedSelectionConditions.push(`eagle_row.wolf_ids && ${sql.bind(selection.wolfIds)}::text[]`);
     }
-    if (hawkIds.length) {
-      relatedSelectionConditions.push(`eagle_row.hawk_ids && ${sql.bind(hawkIds)}::text[]`);
+    if (selection.hawkIds?.length) {
+      relatedSelectionConditions.push(`eagle_row.hawk_ids && ${sql.bind(selection.hawkIds)}::text[]`);
     }
     selectionConditions.push(
       relatedSelectionConditions.length ? `(${relatedSelectionConditions.join(' OR ')})` : 'false',

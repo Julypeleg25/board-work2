@@ -16,8 +16,3 @@ export const buildEagleIdsBySelectionStatement = (
     bindings: sqlParameters.bindings,
   };
 };
-
-export const FIND_EAGLE_IDS_BY_MOOSE_CODE_SQL = `SELECT eagle_row.eagle_id AS id
-  FROM board.eagle_row eagle_row
- WHERE eagle_row.eagle_id = ANY(?::text[])
-   AND strpos(eagle_row.moose_code, ?) > 0`;

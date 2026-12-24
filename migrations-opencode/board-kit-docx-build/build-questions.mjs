@@ -1,16 +1,16 @@
 // Builds the Word document with the questions for the agent in the actual repository.
 //
-//   node build-questions.mjs
-//
-// Reads questions.md. Writes ../BOARD_QUESTIONS.docx.
+//   node build-questions.mjs                                              questions.md -> ../BOARD_QUESTIONS.docx
+//   node build-questions.mjs open-questions.md BOARD_OPEN_QUESTIONS.docx   another source and output name
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { docx, paragraph } from './docx-writer.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const source = readFileSync(join(here, 'questions.md'), 'utf8').split(String.fromCharCode(13)).join('');
-if (/[^\x20-\x7e\n]/.test(source)) throw new Error('questions.md: plain ASCII with LF line ends only');
+const [sourceName = 'questions.md', outputName = 'BOARD_QUESTIONS.docx'] = process.argv.slice(2);
+const source = readFileSync(join(here, sourceName), 'utf8').split(String.fromCharCode(13)).join('');
+if (/[^\x20-\x7e\n]/.test(source)) throw new Error(`${sourceName}: plain ASCII with LF line ends only`);
 
 const body = [];
 let inCode = false;
@@ -24,8 +24,8 @@ for (const line of source.trimEnd().split('\n')) {
   else if (/^(\d+\.|-) /.test(line)) body.push(paragraph('Item', line));
   else body.push(paragraph('Normal', line));
 }
-if (inCode) throw new Error('questions.md: a code block is not closed');
+if (inCode) throw new Error(`${sourceName}: a code block is not closed`);
 
-const output = join(here, '..', 'BOARD_QUESTIONS.docx');
+const output = join(here, '..', outputName);
 writeFileSync(output, docx(body, { landscape: false, codeSize: 18 }));
 console.log(`Wrote ${output}: ${body.length} paragraphs`);

@@ -1,5 +1,8 @@
 {
   "firstMigrationVersion": 0,
+  "hasuraDatabase": "",
+  "maintenanceTimerFile": "",
+  "maintenanceTimerSwitch": "",
   "source": {
     "eagle": {
       "schema": "",
@@ -53,7 +56,7 @@
         "biteCause": "",
         "code": "",
         "hasPartner": "",
-        "isBlocked": "",
+        "isPrevented": "",
         "location": "",
         "pelt": "",
         "isRestricted": "",

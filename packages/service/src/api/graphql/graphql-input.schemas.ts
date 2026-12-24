@@ -4,7 +4,6 @@ import {
   DEFAULT_SORT,
   filtersSchema,
   idSchema,
-  LIMITS,
   selectionQuerySchema,
   sortSchema,
 } from '@herd/contract';
@@ -19,11 +18,6 @@ export const boardQueryInputSchema = boardCountQueryInputSchema.extend({
 });
 
 export const filterOptionsQueryInputSchema = selectionQuerySchema;
-
-export const eagleCodeSearchInputSchema = z.object({
-  ids: z.array(idSchema),
-  text: z.string().max(LIMITS.maxTextLength),
-});
 
 export const entitySubscriptionChangesInputSchema = z.object({
   entitiesToWatch: z

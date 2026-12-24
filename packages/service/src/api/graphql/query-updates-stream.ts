@@ -14,8 +14,4 @@ export class QueryUpdatesStream<TQueryResult extends object> extends Subscriptio
 
     return queryResult;
   }
-
-  protected clearPendingUpdates(): void {
-    this.pendingResult = undefined;
-  }
 }

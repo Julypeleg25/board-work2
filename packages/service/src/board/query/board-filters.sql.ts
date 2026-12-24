@@ -36,9 +36,9 @@ const NULLABLE_FILTER_COLUMNS = [
 ] as const satisfies ReadonlyArray<readonly [keyof Filters, string]>;
 
 const BLOCKED_STATE_CONDITIONS: Readonly<Record<BlockedState, string>> = {
-  [BlockedState.NOT_BLOCKED]: "eagle_row.moose_is_blocked = 'false'",
-  [BlockedState.BLOCKED]: "eagle_row.moose_is_blocked = 'true'",
-  [BlockedState.EMPTY]: 'eagle_row.moose_is_blocked IS NULL',
+  [BlockedState.NOT_BLOCKED]: "eagle_row.moose_is_prevented = 'false'",
+  [BlockedState.BLOCKED]: "eagle_row.moose_is_prevented = 'true'",
+  [BlockedState.EMPTY]: 'eagle_row.moose_is_prevented IS NULL',
 };
 
 export const buildFilterConditions = (filters: Filters, sql: SqlParameterBinder): string[] => {
@@ -90,19 +90,17 @@ export const buildFilterConditions = (filters: Filters, sql: SqlParameterBinder)
     filterConditions.push(`eagle_row.is_time_critical = ${sql.bind(filters.isTimeCritical)}`);
   }
 
-  for (const codes of [filters.mooseCode, filters.mooseCodes]) {
-    if (codes?.length) {
-      filterConditions.push(
-        `(${codes.map((code) => `eagle_row.moose_code LIKE ${sql.bind(`%${code}%`)}`).join(' OR ')})`,
-      );
-    }
+  if (filters.mooseCodes?.length) {
+    filterConditions.push(
+      `(${filters.mooseCodes.map((code) => `eagle_row.moose_code LIKE ${sql.bind(`%${code}%`)}`).join(' OR ')})`,
+    );
   }
 
   if (filters.hasPartner !== undefined) {
     filterConditions.push(`eagle_row.moose_has_partner = ${sql.bind(filters.hasPartner)}`);
   }
-  if (filters.isBlocked?.length) {
-    const blockedConditions = filters.isBlocked.map((blockedState) => BLOCKED_STATE_CONDITIONS[blockedState]);
+  if (filters.isPrevented?.length) {
+    const blockedConditions = filters.isPrevented.map((blockedState) => BLOCKED_STATE_CONDITIONS[blockedState]);
 
     filterConditions.push(`(eagle_row.moose_exists AND (${blockedConditions.join(' OR ')}))`);
   }

@@ -6,18 +6,17 @@ import type {
   FilterOptionsQuery,
   Selection,
 } from '@herd/contract';
+import { Injectable } from '@nestjs/common';
 import type { Knex } from 'knex';
-import type { DatabaseQueryFetcher } from '../../database/database-query-fetcher/database-query-fetcher';
-import type { WalPosition } from '../../database/wal/wal-position.types';
-import type { FilterOptionsRepository } from '../filter-options/filter-options.repository';
-import type { SharedQueryFetchResult } from '../shared-queries/shared-query.types';
-import type { BoardQueryRepository } from './board-query.repository';
+import { DatabaseQueryFetcher } from '../../database/database-query-fetcher/database-query-fetcher';
+import { FilterOptionsRepository } from '../filter-options/filter-options.repository';
+import { BoardQueryRepository } from './board-query.repository';
 import { MAX_BOARD_RESULT_ITEMS } from './board-query.constants';
-import type { BoardQueryKind, ExpandedPresetSelection } from './board-query.types';
+import type { BoardQueryFetchResult, BoardQueryKind, ExpandedPresetSelection } from './board-query.types';
 import { fetchPresetSelection } from './preset-selection';
-import { getSelectionDependencyKeys } from './selection-keys.utils';
 import { buildBoardTree } from './tree-assembler';
 
+@Injectable()
 export class BoardQueryFetcher {
   constructor(
     private readonly boardQueryRepository: BoardQueryRepository,
@@ -27,13 +26,11 @@ export class BoardQueryFetcher {
 
   async fetchBoardResult(
     query: BoardQuery,
-    requiredWalPosition: WalPosition | undefined,
     signal: AbortSignal,
-  ): Promise<SharedQueryFetchResult<BoardResult>> {
+  ): Promise<BoardQueryFetchResult<BoardResult>> {
     const fetchResult = await this.fetchSelectionResult(
       'board',
       query.selection,
-      requiredWalPosition,
       signal,
       (transaction, expandedPresetSelection) =>
         this.boardQueryRepository.fetchBoardRows(query, transaction, expandedPresetSelection),
@@ -51,13 +48,11 @@ export class BoardQueryFetcher {
 
   fetchBoardCount(
     query: BoardCountQuery,
-    requiredWalPosition: WalPosition | undefined,
     signal: AbortSignal,
-  ): Promise<SharedQueryFetchResult<number>> {
+  ): Promise<BoardQueryFetchResult<number>> {
     return this.fetchSelectionResult(
       'count',
       query.selection,
-      requiredWalPosition,
       signal,
       (transaction, expandedPresetSelection) =>
         this.boardQueryRepository.fetchBoardCount(query, transaction, expandedPresetSelection),
@@ -66,13 +61,11 @@ export class BoardQueryFetcher {
 
   fetchFilterOptions(
     query: FilterOptionsQuery,
-    requiredWalPosition: WalPosition | undefined,
     signal: AbortSignal,
-  ): Promise<SharedQueryFetchResult<FilterOptions>> {
+  ): Promise<BoardQueryFetchResult<FilterOptions>> {
     return this.fetchSelectionResult(
       'filter_options',
       query.selection,
-      requiredWalPosition,
       signal,
       (transaction, expandedPresetSelection) =>
         this.filterOptionsRepository.fetchFilterOptions(query, transaction, expandedPresetSelection),
@@ -82,18 +75,13 @@ export class BoardQueryFetcher {
   private async fetchSelectionResult<TQueryResult>(
     queryKind: BoardQueryKind,
     selection: Selection,
-    requiredWalPosition: WalPosition | undefined,
     signal: AbortSignal,
     fetchQueryResult: (
       transaction: Knex.Transaction,
       expandedPresetSelection: ExpandedPresetSelection,
     ) => Promise<TQueryResult>,
-  ): Promise<SharedQueryFetchResult<TQueryResult>> {
-    const {
-      queryResult: { queryResult, expandedPresetSelection },
-      readWalPosition,
-      queryWalPosition,
-    } = await this.databaseQueryFetcher.fetchQueryResultWithWalPositions(
+  ): Promise<BoardQueryFetchResult<TQueryResult>> {
+    const { queryResult, expandedPresetSelection } = await this.databaseQueryFetcher.fetchQueryResult(
       queryKind,
       async (transaction) => {
         const expandedPresetSelection = await fetchPresetSelection(selection.presetIds, transaction);
@@ -103,16 +91,12 @@ export class BoardQueryFetcher {
           expandedPresetSelection,
         };
       },
-      { cancellationSignal: signal, requiredWalPosition },
+      signal,
     );
 
-    return selection.presetIds?.length
-      ? {
-          queryResult,
-          readWalPosition,
-          queryWalPosition,
-          dependencyKeys: getSelectionDependencyKeys(selection, expandedPresetSelection),
-        }
-      : { queryResult, readWalPosition, queryWalPosition };
+    return {
+      queryResult,
+      expandedPresetSelection: selection.presetIds?.length ? expandedPresetSelection : undefined,
+    };
   }
 }

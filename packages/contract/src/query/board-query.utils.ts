@@ -27,7 +27,7 @@ export const isTimeCriticalFilterActive = (
     filters.otterId?.length ||
     filters.reserveRank?.length ||
     filters.hornet?.length ||
-    filters.isBlocked?.length ||
+    filters.isPrevented?.length ||
     filters.latestEventAt?.length ||
     filters.fang?.length ||
     filters.tangle?.length ||

@@ -1,5 +1,4 @@
 import type { FactoryProvider, Provider } from '@nestjs/common';
-import type { Knex } from 'knex';
 import { FilterOptionsRepository } from '../board/filter-options/filter-options.repository';
 import { BoardQueryFetcher } from '../board/query/board-query-fetcher';
 import { BoardQueryRepository } from '../board/query/board-query.repository';
@@ -13,88 +12,8 @@ import { EagleEntityRepository } from '../eagles/entities/eagle-entity.repositor
 import { EntityDataVersionSubscriptions } from '../eagles/entities/entity-data-version-subscriptions';
 import { EaglePlanningNamesRepository } from '../eagles/lookup/eagle-planning-names.repository';
 import { EagleSearchRepository } from '../eagles/lookup/eagle-search.repository';
-import { DATABASE_READ_POOL, DATABASE_CHANGE_MONITOR_POOL, DATABASE_WRITE_POOL } from './database.tokens';
+import { DATABASE_READ_POOL } from './database.tokens';
 import { registerEaglesMetrics } from './eagles.metrics';
-import { SERVICE_SHUTDOWN_CONTROLLER } from './eagles.tokens';
-
-const databaseChangeMonitorProvider: FactoryProvider<DatabaseChangeMonitor> = {
-  provide: DatabaseChangeMonitor,
-  inject: [DATABASE_CHANGE_MONITOR_POOL, SERVICE_SHUTDOWN_CONTROLLER],
-  useFactory: (database: Knex, serviceShutdownController: AbortController) =>
-    new DatabaseChangeMonitor(database, serviceShutdownController.signal),
-};
-
-const databaseQueryFetcherProvider: FactoryProvider<DatabaseQueryFetcher> = {
-  provide: DatabaseQueryFetcher,
-  inject: [DATABASE_READ_POOL, DatabaseChangeMonitor, SERVICE_SHUTDOWN_CONTROLLER],
-  useFactory: (
-    readDatabasePool: Knex,
-    databaseChangeMonitor: DatabaseChangeMonitor,
-    serviceShutdownController: AbortController,
-  ) => new DatabaseQueryFetcher(readDatabasePool, databaseChangeMonitor, serviceShutdownController.signal),
-};
-
-const sharedQueryRegistryProvider: FactoryProvider<SharedQueryRegistry> = {
-  provide: SharedQueryRegistry,
-  inject: [
-    FilterOptionsRepository,
-    DatabaseQueryFetcher,
-    DatabaseChangeMonitor,
-    SharedBoardSelections,
-    SERVICE_SHUTDOWN_CONTROLLER,
-  ],
-  useFactory: (
-    filterOptionsRepository: FilterOptionsRepository,
-    databaseQueryFetcher: DatabaseQueryFetcher,
-    databaseChangeMonitor: DatabaseChangeMonitor,
-    sharedBoardSelections: SharedBoardSelections,
-    serviceShutdownController: AbortController,
-  ) => {
-    const boardQueryFetcher = new BoardQueryFetcher(
-      new BoardQueryRepository(),
-      filterOptionsRepository,
-      databaseQueryFetcher,
-    );
-
-    return new SharedQueryRegistry(
-      boardQueryFetcher,
-      databaseChangeMonitor,
-      sharedBoardSelections,
-      serviceShutdownController.signal,
-    );
-  },
-};
-
-const entityDataVersionSubscriptionsProvider: FactoryProvider<EntityDataVersionSubscriptions> = {
-  provide: EntityDataVersionSubscriptions,
-  inject: [DatabaseQueryFetcher, EagleEntityRepository, DatabaseChangeMonitor, SERVICE_SHUTDOWN_CONTROLLER],
-  useFactory: (
-    databaseQueryFetcher: DatabaseQueryFetcher,
-    eagleEntityRepository: EagleEntityRepository,
-    databaseChangeMonitor: DatabaseChangeMonitor,
-    serviceShutdownController: AbortController,
-  ) =>
-    new EntityDataVersionSubscriptions({
-      databaseQueryFetcher,
-      eagleEntityRepository,
-      databaseChangeMonitor,
-      shutdownSignal: serviceShutdownController.signal,
-    }),
-};
-
-const eagleRowSyncProvider: FactoryProvider<EagleRowSync> = {
-  provide: EagleRowSync,
-  inject: [DATABASE_WRITE_POOL, SERVICE_SHUTDOWN_CONTROLLER],
-  useFactory: (writeDatabasePool: Knex, serviceShutdownController: AbortController) =>
-    new EagleRowSync(writeDatabasePool, serviceShutdownController.signal),
-};
-
-const changeLogCleanupProvider: FactoryProvider<ChangeLogCleanup> = {
-  provide: ChangeLogCleanup,
-  inject: [DATABASE_WRITE_POOL, SERVICE_SHUTDOWN_CONTROLLER],
-  useFactory: (writeDatabasePool: Knex, serviceShutdownController: AbortController) =>
-    new ChangeLogCleanup(writeDatabasePool, serviceShutdownController.signal),
-};
 
 const eaglesMetricsRegistrationProvider: FactoryProvider<void> = {
   provide: Symbol('EAGLES_METRICS_REGISTRATION'),
@@ -110,20 +29,22 @@ const eaglesMetricsRegistrationProvider: FactoryProvider<void> = {
 };
 
 export const EAGLES_PROVIDERS: Provider[] = [
-  databaseChangeMonitorProvider,
-  databaseQueryFetcherProvider,
+  DatabaseChangeMonitor,
+  DatabaseQueryFetcher,
 
   SharedBoardSelections,
+  BoardQueryRepository,
   FilterOptionsRepository,
-  sharedQueryRegistryProvider,
+  BoardQueryFetcher,
+  SharedQueryRegistry,
 
   EagleEntityRepository,
-  entityDataVersionSubscriptionsProvider,
+  EntityDataVersionSubscriptions,
   EagleSearchRepository,
   EaglePlanningNamesRepository,
 
-  eagleRowSyncProvider,
-  changeLogCleanupProvider,
+  EagleRowSync,
+  ChangeLogCleanup,
 
   eaglesMetricsRegistrationProvider,
 ];

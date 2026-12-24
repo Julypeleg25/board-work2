@@ -1,4 +1,4 @@
-export const BYTES_PER_MEBIBYTE = 1024 * 1024;
+const BYTES_PER_MEBIBYTE = 1024 * 1024;
 
 export const LISTEN_HOST = '0.0.0.0';
 

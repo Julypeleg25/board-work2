@@ -7,8 +7,6 @@ import {
   sharedQueryResultItemCountMetric,
 } from '../../common/metrics/metrics';
 import { MILLISECONDS_PER_SECOND } from '../../common/time.constants';
-import { getRequiredWalPosition, hasReachedWalPosition } from '../../database/wal/wal-position.utils';
-import type { WalPosition } from '../../database/wal/wal-position.types';
 import type { QueryDependencies } from '../query/query-dependencies.types';
 import type { ChangeNotifiedQuery } from './query-change-notifier.types';
 import { FAILED_FETCH_RETRY_DELAY_MS } from '../../database/database-query-fetcher/database-query-fetcher.constants';
@@ -24,8 +22,8 @@ const logger = new Logger('SharedQuery');
 export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements ChangeNotifiedQuery {
   private readonly resultListeners = new Set<SharedQueryResultListener<TQueryResult>>();
   private latestResult?: TQueryResult;
-  private requiredWalPosition?: WalPosition;
-  private lastFetchedQueryWalPosition?: WalPosition;
+  private invalidationCount = 0;
+  private fetchedInvalidationCount = 0;
   private fetchAbortController?: AbortController;
   private fetchRetryTimer?: NodeJS.Timeout;
   private invalidatedAt?: number;
@@ -45,7 +43,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
   }
 
   private get isFetchRequired(): boolean {
-    return this.latestResult === undefined || this.requiredWalPosition !== undefined;
+    return this.latestResult === undefined || this.invalidationCount !== this.fetchedInvalidationCount;
   }
 
   addResultListener(listener: SharedQueryResultListener<TQueryResult>): () => void {
@@ -58,9 +56,9 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
     return () => this.removeResultListener(listener);
   }
 
-  invalidate(requiredWalPosition: WalPosition): void {
+  invalidate(): void {
     this.invalidatedAt ??= performance.now();
-    this.requiredWalPosition = getRequiredWalPosition(this.requiredWalPosition, requiredWalPosition);
+    this.invalidationCount += 1;
     this.fetchIfRequired();
   }
 
@@ -95,24 +93,17 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
   }
 
   private async fetchAndProcessResult(): Promise<void> {
-    if (this.lastFetchedQueryWalPosition) {
-      this.requiredWalPosition = getRequiredWalPosition(
-        this.requiredWalPosition,
-        this.lastFetchedQueryWalPosition,
-      );
-    }
-
+    const invalidationCountAtFetchStart = this.invalidationCount;
+    const latestChangeLsnAtFetchStart = this.context.getLatestChangeLsn();
     const abortController = new AbortController();
     this.fetchAbortController = abortController;
     const fetchStartedAt = performance.now();
 
     try {
-      const fetchResult = await this.options.fetchQueryResult(
-        this.requiredWalPosition,
-        abortController.signal,
-      );
+      const fetchResult = await this.options.fetchQueryResult(abortController.signal);
 
-      this.onQueryResultFetched(fetchResult);
+      this.fetchedInvalidationCount = invalidationCountAtFetchStart;
+      this.onQueryResultFetched(fetchResult, latestChangeLsnAtFetchStart);
     } catch (error) {
       if (abortController.signal.aborted || !this.context.isQueryFetchAllowed()) return;
 
@@ -132,30 +123,29 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
     }
   }
 
-  private onQueryResultFetched(fetchResult: SharedQueryFetchResult<TQueryResult>): void {
-    if (
-      fetchResult.dependencyKeys &&
-      this.context.queryChangeNotifier.updateDependencyKeys(this, fetchResult.dependencyKeys)
-    ) {
-      this.requiredWalPosition = getRequiredWalPosition(
-        this.requiredWalPosition,
-        this.context.getLastNotifiedWalPosition()!,
-      );
+  private onQueryResultFetched(
+    fetchResult: SharedQueryFetchResult<TQueryResult>,
+    latestChangeLsnAtFetchStart: string | undefined,
+  ): void {
+    const hasNewDependencyKeys =
+      fetchResult.dependencyKeys !== undefined &&
+      this.context.queryChangeNotifier.updateDependencyKeys(this, fetchResult.dependencyKeys);
+
+    if (hasNewDependencyKeys && this.context.getLatestChangeLsn() !== latestChangeLsnAtFetchStart) {
+      this.invalidatedAt ??= performance.now();
+      this.invalidationCount += 1;
     }
     const hasResultChanged =
       this.latestResult === undefined || !deepEqual(this.latestResult, fetchResult.queryResult);
     let refreshDurationSeconds: number | undefined;
 
-    if (hasReachedWalPosition(fetchResult.readWalPosition, this.requiredWalPosition)) {
-      this.requiredWalPosition = undefined;
+    if (this.invalidationCount === this.fetchedInvalidationCount) {
       refreshDurationSeconds =
         this.invalidatedAt === undefined
           ? undefined
           : (performance.now() - this.invalidatedAt) / MILLISECONDS_PER_SECOND;
       this.invalidatedAt = undefined;
     }
-
-    this.lastFetchedQueryWalPosition = fetchResult.queryWalPosition;
 
     const kind = this.options.queryKind;
     const itemCount = this.options.getResultItemCount?.(fetchResult.queryResult);

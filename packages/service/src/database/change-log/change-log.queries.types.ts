@@ -1,7 +1,7 @@
 export interface ChangeLogRow {
+  readonly sequence: string;
   readonly kind: number;
   readonly eagle_id: string;
-  readonly operation: string;
   readonly keys: string[];
   readonly impact: number;
   readonly changed_fields: string[] | null;

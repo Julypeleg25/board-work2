@@ -15,6 +15,7 @@ export const buildChildGroupId = (
   const encodedValue =
     groupValue === null ? NULL_GROUP_VALUE : encodeURIComponent(groupValue).replaceAll('~', ENCODED_TILDE);
   const groupSegment = `${groupOption}=${encodedValue}`;
+
   return parentGroupId === ROOT_GROUP_ID ? groupSegment : `${parentGroupId}/${groupSegment}`;
 };
 

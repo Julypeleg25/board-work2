@@ -1,13 +1,13 @@
 <header class="app-header">
   <h1>Herd Board</h1>
   <herd-launcher />
-  <button type="button" (click)="mapOpen.set(!mapOpen())" [attr.aria-pressed]="mapOpen()">
+  <button type="button" class="map-toggle" (click)="mapOpen.set(!mapOpen())" [attr.aria-pressed]="mapOpen()">
     {{ mapOpen() ? 'Hide map' : 'Show map' }}
   </button>
 </header>
 @if (closedBoards().length) {
   <section class="saved-boards" aria-label="Saved boards">
-    <strong>Saved boards</strong>
+    <span class="saved-title">Recently closed</span>
     @for (board of closedBoards(); track board.boardId) {
       <div class="saved-board">
         <button
@@ -20,7 +20,7 @@
           {{ board.rootLabel }} ·
           {{ board.latestTotal ?? board.acknowledgedTotal ?? (board.countRequestPending ? '…' : '—') }}
           @if (hasBadge(board)) {
-            <span class="badge">Count changed</span>
+            <span class="badge">updated</span>
           }
         </button>
         @if (
@@ -64,7 +64,10 @@
         (detailRequested)="detailId.set($event)"
       />
     } @empty {
-      <p class="empty">Open a board or reopen a saved board.</p>
+      <div class="empty">
+        <h2>No boards open yet</h2>
+        <p>Pick one of the boards at the top to see its eagles. You can open several side by side.</p>
+      </div>
     }
   </section>
   @if (mapOpen() || detailId()) {

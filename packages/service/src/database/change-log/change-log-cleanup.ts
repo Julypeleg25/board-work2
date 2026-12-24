@@ -1,6 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Knex } from 'knex';
+import { DATABASE_WRITE_POOL } from '../../app/database.tokens';
+import { SERVICE_SHUTDOWN_SIGNAL } from '../../app/eagles.tokens';
 import { getErrorInfo } from '../../common/logging/error-info.utils';
 import {
   CLEANUP_BATCH_SIZE,
@@ -12,12 +14,13 @@ import { deleteExpiredChangeLogRows } from './change-log-cleanup.queries';
 
 const logger = new Logger('ChangeLogCleanup');
 
+@Injectable()
 export class ChangeLogCleanup {
   private cleanupLoopPromise?: Promise<void>;
 
   constructor(
-    private readonly writeDatabasePool: Knex,
-    private readonly shutdownSignal: AbortSignal,
+    @Inject(DATABASE_WRITE_POOL) private readonly writeDatabasePool: Knex,
+    @Inject(SERVICE_SHUTDOWN_SIGNAL) private readonly shutdownSignal: AbortSignal,
   ) {}
 
   start(): void {

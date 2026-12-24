@@ -1,6 +1,6 @@
 -- Deterministic synthetic Herd fixture; contains data only.
 INSERT INTO herd."mooseEssence" (id, name) VALUES ('ess1','Granite');
-INSERT INTO herd.moose (id, meadow, "biteCause", code, "isBlocked", "hasPartner", "isRestricted", "essenceId", location, pelt) VALUES
+INSERT INTO herd.moose (id, meadow, "biteCause", code, "isPrevented", "hasPartner", "isRestricted", "essenceId", location, pelt) VALUES
   ('201','North','Cause One','AB-100','true', true, false, 'ess1', ST_SetSRID(ST_MakePoint(34.78, 32.08), 4326), '{"name":"moose one"}'),
   ('202','South','Cause Two','AB-50%','false', false, false, NULL, ST_SetSRID(ST_MakePoint(35.21, 31.77), 4326), NULL),
   ('203','North',NULL,'ZZ-1',NULL, NULL, NULL, NULL, NULL, NULL);

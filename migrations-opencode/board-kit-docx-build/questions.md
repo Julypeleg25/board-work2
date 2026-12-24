@@ -206,7 +206,7 @@ D8. How many foxes point at one owl and at one boar (same shape as D6, on the ta
 
 E1. From the output of B1, make one table for the columns below: key, real column name, data type. Do not run anything new.
    `eagle.pelt`, `eagle.connectedPlans`, `eagle.linkStatus`, `eagle.attackableIds`, `eagle.elephantIds`, `eagle.hornetIds`, `eagle.latestEventAt`
-   `moose.pelt`, `moose.isRestricted`, `moose.isBlocked`, `moose.location`, `moose.essenceId`
+   `moose.pelt`, `moose.isRestricted`, `moose.isPrevented`, `moose.location`, `moose.essenceId`
    `badger.pelt`, `badger.ref`
    `wolf.preyIds`, `wolf.hawkIds`, `elephant.eagleIds`
 For a key with no real column, write "no column found" and list what you searched for. Do not write a column that only looks similar without saying that it is your suggestion and needs the owner.

@@ -1,12 +1,15 @@
 import type { EntityVersionSubscriptionRequest } from '@herd/contract';
+import { Inject, Injectable } from '@nestjs/common';
 import { GraphQLError } from 'graphql';
+import { SERVICE_SHUTDOWN_SIGNAL } from '../../app/eagles.tokens';
+import { DatabaseChangeMonitor } from '../../database/change-log/database-change-monitor';
+import { DatabaseQueryFetcher } from '../../database/database-query-fetcher/database-query-fetcher';
+import { EagleEntityRepository } from './eagle-entity.repository';
 import { CHANGE_KIND, QUERY_IMPACT } from '../../database/change-log/change-event.constants';
 import { isImpactedByChange } from '../../database/change-log/change-event.utils';
 import type { DatabaseChangeNotification } from '../../database/change-log/change-event.types';
 import { ALL_ENTITIES_KEY } from '../../board/query/selection-keys.constants';
-import type { WalPosition } from '../../database/wal/wal-position.types';
 import { EntityDataVersionFetcher } from './entity-data-version-fetcher';
-import type { EntityDataVersionFetchDependencies } from './entity-data-version-fetcher.types';
 import type {
   EntityDataVersionSubscriber,
   EntitySubscriberSocket,
@@ -14,14 +17,21 @@ import type {
   CurrentEntityVersion,
 } from './entity-data-version-subscriptions.types';
 
+@Injectable()
 export class EntityDataVersionSubscriptions {
   private readonly subscribersBySocket = new Map<EntitySubscriberSocket, EntityDataVersionSubscriber>();
   private readonly subscribersByEntityId = new Map<string, Set<EntityDataVersionSubscriber>>();
   private readonly versionFetcher: EntityDataVersionFetcher;
 
-  constructor(fetchDependencies: EntityDataVersionFetchDependencies) {
-    this.versionFetcher = new EntityDataVersionFetcher(fetchDependencies, (versionByEntityId, entityIds) =>
-      this.notifyChangedVersions(versionByEntityId, entityIds),
+  constructor(
+    databaseQueryFetcher: DatabaseQueryFetcher,
+    eagleEntityRepository: EagleEntityRepository,
+    databaseChangeMonitor: DatabaseChangeMonitor,
+    @Inject(SERVICE_SHUTDOWN_SIGNAL) shutdownSignal: AbortSignal,
+  ) {
+    this.versionFetcher = new EntityDataVersionFetcher(
+      { databaseQueryFetcher, eagleEntityRepository, databaseChangeMonitor, shutdownSignal },
+      (versionByEntityId, entityIds) => this.notifyChangedVersions(versionByEntityId, entityIds),
     );
   }
 
@@ -97,10 +107,7 @@ export class EntityDataVersionSubscriptions {
       if (!isImpactedByChange(QUERY_IMPACT.ENTITY_DATA, change)) continue;
 
       if (change.kind === CHANGE_KIND.SOURCE_ROW && change.changeKeys.includes(ALL_ENTITIES_KEY)) {
-        this.versionFetcher.requestEntityDataVersions(
-          this.subscribersByEntityId.keys(),
-          notification.requiredWalPosition,
-        );
+        this.versionFetcher.requestEntityDataVersions(this.subscribersByEntityId.keys());
 
         return;
       }
@@ -110,15 +117,11 @@ export class EntityDataVersionSubscriptions {
       }
     }
 
-    this.versionFetcher.requestEntityDataVersions(changedEntityIds, notification.requiredWalPosition);
+    this.versionFetcher.requestEntityDataVersions(changedEntityIds);
   }
 
   resumePendingFetch(): void {
     this.versionFetcher.resumePendingFetch();
-  }
-
-  getLatestVersionWalPosition(): WalPosition | undefined {
-    return this.versionFetcher.getLatestVersionWalPosition();
   }
 
   shutdown(): Promise<void> {

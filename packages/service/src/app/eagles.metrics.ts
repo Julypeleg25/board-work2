@@ -35,7 +35,7 @@ export const registerEaglesMetrics = (
     [],
     (recordValue) => {
       const syncQueueStats = eagleRowSync.getSyncQueueStats();
-      recordValue({}, syncQueueStats ? (syncQueueStats.oldestFreshRowAgeSeconds ?? 0) : Number.NaN);
+      recordValue({}, syncQueueStats ? (syncQueueStats.oldestNonFailedRowAgeSeconds ?? 0) : Number.NaN);
     },
   );
   registerGaugeWithCollector(

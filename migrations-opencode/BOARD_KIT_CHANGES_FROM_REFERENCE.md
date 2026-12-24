@@ -46,7 +46,7 @@ stays 19 sets, 57 triggers.
 event time is `varchar`, and the moose "blocked" flag is `boolean`. The flat columns are `timestamptz` and `text`.
 PostgreSQL does not convert text to a timestamp on assignment, so the first sync would fail.
 
-**Change:** `source_row."latestEventAt"::timestamptz` and `moose_row."isBlocked"::text`. Both are no-ops on the
+**Change:** `source_row."latestEventAt"::timestamptz` and `moose_row."isPrevented"::text`. Both are no-ops on the
 reference schema. The preflight check reports any value of the time column that does not start with a date.
 
 ### 1.4 Computed columns carry their flat-row names
@@ -73,7 +73,7 @@ is altered. An entity-data row is written only when a column the entity shows ha
 | Source | Columns that raise the entity-data signal (kind 0, impact 2) | Columns that re-sync the flat row (kind 0, impact 3 = board + entity data) |
 | --- | --- | --- |
 | `eagle` | `pelt`, `attackableIds`, `reducedEntity`, `connectedPlans`, `linkStatus` | every column the flat row is computed from |
-| `moose` | `pelt`, `isRestricted`, `essenceId`, `name` | `meadow`, `biteCause`, `code`, `hasPartner`, `isBlocked`, `location`, insert, delete |
+| `moose` | `pelt`, `isRestricted`, `essenceId`, `name` | `meadow`, `biteCause`, `code`, `hasPartner`, `isPrevented`, `location`, insert, delete |
 | `mooseEssence` | `name`, insert, delete | none |
 | `otter` | none | `name`, insert, delete |
 | `fox` | `number`, `denId` | `denId`, `name`, `owlCall`, `owlId`, `boarId`, insert, delete |
@@ -262,5 +262,8 @@ actual types are known to me only from photographed reports.
    than 200 eagles (or meets a lock) leaves its rows queued and the flat rows stale, and the change log grows
    without limit. `service/board-service-changes.patch` in the reference package applies to the Herd service only.
 3. **The standalone repository** (`db/board/*.sql` and the reference zip) does not have the changes of sections
-   1 and 2 yet.
+   1 and 2 yet. It does have the change of 2026-12-13, made in both places: `queue_reason`, `created_at` (was
+   `queued_at`) and `updated_at` on the queue, `updated_at` on the flat table, and the flat-row upsert writing
+   only when `board.changed_fields()` is not empty. The reference never uses the reason `eagle_locked`, because
+   it has no lock attempt; `board.install_state` and its two time columns exist only in the kit.
 4. **Hasura metadata.** The instructions tell the agent not to track the Board tables.

@@ -6,6 +6,4 @@ export const CLEANUP_RETRY_DELAY_MS = 60_000;
 
 export const CLEANUP_STATEMENT_TIMEOUT_MS = 5_000;
 
-export const CLEANUP_LOCK_TIMEOUT_MS = 1_000;
-
 export const CLEANUP_BATCH_SIZE = 10_000;

@@ -8,13 +8,16 @@ quotes.
 `names.herd.json` is the same file filled for the reference database. Use it as an example of the format.
 
 The actual names are usually camelCase (`realTrayIds`, `updatedAt`). Write them exactly so. A name in lower
-case or in snake_case that the catalog does not show is a wrong name, and the preflight check will stop on it.
+case or in snake_case that the catalog does not show is a wrong name, and the check before the install will stop on it.
 
 ## Format
 
 ```json
 {
   "firstMigrationVersion": 1796300000000,
+  "hasuraDatabase": "default",
+  "maintenanceTimerFile": "src/board/board-maintenance.ts",
+  "maintenanceTimerSwitch": "BOARD_MAINTENANCE_ENABLED",
   "source": {
     "eagle": {
       "schema": "actual_schema",
@@ -28,23 +31,29 @@ case or in snake_case that the catalog does not show is a wrong name, and the pr
 }
 ```
 
-- `firstMigrationVersion`: a 13-digit number. The sixteen migrations get this number, this number + 1, and so on.
+- `firstMigrationVersion`: a 13-digit number. The fourteen migrations get this number, this number + 1, and so on.
+- `hasuraDatabase`: the name Hasura gives the database the migrations belong to (the folder name under the
+  Hasura migrations folder, and the value of `--database-name`).
+- `maintenanceTimerFile`: the path, from the repository root, where the maintenance timer file is placed in the
+  replicator. `maintenanceTimerSwitch`: the name of the configuration switch that starts the timer; it has one
+  value for each reality. Both
+  are written into the documents only; the owner gives them (step 4 of `INSTRUCTIONS.md`).
 - A column value of `null` means "this column does not exist in the actual table". The tool accepts `null` only
   for columns marked **may be null** below. For any other column it stops with an error.
 - `"mooseEssence": null` means "this table does not exist". It is the only table that may be `null`.
 - `arrayTypes`: the exact type of each array column, because PostgreSQL does not compare a `text[]` with a
   `varchar[]`. There are four array columns: `eagle.attackableIds`, `wolf.preyIds`, `wolf.hawkIds` and
   `elephant.eagleIds`. Each needs one entry, under the same key as the column, in the `arrayTypes` object of its
-  table. The value is one of exactly two strings. Take it from the `column_type` that the query of step 2 in
-  `INSTRUCTIONS.md` shows for the column:
+  table. The value is one of exactly two strings. Take it from the type the catalog shows
+  for the column (`format_type` of `pg_attribute`):
 
-  | `column_type` in the query result | Write |
+  | Type in the catalog | Write |
   |---|---|
   | `character varying[]` or `character varying(N)[]` (any number N) | `"varchar[]"` |
   | `text[]` | `"text[]"` |
   | anything else | nothing: STOP and ask the owner |
 
-  The tool stops if an entry is missing or is another string, and the preflight check stops if the entry does not
+  The tool stops if an entry is missing or is another string, and the check before the install stops if the entry does not
   match the actual column.
 - **A value kept inside a JSON document.** Two keys, `moose.name` and `badger.name`, may be a value inside a
   `jsonb` column instead of a column of its own (a column of type `json` is not accepted: STOP and ask). Then write an object instead of a name:
@@ -82,15 +91,15 @@ The Board uses a source column in one of two ways, and the "Meaning" column of t
   table when an entity is opened. The Board compares its old and new value, and a change writes one
   "entity data changed" row to the change log, so open entities are read again.
 
-"Type" is what the preflight check accepts. "text" means `varchar` or `text`. "text array" means `varchar[]` or
+"Type" is what the check before the install accepts. "text" means `varchar` or `text`. "text array" means `varchar[]` or
 `text[]`, and the column also needs its `arrayTypes` entry (see Format). "any" means any type except `json` and
 `xml`: PostgreSQL cannot compare two values of those types, so the Board could not notice a change. If such a
 column has type `json` or `xml`: STOP and ask the owner; do not write `null` to get past it.
 
 Uniqueness: the Board joins one flat row to at most one row of these columns, so each must hold no value twice:
 `eagle.id`, `moose.id`, `otter.id`, `fox.denId`, `boar.id`, `hornet.id`. The
-preflight check tests this on the actual data. You do not test it yourself; a STOP row of the preflight check
-is a STOP.
+check before the install tests this on the actual data. You do not test it yourself; a row it returns is a
+STOP.
 
 ### eagle
 
@@ -120,7 +129,7 @@ is a STOP.
 | `id` | Primary key | text |
 | `meadow`, `biteCause`, `code` | Copied to the flat row | text |
 | `hasPartner` | Copied to the flat row | boolean |
-| `isBlocked` | Copied to the flat row as text | boolean or text |
+| `isPrevented` | Copied to the flat row as text | boolean or text |
 | `location` | Copied to the flat row | PostGIS geometry |
 | `pelt` | The entity document | any |
 | `isRestricted` | Compared only. **May be null** | any |

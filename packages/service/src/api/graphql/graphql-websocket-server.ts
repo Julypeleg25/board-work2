@@ -16,12 +16,9 @@ import {
   webSocketConnectionOpenedCountMetric,
 } from '../../common/metrics/metrics';
 import { registerGaugeWithCollector } from '../../common/metrics/metrics.utils';
-import { EntityDataVersionSubscriptions } from '../../eagles/entities/entity-data-version-subscriptions';
-import type { GraphQLContext } from './graphql-context.types';
 import { getErrorInfo } from '../../common/logging/error-info.utils';
-import { GRAPHQL_PATH } from './graphql.constants';
+import { GRAPHQL_PATH, WEBSOCKET_CLOSE_TIMEOUT_MS } from './graphql.constants';
 import { formatWebSocketGraphQLError } from './graphql-errors.utils';
-import { WEBSOCKET_CLOSE_TIMEOUT_MS } from './graphql-websocket-server.constants';
 
 @Injectable()
 export class GraphQLWebSocketServer implements OnApplicationBootstrap, BeforeApplicationShutdown {
@@ -32,7 +29,6 @@ export class GraphQLWebSocketServer implements OnApplicationBootstrap, BeforeApp
   constructor(
     private readonly schemaHost: GraphQLSchemaHost,
     private readonly httpAdapterHost: HttpAdapterHost,
-    private readonly entityDataVersionSubscriptions: EntityDataVersionSubscriptions,
   ) {
     registerGaugeWithCollector(
       'eagles_bff_open_websocket_connections',
@@ -57,13 +53,16 @@ export class GraphQLWebSocketServer implements OnApplicationBootstrap, BeforeApp
       this.logger.error({ message: 'WebSocket server error', error: getErrorInfo(error) });
     });
     webSocketServer.on('connection', (webSocket) => {
-      this.initializeWebSocket(webSocket);
+      webSocketConnectionOpenedCountMetric.inc();
+      webSocket.once('close', (closeCode) => {
+        webSocketConnectionClosedCountMetric.inc({ code: String(closeCode) });
+      });
     });
 
     this.graphqlWsServerHandle = useServer(
       {
         schema: this.schemaHost.schema,
-        context: (connection): GraphQLContext => ({ webSocket: connection.extra.socket }),
+        context: (connection): { webSocket: WebSocket } => ({ webSocket: connection.extra.socket }),
         onNext: (_context, _message, _operationArgs, executionResult) =>
           executionResult.errors
             ? { ...executionResult, errors: executionResult.errors.map(formatWebSocketGraphQLError) }
@@ -75,14 +74,5 @@ export class GraphQLWebSocketServer implements OnApplicationBootstrap, BeforeApp
 
   async beforeApplicationShutdown(): Promise<void> {
     await this.graphqlWsServerHandle?.dispose();
-  }
-
-  private initializeWebSocket(webSocket: WebSocket): void {
-    webSocketConnectionOpenedCountMetric.inc();
-
-    webSocket.once('close', (closeCode) => {
-      webSocketConnectionClosedCountMetric.inc({ code: String(closeCode) });
-      this.entityDataVersionSubscriptions.closeUpdateStream(webSocket);
-    });
   }
 }

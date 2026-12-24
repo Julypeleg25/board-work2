@@ -63,6 +63,6 @@ export class QueryChangeNotifier {
       }
     }
 
-    for (const query of affectedQueries) query.invalidate(notification.requiredWalPosition);
+    for (const query of affectedQueries) query.invalidate();
   }
 }

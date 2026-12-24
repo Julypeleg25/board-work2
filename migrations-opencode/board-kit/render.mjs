@@ -13,9 +13,8 @@ const kitFolder = dirname(fileURLToPath(import.meta.url));
 
 // Apply order. The folder of each migration is "<version>_<name>".
 const MIGRATIONS = [
-  'board_remove_first_port',               // removes an earlier Board, if the database has one
   'board_schema',                          // the schema
-  'board_tables',                          // flat rows, change log, queue, install state
+  'board_tables',                          // flat rows, change log, queue
   'board_indexes',                         // indexes of the change log and the queue
   'board_source_indexes',                  // the indexes the Board needs on the source tables
   'board_row_sync',                        // computes and writes flat rows
@@ -25,10 +24,9 @@ const MIGRATIONS = [
   'board_membership_trigger_functions',    // wolf, hawk, elephant, hornet, policy, score
   'board_notification_trigger_functions',  // preset, names, filter options: change log only
   'board_source_triggers',                 // puts the triggers on the source tables
-  'board_health',                          // views that show what is wrong
-  'board_maintenance',                     // rebuild, stale-row count, change-log cleanup, restore
+  'board_maintenance',                     // rebuild, change-log cleanup
   'board_initial_build',                   // fills the flat table
-  'board_finish_build',                    // indexes the flat table and marks the Board ready
+  'board_finish_build',                    // indexes the flat table
 ];
 
 // Every source column the Board reads, and the type family the SQL relies on. "any" columns are only compared.
@@ -44,7 +42,7 @@ const SOURCE_COLUMNS = {
     remark: 'text', pelt: 'any', reducedEntity: 'any', connectedPlans: 'any', linkStatus: 'any',
   },
   moose: {
-    id: 'id', meadow: 'text', biteCause: 'text', code: 'text', hasPartner: 'boolean', isBlocked: 'boolean or text',
+    id: 'id', meadow: 'text', biteCause: 'text', code: 'text', hasPartner: 'boolean', isPrevented: 'boolean or text',
     location: 'geometry', pelt: 'any', isRestricted: 'any', essenceId: 'text', name: 'any',
   },
   mooseEssence: { id: 'id', name: 'any' },
@@ -103,6 +101,10 @@ const BOARD_WORDS = [
   'elephants', 'hornet', 'hornets', 'badger', 'preset', 'essence', 'den', 'feather', 'prey', 'trumpet', 'trumpets',
 ];
 
+// What the documents have to name in this repository: the Hasura database the migrations belong to, the path of the
+// maintenance timer file in the replicator, and the configuration switch that starts the timer.
+const REPOSITORY_KEYS = ['hasuraDatabase', 'maintenanceTimerFile', 'maintenanceTimerSwitch'];
+
 const fail = (message) => {
   console.error('\nRENDER FAILED: ' + message + '\nNothing was written. Fix the names file and run again.\n');
   process.exit(1);
@@ -123,6 +125,9 @@ function readNames(file) {
 
   if (!Number.isInteger(names.firstMigrationVersion) || String(names.firstMigrationVersion).length !== 13) {
     problems.push('firstMigrationVersion: give a 13-digit number above the highest existing migration version');
+  }
+  for (const key of REPOSITORY_KEYS) {
+    if (typeof names[key] !== 'string' || names[key].trim() === '') problems.push(`${key}: no value given`);
   }
   for (const [table, columns] of Object.entries(SOURCE_COLUMNS)) {
     const entry = names.source?.[table];
@@ -349,9 +354,8 @@ SELECT 'STOP', 'NULL values', ${literal(table('eagle') + '.' + col('eagle', colu
   FROM ${table('eagle')} WHERE ${col('eagle', columnName)} IS NULL
 HAVING count(*) > 0`;
 
-  return `-- Board preflight. Read-only. Run it with the database user that Hasura uses, before any migration.
--- Every row with level STOP must be gone before you continue. A row with level INFO is information only.
--- An empty result means: nothing stops the install.
+  return `-- Board check before the install. Read-only. Run it with the database user that Hasura uses.
+-- Both queries must return no rows. Every returned row names what stops the install.
 WITH expected_column(source_schema, source_table, source_column, type_family, accepted_types) AS (VALUES
 ${columnRows.join(',\n')}
 ), expected_table(source_schema, source_table) AS (VALUES
@@ -406,10 +410,8 @@ SELECT 'STOP', 'source column', expected_column.source_schema || '.' || expected
         OR column_type.typname IN ('json', '_json', 'xml', '_xml')
         OR (expected_column.accepted_types IS NOT NULL AND column_type.typname <> ALL (expected_column.accepted_types)))
 UNION ALL
-SELECT 'INFO', 'existing board schema', 'board',
-       CASE WHEN to_regclass('board.install_state') IS NULL
-            THEN 'an earlier Board install exists: migration board_remove_first_port removes it and all its triggers'
-            ELSE 'this Board is already installed: do not apply the migrations again' END
+SELECT 'STOP', 'existing board schema', 'board',
+       'a schema named board exists: these migrations install only on a database without one'
  WHERE to_regnamespace('board') IS NOT NULL
 ORDER BY 1 DESC, 2, 3;
 
@@ -432,220 +434,59 @@ HAVING count(*) > 0
 `;
 }
 
-function afterInstallSql(names, optionalTablesPresent) {
-  const expectedTriggers = (19 - (OPTIONAL_TABLES.length - optionalTablesPresent)) * 3;
-  const boardRow = renameBoardIdentifier('eagle_row', names.board?.words ?? {}, names.board?.identifiers ?? {});
-  return `-- Board check after the install. Read-only. Every row must show ok = true.
-SELECT 'source triggers installed' AS check_name, '${expectedTriggers}' AS expected, count(*)::text AS actual, count(*) = ${expectedTriggers} AS ok
-  FROM board.trigger_status
+function afterInstallSql(names, expectedTriggers) {
+  const table = `${quoteIdentifier(names.source.eagle.schema)}.${quoteIdentifier(names.source.eagle.table)}`;
+  return renameBoardWords(`-- Board check after the install. Read-only. Every row of the first result must show ok = true.
+SELECT 'source triggers installed and ENABLE ALWAYS' AS check_name, '${expectedTriggers}' AS expected, count(*)::text AS actual,
+       count(*) = ${expectedTriggers} AS ok
+  FROM pg_trigger source_trigger
+  JOIN pg_proc trigger_function ON trigger_function.oid = source_trigger.tgfoid
+ WHERE NOT source_trigger.tgisinternal AND trigger_function.pronamespace = to_regnamespace('board')
+   AND source_trigger.tgenabled = 'A'
 UNION ALL
-SELECT 'triggers not ENABLE ALWAYS', '0', count(*)::text, count(*) = 0 FROM board.trigger_status WHERE NOT ok
-UNION ALL
-SELECT 'trigger problems', '0', count(*)::text, count(*) = 0 FROM board.trigger_problems
-UNION ALL
-SELECT 'index problems', '0', count(*)::text, count(*) = 0 FROM board.index_problems
-UNION ALL
-SELECT 'source rows without a flat row', '0', missing::text, missing = 0 FROM board.missing_and_leftover_rows()
-UNION ALL
-SELECT 'flat rows without a source row', '0', extra::text, extra = 0 FROM board.missing_and_leftover_rows()
-UNION ALL
-SELECT 'flat rows equal source rows', board.${renameBoardIdentifier('source_eagle_count', names.board?.words ?? {}, names.board?.identifiers ?? {})}()::text, count(*)::text,
-       count(*) = board.${renameBoardIdentifier('source_eagle_count', names.board?.words ?? {}, names.board?.identifiers ?? {})}()
-  FROM board.${boardRow}
-UNION ALL
-SELECT 'build marked complete', 'a time', coalesce(initial_build_completed_at::text, 'NULL'), initial_build_completed_at IS NOT NULL
-  FROM board.install_state;
+SELECT 'flat rows equal source rows', (SELECT count(*) FROM @@SOURCE@@)::text, count(*)::text,
+       count(*) = (SELECT count(*) FROM @@SOURCE@@)
+  FROM board.eagle_row;
 
--- If "trigger problems" or "index problems" is not 0, these show which:
-SELECT * FROM board.trigger_problems;
-SELECT * FROM board.index_problems;
-`;
-}
-
-function triggerSmokeSql(names) {
-  const board = (identifier) => renameBoardIdentifier(identifier, names.board?.words ?? {}, names.board?.identifiers ?? {});
-  const present = Object.keys(SOURCE_COLUMNS).filter((key) => names.source[key] !== null);
-  const table = (key) => `${quoteIdentifier(names.source[key].schema)}.${quoteIdentifier(names.source[key].table)}`;
-  const id = (key) => quoteIdentifier(names.source[key].columns.id);
-  const trailStep = quoteIdentifier(names.source.eagle.columns.trailStep);
-  return `-- Board trigger smoke check. Changes nothing: the whole script runs in one transaction that is rolled back.
--- Part 1 fires every Board trigger with a statement that touches no row, which makes PostgreSQL execute each
--- trigger function once. A trigger function that names a column the table does not have fails here.
--- Part 2 changes one source row and checks that the flat row and the change log follow.
--- Success is the notice "BOARD SMOKE PASSED". Any error is a failure: copy it to the report and stop.
-BEGIN;
-
-${present.map((key) => `INSERT INTO ${table(key)} SELECT * FROM ${table(key)} WHERE false;
-UPDATE ${table(key)} SET ${id(key)} = ${id(key)} WHERE false;
-DELETE FROM ${table(key)} WHERE false;`).join('\n')}
-
-DO $$
-DECLARE
-  target_id     text;
-  changes_before bigint;
-  changes_after  bigint;
-BEGIN
-  SELECT ${id('eagle')} INTO target_id FROM ${table('eagle')} ORDER BY ${id('eagle')} LIMIT 1;
-  IF target_id IS NULL THEN
-    RAISE NOTICE 'BOARD SMOKE PASSED (part 2 skipped: the main source table is empty)';
-    RETURN;
-  END IF;
-  SELECT count(*) INTO changes_before FROM board.change_log;
-  UPDATE ${table('eagle')} SET ${trailStep} = left(coalesce(${trailStep}, ''), 200) || ' board smoke'
-   WHERE ${id('eagle')} = target_id;
-  SELECT count(*) INTO changes_after FROM board.change_log;
-  IF NOT EXISTS (SELECT 1 FROM board.${board('eagle_row')}
-                  WHERE ${board('eagle_id')} = target_id AND ${board('trail_step')} LIKE '% board smoke') THEN
-    RAISE EXCEPTION 'BOARD SMOKE FAILED: the flat row of % did not follow the source update', target_id;
-  END IF;
-  IF changes_after <= changes_before THEN
-    RAISE EXCEPTION 'BOARD SMOKE FAILED: no change-log row was written for %', target_id;
-  END IF;
-  RAISE NOTICE 'BOARD SMOKE PASSED';
-END $$;
-
-ROLLBACK;
-`;
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// Operation scripts: what OPERATIONS.md tells the reader to run after the install. Written in the reference
-// vocabulary and renamed like the migrations, so they call the Board objects by the names this install gave them.
-// ---------------------------------------------------------------------------------------------------------------
-function operationScripts(names) {
-  const scripts = {
-    '01-status.sql': `-- Board status. Read-only. Run it at any time.
--- 1. One row of totals. Healthy: triggers_not_always = 0, trigger_problems = 0, index_problems = 0,
---    eagle_rows = eagle_source_rows, initial_build_completed_at is a time.
-SELECT * FROM board.health;
-
--- 2. The queue: source changes that are waiting to reach the flat rows.
-SELECT count(*)                                   AS queue_rows,
-       count(DISTINCT eagle_id)                   AS queued_eagles,
-       count(*) FILTER (WHERE failed_attempts > 0) AS failing_rows,
-       max(failed_attempts)                       AS most_failed_attempts,
-       min(queued_at)                             AS oldest_queued_at
-  FROM board.eagle_sync_queue;
-
--- 3. The change log.
-SELECT count(*)                                              AS change_log_rows,
-       min(changed_at)                                       AS oldest_change_at,
-       max(changed_at)                                       AS newest_change_at,
-       pg_size_pretty(pg_total_relation_size('board.change_log')) AS change_log_size
-  FROM board.change_log;
-
--- 4. Each of these must return no rows.
-SELECT * FROM board.trigger_problems;
-SELECT * FROM board.index_problems;
-
--- 5. Must return 0 and 0.
-SELECT * FROM board.missing_and_leftover_rows();
-`,
-    '02-drain-queue.sql': `-- Drains the Board queue: one call syncs up to 500 queued rows and removes them from the queue.
--- Run this ONE statement again and again until it returns 0. Each run must be its own transaction (autocommit).
--- It returns the number of queue rows it handled. 0 means: nothing is due right now.
-SELECT board.sync_queued_eagles(500) AS queue_rows_handled;
-`,
-    '03-queue-after-drain.sql': `-- Run after 02-drain-queue.sql returned 0. Read-only.
--- remaining_rows must be 0. Rows that remain have failed and wait for their next attempt (retry_at).
-SELECT count(*)                                   AS remaining_rows,
-       count(*) FILTER (WHERE failed_attempts > 0) AS failing_rows,
-       min(retry_at)                              AS next_retry_at
-  FROM board.eagle_sync_queue;
-
--- The failing ones, at most 20. Copy this result into the report if it is not empty.
-SELECT eagle_id, count(*) AS queue_rows, max(failed_attempts) AS failed_attempts, min(queued_at) AS queued_at, max(retry_at) AS retry_at
+-- The queue: source changes that are waiting to reach the flat rows, by reason. With the drain running, a second
+-- read a minute later must not show the same oldest row.
+SELECT queue_reason, count(*) AS queue_rows, count(DISTINCT eagle_id) AS queued_eagles,
+       count(*) FILTER (WHERE failed_attempts > 0) AS failing_rows, min(created_at) AS oldest_queued_at
   FROM board.eagle_sync_queue
- WHERE failed_attempts > 0
- GROUP BY eagle_id
- ORDER BY max(failed_attempts) DESC, eagle_id
- LIMIT 20;
-`,
-    '04-clean-change-log.sql': `-- Deletes change-log rows older than one day, at most 10000 per run.
--- Run this ONE statement again and again until it returns 0. Each run must be its own transaction (autocommit).
-SELECT board.delete_expired_change_log_rows(10000, interval '1 day') AS deleted_rows;
-`,
-    '05-rebuild.sql': `-- Recomputes every flat row from the source tables, 500 at a time, and writes only the rows that differ.
--- Source writes continue while it runs. Safe to run again. It can take long on a large table: it prints progress.
--- It must run as a single top-level statement, NOT inside a transaction: it commits after each 500.
--- The error "invalid transaction termination" means your client wrapped it in a transaction: stop and ask.
-CALL board.rebuild(500);
-`,
-    '06-count-stale-rows.sql': `-- Counts the flat rows that differ from the source tables right now, and changes nothing.
--- Costs about as much as a rebuild. Must run as a single top-level statement, NOT inside a transaction.
--- Expected result when the queue is empty: 0.
-CALL board.count_stale_rows(0, 500);
-`,
-    '07-restore-after-source-replacement.sql': `-- For the case that a source table was replaced by a new table of the same name (a reload job that swaps tables).
--- The new table has no Board triggers. This puts the triggers back, creates the source indexes the Board needs
--- and the new table lacks, and recomputes every flat row. Safe to run again.
--- It must run as a single top-level statement, NOT inside a transaction.
-CALL board.restore_after_source_replacement(500);
-`,
-    '90-emergency-drop.sql': `-- EMERGENCY ONLY. Removes the whole Board from the database without the down migrations.
--- Use it only when OPERATIONS.md sends you here and the owner agreed in writing. It does not touch any source row.
--- It removes: every trigger that calls a function of schema board, every index the Board created on a source
--- table (those with the comment 'board source index'), and schema board with everything in it.
--- It does NOT change what Hasura believes is applied: OPERATIONS.md tells you how to correct that afterwards.
-BEGIN;
-SET LOCAL lock_timeout = '5s';
+ GROUP BY queue_reason
+ ORDER BY queue_reason;
 
-DO $$
-DECLARE
-  outside_dependents text;
-  board_trigger      record;
-  board_index        regclass;
-BEGIN
-  IF to_regnamespace('board') IS NOT NULL THEN
-    -- Dropping the schema must not take anything outside it along.
-    SELECT string_agg(DISTINCT dependent.oid::regclass::text, ', ') INTO outside_dependents
-      FROM pg_depend dependency
-      JOIN pg_rewrite view_rule ON view_rule.oid = dependency.objid AND dependency.classid = 'pg_rewrite'::regclass
-      JOIN pg_class dependent ON dependent.oid = view_rule.ev_class
-      JOIN pg_class board_relation ON board_relation.oid = dependency.refobjid AND dependency.refclassid = 'pg_class'::regclass
-     WHERE board_relation.relnamespace = to_regnamespace('board')
-       AND dependent.relnamespace <> to_regnamespace('board');
-    IF outside_dependents IS NOT NULL THEN
-      RAISE EXCEPTION 'these views outside the board schema read it and would be dropped with it: %', outside_dependents;
-    END IF;
+-- The change log. With the cleanup running, the oldest row is not older than about one day.
+SELECT count(*) AS change_log_rows, min(changed_at) AS oldest_change_at, max(changed_at) AS newest_change_at
+  FROM board.change_log;
+`, names).split('@@SOURCE@@').join(table);
+}
 
-    FOR board_trigger IN
-      SELECT source_trigger.tgname, source_trigger.tgrelid::regclass AS source_table
-        FROM pg_trigger source_trigger
-        JOIN pg_proc trigger_function ON trigger_function.oid = source_trigger.tgfoid
-       WHERE NOT source_trigger.tgisinternal
-         AND trigger_function.pronamespace = to_regnamespace('board')
-       ORDER BY 2, 1
-    LOOP
-      EXECUTE format('DROP TRIGGER %I ON %s', board_trigger.tgname, board_trigger.source_table);
-      RAISE NOTICE 'dropped trigger % on %', board_trigger.tgname, board_trigger.source_table;
-    END LOOP;
-  END IF;
-
-  FOR board_index IN
-    SELECT index_relation.oid::regclass
-      FROM pg_class index_relation
-     WHERE index_relation.relkind = 'i'
-       AND obj_description(index_relation.oid, 'pg_class') = 'board source index'
-     ORDER BY 1
-  LOOP
-    EXECUTE format('DROP INDEX %s', board_index);
-    RAISE NOTICE 'dropped index %', board_index;
-  END LOOP;
-
-  DROP SCHEMA IF EXISTS board CASCADE;
-  RAISE NOTICE 'BOARD DROPPED';
-END $$;
-
-COMMIT;
-
--- Expected results: NULL, 0, 0.
-SELECT to_regnamespace('board');
-SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname LIKE 'board\\_%';
-SELECT count(*) FROM pg_class WHERE obj_description(oid, 'pg_class') = 'board source index';
-`,
-  };
-  return Object.fromEntries(Object.entries(scripts).map(([file, sql]) => [file, renameBoardWords(sql, names)]));
+// ---------------------------------------------------------------------------------------------------------------
+// The documents for the repository, written for the actual names
+// ---------------------------------------------------------------------------------------------------------------
+// A document names source tables with the placeholders of the templates and computed values with @@TOKENS@@. Board
+// identifiers take the chosen words only inside code, never in prose.
+function renderDocument(text, names, tokens) {
+  const lines = [];
+  let skipping = false;
+  for (const line of text.split('\n')) {
+    const opening = /^--#if (\w+)$/.exec(line);
+    if (opening) { skipping = names.source[opening[1]] === null; continue; }
+    if (line === '--#end') { skipping = false; continue; }
+    if (!skipping) lines.push(line);
+  }
+  const sourceNames = [];
+  const marked = lines.join('\n')
+    .replace(/@@([A-Z_]+)@@/g, (token, key) => tokens[key] ?? fail('unknown document token ' + token))
+    .replace(PLACEHOLDER, (placeholder, _identifier, _alias, key) => {
+      const name = lookup(names, key);
+      if (typeof name !== 'string') fail('a document names ' + placeholder + ', which the names file does not give as a name');
+      return TYPE_MARK + (sourceNames.push(name) - 1) + TYPE_MARK;
+    });
+  return marked
+    .replace(/```[^]*?```|`[^`\n]+`/g, (code) => renameBoardWords(code, names))
+    .replace(new RegExp(TYPE_MARK + '(\\d+)' + TYPE_MARK, 'g'), (mark, index) => sourceNames[Number(index)]);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -671,35 +512,40 @@ for (const { name, file, sql } of rendered) {
 }
 
 rmSync(outputFolder, { recursive: true, force: true });
+const folderNames = MIGRATIONS.map((name, index) => `${names.firstMigrationVersion + index}_${name}`);
 MIGRATIONS.forEach((name, index) => {
-  const folder = join(outputFolder, 'migrations', `${names.firstMigrationVersion + index}_${name}`);
+  const folder = join(outputFolder, 'migrations', folderNames[index]);
   mkdirSync(folder, { recursive: true });
   for (const { file, sql } of rendered.filter((entry) => entry.name === name)) writeFileSync(join(folder, file), sql);
 });
 const optionalTablesPresent = OPTIONAL_TABLES.filter((table) => names.source[table] !== null).length;
-mkdirSync(join(outputFolder, 'checks'), { recursive: true });
-writeFileSync(join(outputFolder, 'checks', '01-preflight.sql'), preflightSql(names));
-writeFileSync(join(outputFolder, 'checks', '02-after-install.sql'), afterInstallSql(names, optionalTablesPresent));
-writeFileSync(join(outputFolder, 'checks', '03-trigger-smoke.sql'), triggerSmokeSql(names));
+const expectedTriggers = (19 - (OPTIONAL_TABLES.length - optionalTablesPresent)) * 3;
 
-mkdirSync(join(outputFolder, 'operations'), { recursive: true });
-for (const [file, sql] of Object.entries(operationScripts(names))) writeFileSync(join(outputFolder, 'operations', file), sql);
-
-const probeVersion = names.firstMigrationVersion - 1;
-const probeFolder = join(outputFolder, 'probe', `${probeVersion}_board_transaction_probe`);
-mkdirSync(probeFolder, { recursive: true });
-writeFileSync(join(probeFolder, 'up.sql'), `-- Board transaction probe. This migration is MEANT TO FAIL, and to leave nothing behind when it does.
-SET LOCAL lock_timeout = '5s';
-CREATE TABLE public.board_transaction_probe (lock_timeout_seen text);
-DO $$
-BEGIN
-  IF current_setting('lock_timeout') <> '5s' THEN
-    RAISE EXCEPTION 'BOARD PROBE BAD: SET LOCAL did not last, so this migration is not running in one transaction';
-  END IF;
-  RAISE EXCEPTION 'BOARD PROBE GOOD: this failure is expected';
-END $$;
-`);
-writeFileSync(join(probeFolder, 'down.sql'), `DROP TABLE IF EXISTS public.board_transaction_probe;\n`);
+const documentFolder = join(outputFolder, 'docs', 'board');
+mkdirSync(join(documentFolder, 'checks'), { recursive: true });
+writeFileSync(join(documentFolder, 'checks', '01-before-install.sql'), preflightSql(names));
+writeFileSync(join(documentFolder, 'checks', '02-after-install.sql'), afterInstallSql(names, expectedTriggers));
+const tokens = {
+  COUNT: String(MIGRATIONS.length),
+  TRIGGERS: String(expectedTriggers),
+  MAIN_TABLE: `${names.source.eagle.schema}.${names.source.eagle.table}`,
+  HASURA_DATABASE: names.hasuraDatabase,
+  TIMER_FILE: names.maintenanceTimerFile,
+  TIMER_SWITCH: names.maintenanceTimerSwitch,
+  FOLDERS: folderNames.map((folder, index) => `${index + 1}. \`${folder}\``).join('\n'),
+  DOWN_COMMANDS: '```\n' + MIGRATIONS.map((name, index) =>
+    `hasura migrate apply --version ${names.firstMigrationVersion + index} --type down --database-name ${names.hasuraDatabase}`)
+    .reverse().join('\n') + '\n```',
+};
+for (const file of readdirSync(join(kitFolder, 'repo-docs')).sort()) {
+  const text = readFileSync(join(kitFolder, 'repo-docs', file), 'utf8').replace(/\r\n/g, '\n');
+  const document = renderDocument(text, names, tokens);
+  if (/\{\{|\}\}|@@|^--#/m.test(document)) fail(`repo-docs/${file}: a placeholder was not replaced`);
+  writeFileSync(join(documentFolder, file), document);
+}
+mkdirSync(join(outputFolder, 'replicator'), { recursive: true });
+writeFileSync(join(outputFolder, 'replicator', 'board-maintenance.ts'),
+              renameBoardWords(readFileSync(join(kitFolder, 'replicator', 'board-maintenance.ts'), 'utf8').replace(/\r\n/g, '\n'), names));
 
 writeFileSync(join(outputFolder, 'RENDER_REPORT.md'), `# Render report
 
@@ -707,13 +553,13 @@ Names file: \`${namesFile}\`
 
 Migrations written, in apply order:
 
-${MIGRATIONS.map((name, index) => `${index + 1}. \`${names.firstMigrationVersion + index}_${name}\``).join('\n')}
+${folderNames.map((folder, index) => `${index + 1}. \`${folder}\``).join('\n')}
 
 Parts left out because the actual schema does not have them:
 
 ${notes.size ? [...notes].map((note) => `- ${note}`).join('\n') : '- none'}
 
-Source triggers expected after the install: ${(19 - (OPTIONAL_TABLES.length - optionalTablesPresent)) * 3}
+Source triggers expected after the install: ${expectedTriggers}
 `);
 console.log(`Rendered ${MIGRATIONS.length} migrations to ${outputFolder}`);
 for (const note of notes) console.log('  left out: ' + note);

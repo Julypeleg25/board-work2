@@ -1,4 +1,4 @@
-export interface DatabaseConfig {
+interface DatabaseConfig {
   readonly readUrl: string;
   readonly primaryUrl: string;
   readonly readPoolMax: number;

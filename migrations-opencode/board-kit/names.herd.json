@@ -1,5 +1,8 @@
 {
   "firstMigrationVersion": 1796256000000,
+  "hasuraDatabase": "default",
+  "maintenanceTimerFile": "src/board/board-maintenance.ts",
+  "maintenanceTimerSwitch": "BOARD_MAINTENANCE_ENABLED",
   "source": {
     "eagle": {
       "schema": "herd",
@@ -53,7 +56,7 @@
         "biteCause": "biteCause",
         "code": "code",
         "hasPartner": "hasPartner",
-        "isBlocked": "isBlocked",
+        "isPrevented": "isPrevented",
         "location": "location",
         "pelt": "pelt",
         "isRestricted": "isRestricted",

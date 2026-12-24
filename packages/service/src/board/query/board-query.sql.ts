@@ -1,5 +1,5 @@
 import { GroupOption } from '@herd/contract';
-import type { BoardCountQuery, BoardQuery, Selection } from '@herd/contract';
+import type { BoardCountQuery, BoardQuery } from '@herd/contract';
 import { getGroupFields } from './query-dependencies.utils';
 import { FLAT_FIELD, SORT_FIELDS } from './query-dependencies.constants';
 import type { FlatField } from './query-dependencies.types';
@@ -28,6 +28,7 @@ const buildSelectedGroupLabelTables = (query: BoardQuery, sql: SqlParameterBinde
     [GroupOption.HAWK, SELECTED_GROUP_LABEL_CTE_NAMES.HAWK, 'herd.hawk', query.selection.hawkIds],
   ] as const;
   const selectedLabelTables: string[] = [];
+
   for (const [groupOption, selectedLabelTable, sourceTable, selectedIds] of selectableGroups) {
     if (!query.groupBy.includes(groupOption) || !selectedIds?.length) continue;
     selectedLabelTables.push(
@@ -37,6 +38,7 @@ const buildSelectedGroupLabelTables = (query: BoardQuery, sql: SqlParameterBinde
 )`,
     );
   }
+
   return selectedLabelTables;
 };
 
@@ -59,6 +61,7 @@ const buildGroupPathTables = (
     ...[...displayedRowColumns].map((column) => `eagle_row.${column}`),
     ...groupKeyExpressions,
   ];
+
   return `rows_with_group_keys AS MATERIALIZED (
   SELECT ${groupedRowColumns.join(', ')} FROM matching_rows eagle_row
 ), leaf_groups AS (
@@ -109,6 +112,7 @@ export const buildBoardStatement = (
       `group_path.${getFullGroupCountColumnName(depth)}`,
     ]),
   ];
+
   return {
     sql: `WITH ${commonTableExpressions.join(',\n')}
 SELECT (SELECT count(*) FROM matching_rows)::int AS total,
@@ -127,19 +131,9 @@ export const buildCountStatement = (
 ): SqlStatement => {
   const sql = new SqlParameterBinder();
   const rowConditions = buildBoardRowConditions(query, expandedPresetSelection, sql);
+
   return {
     sql: `SELECT count(*)::int AS total FROM board.eagle_row eagle_row WHERE ${rowConditions.join('\n   AND ')}`,
     bindings: sql.bindings,
   };
-};
-
-export const buildSelectedRowsSql = (
-  selection: Selection,
-  expandedPresetSelection: ExpandedPresetSelection,
-  columns: readonly [FlatField, ...FlatField[]],
-  sql: SqlParameterBinder,
-): string => {
-  const selectionConditions = buildSelectionConditions(selection, expandedPresetSelection, sql);
-
-  return `SELECT ${columns.map((column) => `eagle_row.${column}`).join(', ')} FROM board.eagle_row eagle_row WHERE ${selectionConditions.join(' AND ')}`;
 };

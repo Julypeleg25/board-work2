@@ -2,12 +2,10 @@ import type { LogFields } from '../common/logging/logging.types';
 
 export const DATABASE_READ_ERROR_REASON = {
   READ_DATABASE_LAGGING: 'read_database_lagging',
-  DATABASE_SOURCE_CHANGED: 'database_source_changed',
   READ_CANCELLED: 'read_cancelled',
 } as const;
 
-export type DatabaseReadErrorReason =
-  (typeof DATABASE_READ_ERROR_REASON)[keyof typeof DATABASE_READ_ERROR_REASON];
+type DatabaseReadErrorReason = (typeof DATABASE_READ_ERROR_REASON)[keyof typeof DATABASE_READ_ERROR_REASON];
 
 export class DatabaseReadError extends Error {
   override readonly name = 'DatabaseReadError';

@@ -6,9 +6,9 @@ LANGUAGE sql STABLE AS $$
   SELECT greatest(0, coalesce(nullif(current_setting('board.inline_limit', true), '')::int, 200))
 $$;
 
-CREATE OR REPLACE FUNCTION board.queue_eagles(eagle_ids text[])
+CREATE OR REPLACE FUNCTION board.queue_eagles(eagle_ids text[], queue_reason text)
 RETURNS void LANGUAGE sql AS $$
-  INSERT INTO board.eagle_sync_queue (eagle_id) SELECT queued_id FROM unnest(eagle_ids) queued_id;
+  INSERT INTO board.eagle_sync_queue (eagle_id, queue_reason) SELECT queued_id, $2 FROM unnest(eagle_ids) queued_id;
 $$;
 
 CREATE OR REPLACE FUNCTION board.sync_or_queue_eagles(eagle_ids text[])
@@ -18,14 +18,14 @@ DECLARE
 BEGIN
   IF coalesce(cardinality(eagle_ids), 0) = 0 THEN RETURN; END IF;
   IF cardinality(eagle_ids) > inline_sync_limit THEN
-    PERFORM board.queue_eagles(eagle_ids);
+    PERFORM board.queue_eagles(eagle_ids, 'large_statement');
     RETURN;
   END IF;
   BEGIN
     PERFORM board.sync_eagle_rows(eagle_ids);
   EXCEPTION WHEN OTHERS THEN
     RAISE WARNING 'board: sync of % eagles failed and was queued: %', cardinality(eagle_ids), SQLERRM;
-    PERFORM board.queue_eagles(eagle_ids);
+    PERFORM board.queue_eagles(eagle_ids, 'sync_failed');
   END;
 END $$;
 
@@ -38,7 +38,7 @@ BEGIN
       SELECT 0, changed_id, 'U', ARRAY['eagle:' || changed_id], 2 FROM unnest(eagle_ids) changed_id;
   EXCEPTION WHEN OTHERS THEN
     RAISE WARNING 'board: entity-data change of % eagles could not be logged and was queued: %', cardinality(eagle_ids), SQLERRM;
-    PERFORM board.queue_eagles(eagle_ids);
+    PERFORM board.queue_eagles(eagle_ids, 'change_log_failed');
   END;
 END $$;
 
@@ -149,7 +149,7 @@ BEGIN
              OR old_row."biteCause" IS DISTINCT FROM new_row."biteCause"
              OR old_row."code" IS DISTINCT FROM new_row."code"
              OR old_row."hasPartner" IS DISTINCT FROM new_row."hasPartner"
-             OR old_row."isBlocked" IS DISTINCT FROM new_row."isBlocked"
+             OR old_row."isPrevented" IS DISTINCT FROM new_row."isPrevented"
              OR public.ST_AsEWKB(old_row."location") IS DISTINCT FROM public.ST_AsEWKB(new_row."location");
   END CASE;
   IF moose_ids IS NOT NULL THEN
@@ -181,7 +181,7 @@ BEGIN
   END CASE;
   IF otter_ids IS NOT NULL THEN
     INSERT INTO board.change_log (kind, eagle_id, operation, keys, impact, source_table)
-      VALUES (3, 0, 'U', ARRAY['options:*'], 4, TG_TABLE_NAME);
+      VALUES (2, 0, 'U', ARRAY['options:*'], 4, TG_TABLE_NAME);
   END IF;
   IF TG_OP = 'UPDATE' THEN
     EXECUTE $q$
@@ -419,11 +419,11 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   CASE TG_OP
     WHEN 'INSERT' THEN INSERT INTO board.change_log (kind, eagle_id, operation, keys)
-                       SELECT 2, id, 'U', ARRAY['preset:' || id] FROM new_rows;
+                       SELECT 1, id, 'U', ARRAY['preset:' || id] FROM new_rows;
     WHEN 'DELETE' THEN INSERT INTO board.change_log (kind, eagle_id, operation, keys)
-                       SELECT 2, id, 'D', ARRAY['preset:' || id] FROM old_rows;
+                       SELECT 1, id, 'D', ARRAY['preset:' || id] FROM old_rows;
     ELSE               INSERT INTO board.change_log (kind, eagle_id, operation, keys)
-                       SELECT 2, coalesce(old_row.id,new_row.id), 'U', ARRAY['preset:' || coalesce(old_row.id,new_row.id)]
+                       SELECT 1, coalesce(old_row.id,new_row.id), 'U', ARRAY['preset:' || coalesce(old_row.id,new_row.id)]
                          FROM old_rows old_row FULL JOIN new_rows new_row USING(id)
                         WHERE old_row.id IS NULL OR new_row.id IS NULL OR
                           ROW(old_row."foxIds", old_row."owlIds", old_row."boarIds")
@@ -448,7 +448,7 @@ BEGIN
   SELECT array_agg(DISTINCT label_key ORDER BY label_key) INTO label_keys FROM unnest(label_keys) label_key WHERE label_key IS NOT NULL;
   IF coalesce(cardinality(label_keys), 0) > 0 THEN
     INSERT INTO board.change_log(kind, eagle_id, operation, keys, impact, source_table)
-      VALUES(3, 0, 'U', label_keys, CASE WHEN TG_TABLE_NAME = 'hawk' THEN 1 | 4 ELSE 1 END, TG_TABLE_NAME);
+      VALUES(2, 0, 'U', label_keys, CASE WHEN TG_TABLE_NAME = 'hawk' THEN 1 | 4 ELSE 1 END, TG_TABLE_NAME);
   END IF;
   RETURN NULL;
 END $$;
@@ -489,7 +489,7 @@ BEGIN
   END IF;
   SELECT array_agg(DISTINCT option_key ORDER BY option_key) INTO option_keys FROM unnest(option_keys) option_key WHERE option_key IS NOT NULL;
   IF coalesce(cardinality(option_keys), 0) > 0 THEN
-    INSERT INTO board.change_log(kind, eagle_id, operation, keys, impact, source_table) VALUES(3, 0, 'U', option_keys, 4, TG_TABLE_NAME);
+    INSERT INTO board.change_log(kind, eagle_id, operation, keys, impact, source_table) VALUES(2, 0, 'U', option_keys, 4, TG_TABLE_NAME);
   END IF;
   RETURN NULL;
 END $$;

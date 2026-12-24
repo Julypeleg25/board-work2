@@ -1,7 +1,6 @@
 import type { Selection } from '@herd/contract';
-import { buildSelectedRowsSql } from '../query/board-query.sql';
+import { buildSelectionConditions } from '../query/board-selection.sql';
 import type { ExpandedPresetSelection } from '../query/board-query.types';
-import { FLAT_FIELD } from '../query/query-dependencies.constants';
 import { SqlParameterBinder } from '../../database/sql-parameters';
 import type { SqlStatement } from '../../database/sql.types';
 
@@ -23,12 +22,7 @@ export const buildFilterOptionsStatement = (
 ): SqlStatement => {
   const { wolfIds, hawkIds, boarIds } = selection;
   const sql = new SqlParameterBinder();
-  const selectedEaglesSql = buildSelectedRowsSql(
-    selection,
-    expandedPresetSelection,
-    [FLAT_FIELD.OTTER_ID, FLAT_FIELD.FANG, FLAT_FIELD.TANGLE, FLAT_FIELD.TANGLE_REASON],
-    sql,
-  );
+  const selectionConditions = buildSelectionConditions(selection, expandedPresetSelection, sql);
 
   const wolfConditions: string[] = [];
   if (wolfIds?.length) wolfConditions.push(`source_row.id = ANY(${sql.bind(wolfIds)}::text[])`);
@@ -48,7 +42,10 @@ export const buildFilterOptionsStatement = (
   const boarsSql = buildSourceOptionsSql('herd.boar', boarConditions);
 
   return {
-    sql: `WITH selected_eagles AS MATERIALIZED (${selectedEaglesSql}),
+    sql: `WITH selected_eagles AS MATERIALIZED (
+         SELECT eagle_row.otter_id, eagle_row.fang, eagle_row.tangle, eagle_row.tangle_reason
+           FROM board.eagle_row eagle_row
+          WHERE ${selectionConditions.join(' AND ')}),
        selected_otters AS MATERIALIZED (
          SELECT otter.id, otter.name FROM herd.otter otter
           WHERE otter.id IN (SELECT DISTINCT otter_id FROM selected_eagles WHERE otter_id IS NOT NULL))
@@ -64,8 +61,7 @@ SELECT (SELECT coalesce(json_agg(json_build_object('id', otter.id, 'name', otter
        ${wolvesSql} AS wolves,
        ${hawksSql} AS hawks,
        ${boarsSql} AS boars
-  FROM selected_eagles selected_eagle
-  JOIN selected_otters selected_otter ON selected_otter.id = selected_eagle.otter_id`,
+  FROM selected_eagles selected_eagle`,
     bindings: sql.bindings,
   };
 };

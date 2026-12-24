@@ -9,10 +9,7 @@ export const parseGraphQLInput = <TOutput>(schema: ZodType<TOutput>, input: unkn
       parseResult.error.issues
         .map(({ path, message }) => (path.length ? `${path.join('.')}: ${message}` : message))
         .join('; '),
-      {
-        extensions: { code: 'BAD_USER_INPUT' },
-        originalError: parseResult.error,
-      },
+      { extensions: { code: 'BAD_USER_INPUT' } },
     );
   }
 

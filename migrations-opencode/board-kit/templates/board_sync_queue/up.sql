@@ -1,13 +1,11 @@
-SET LOCAL lock_timeout = '5s';
-
 CREATE OR REPLACE FUNCTION board.inline_limit() RETURNS int
 LANGUAGE sql STABLE AS $$
   SELECT greatest(0, coalesce(nullif(current_setting('board.inline_limit', true), '')::int, 200))
 $$;
 
-CREATE OR REPLACE FUNCTION board.queue_eagles(eagle_ids text[])
+CREATE OR REPLACE FUNCTION board.queue_eagles(eagle_ids text[], queue_reason text)
 RETURNS void LANGUAGE sql AS $$
-  INSERT INTO board.eagle_sync_queue (eagle_id) SELECT queued_id FROM unnest(eagle_ids) queued_id;
+  INSERT INTO board.eagle_sync_queue (eagle_id, queue_reason) SELECT queued_id, $2 FROM unnest(eagle_ids) queued_id;
 $$;
 
 -- Called by the source triggers, inside the source transaction. Small changes are synced at once; large ones, and
@@ -18,7 +16,7 @@ RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
   IF coalesce(cardinality(eagle_ids), 0) = 0 THEN RETURN; END IF;
   IF cardinality(eagle_ids) > board.inline_limit() THEN
-    PERFORM board.queue_eagles(eagle_ids);
+    PERFORM board.queue_eagles(eagle_ids, 'large_statement');
     RETURN;
   END IF;
   BEGIN
@@ -27,25 +25,19 @@ BEGIN
     THEN
       PERFORM board.write_eagle_rows(eagle_ids);
     ELSE
-      PERFORM board.queue_eagles(eagle_ids);
+      PERFORM board.queue_eagles(eagle_ids, 'eagle_locked');
     END IF;
   EXCEPTION WHEN OTHERS THEN
     RAISE WARNING 'board: sync of % eagles failed and was queued: %', cardinality(eagle_ids), SQLERRM;
-    PERFORM board.queue_eagles(eagle_ids);
+    PERFORM board.queue_eagles(eagle_ids, 'sync_failed');
   END;
 END $$;
 
 CREATE OR REPLACE FUNCTION board.log_entity_data_changes(eagle_ids text[])
 RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
-  IF coalesce(cardinality(eagle_ids), 0) = 0 THEN RETURN; END IF;
-  BEGIN
-    INSERT INTO board.change_log (kind, eagle_id, operation, keys, impact)
-      SELECT 0, changed_id, 'U', ARRAY['eagle:' || changed_id], 2 FROM unnest(eagle_ids) changed_id;
-  EXCEPTION WHEN OTHERS THEN
-    RAISE WARNING 'board: entity-data change of % eagles could not be logged and was queued: %', cardinality(eagle_ids), SQLERRM;
-    PERFORM board.queue_eagles(eagle_ids);
-  END;
+  INSERT INTO board.change_log (kind, eagle_id, operation, keys, impact)
+    SELECT 0, changed_id, 'U', ARRAY['eagle:' || changed_id], 2 FROM unnest(eagle_ids) changed_id;
 END $$;
 
 CREATE OR REPLACE FUNCTION board.sync_queue_rows(queue_row_ids bigint[], eagle_ids text[])
@@ -63,6 +55,7 @@ CREATE OR REPLACE FUNCTION board.defer_queue_rows(queue_row_ids bigint[])
 RETURNS void LANGUAGE sql AS $$
   UPDATE board.eagle_sync_queue
      SET failed_attempts = failed_attempts + 1,
+         updated_at = clock_timestamp(),
          retry_at = clock_timestamp() + least(power(2, least(failed_attempts + 1, 9))::int, 300) * interval '1 second'
    WHERE id = ANY(queue_row_ids);
 $$;
@@ -127,20 +120,4 @@ BEGIN
     END;
   END IF;
   RETURN taken_row_count;
-END $$;
-
--- For the worker, after a single-row call was cancelled: defers the eagle that call would have taken, so the rows
--- behind it are reached. Returns that eagle, or NULL when nothing is due.
-CREATE OR REPLACE FUNCTION board.defer_next_queued_eagle() RETURNS text
-LANGUAGE plpgsql AS $$
-DECLARE
-  next_eagle_id text;
-BEGIN
-  SELECT eagle_id INTO next_eagle_id FROM board.eagle_sync_queue
-   WHERE retry_at IS NULL OR retry_at <= clock_timestamp()
-   ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED;
-  IF next_eagle_id IS NULL THEN RETURN NULL; END IF;
-  PERFORM board.defer_queue_rows(ARRAY(SELECT id FROM board.eagle_sync_queue
-                                        WHERE eagle_id = next_eagle_id FOR UPDATE SKIP LOCKED));
-  RETURN next_eagle_id;
 END $$;

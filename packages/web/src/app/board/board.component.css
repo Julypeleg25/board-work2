@@ -5,12 +5,13 @@
   min-width: 0;
   position: relative;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 14px;
   background: var(--surface);
+  box-shadow: var(--shadow);
   overflow: hidden;
 }
 .board-header {
-  padding: 10px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--border);
   display: grid;
   gap: 7px;
@@ -22,9 +23,18 @@
   min-width: 0;
 }
 .title strong {
+  font-size: 16px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.total {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--muted);
+  font-size: 12px;
 }
 .state,
 .options {
@@ -58,6 +68,8 @@ select:focus-visible {
   border: 0;
   background: none;
   font-size: 20px;
+  padding: 0 6px;
+  color: var(--muted);
 }
 .controls {
   display: flex;
@@ -66,10 +78,10 @@ select:focus-visible {
 }
 .controls button {
   border: 1px solid var(--border);
-  border-radius: 5px;
-  padding: 4px 10px;
+  border-radius: 999px;
+  padding: 4px 12px;
   background: none;
-  font-size: 12px;
+  font-size: 13px;
 }
 .controls button[aria-pressed='true'] {
   background: var(--selected);
@@ -83,7 +95,8 @@ select {
   max-width: 100%;
   min-width: 0;
   flex: 1 1 120px;
-  font-size: 12px;
+  font-size: 13px;
+  padding: 4px 8px;
 }
 .viewport {
   flex: 1;
@@ -111,7 +124,7 @@ select {
   display: flex;
   width: 100%;
   box-sizing: border-box;
-  background: var(--selected);
+  background: var(--chip);
   min-width: 0;
 }
 .group {
@@ -123,6 +136,7 @@ select {
   background: none;
   text-align: left;
   min-width: 0;
+  font-weight: 600;
 }
 .label {
   overflow: hidden;
@@ -132,7 +146,7 @@ select {
 .count {
   margin-left: auto;
   color: var(--muted);
-  padding-right: 10px;
+  font-weight: 400;
 }
 .eye {
   border: 0;
@@ -167,4 +181,6 @@ select {
 .empty {
   text-align: center;
   color: var(--muted);
+  padding: 0 0 16px;
+  margin: 0;
 }

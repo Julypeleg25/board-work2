@@ -3,6 +3,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { Store } from '@ngrx/store';
 import { type GroupOption, HerdEnvironment, SortDirection, SortOption } from '@herd/contract';
 import {
+  type BoardForm,
   boardLabel,
   BoardsActions,
   buildBoardQuery,
@@ -10,6 +11,7 @@ import {
   SELECTION_KINDS,
   SelectionKind,
 } from '@herd/client';
+import { EXAMPLE_BOARDS, type ExampleBoard } from './example-boards';
 import { GROUP_OPTION_LABELS, GROUP_OPTIONS, HERD_ENVIRONMENTS, SORT_OPTION_LABELS, SORT_OPTIONS } from '../query-options';
 
 @Component({
@@ -27,6 +29,7 @@ export class LauncherComponent {
   protected readonly kinds = SELECTION_KINDS;
   protected readonly groupOptions = GROUP_OPTIONS;
   protected readonly sortOptions = SORT_OPTIONS;
+  protected readonly examples = EXAMPLE_BOARDS;
   private readonly store = inject(Store);
   private readonly formBuilder = inject(NonNullableFormBuilder);
 
@@ -41,13 +44,19 @@ export class LauncherComponent {
 
   protected open(): void {
     const value = this.form.getRawValue();
-    const query = buildBoardQuery(value);
-    if (!query) {
-      this.form.controls.ids.markAsTouched();
-      return;
-    }
-    this.store.dispatch(
-      BoardsActions.boardOpened({ boardId: crypto.randomUUID(), rootLabel: boardLabel(value), query }),
-    );
+    if (!this.openBoard(value, boardLabel(value))) this.form.controls.ids.markAsTouched();
+  }
+
+  protected openExample(example: ExampleBoard): void {
+    this.openBoard(example.form, example.name);
+  }
+
+  private openBoard(form: BoardForm, rootLabel: string): boolean {
+    const query = buildBoardQuery(form);
+    if (!query) return false;
+
+    this.store.dispatch(BoardsActions.boardOpened({ boardId: crypto.randomUUID(), rootLabel, query }));
+
+    return true;
   }
 }

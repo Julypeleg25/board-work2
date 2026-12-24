@@ -22,6 +22,7 @@ export class AppModule {
         GraphQLModule.forRoot<ApolloDriverConfig>({
           driver: ApolloDriver,
           path: GRAPHQL_PATH,
+          stopOnApplicationShutdown: true,
           includeStacktraceInErrorResponses: false,
           formatError: formatHttpGraphQLError,
           typePaths: [join(__dirname, '..', 'api', 'graphql', '*.graphql')],

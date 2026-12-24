@@ -1,12 +1,11 @@
 import { Gauge } from 'prom-client';
 import { metricsRegistry } from './metrics.registry';
-import type { GaugeCollectCallback } from './metrics.types';
 
 export const registerGaugeWithCollector = <LabelName extends string>(
   name: string,
   help: string,
   labelNames: readonly LabelName[],
-  collectGaugeValues: GaugeCollectCallback<LabelName>,
+  collectGaugeValues: (setGaugeValue: (labels: Record<LabelName, string>, value: number) => void) => void,
 ): void => {
   new Gauge({
     name,

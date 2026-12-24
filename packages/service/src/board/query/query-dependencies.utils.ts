@@ -6,11 +6,7 @@ import {
   type Filters,
   type Selection,
 } from '@herd/contract';
-import {
-  CHANGE_KIND,
-  CHANGE_OPERATION,
-  QUERY_IMPACT,
-} from '../../database/change-log/change-event.constants';
+import { CHANGE_KIND, QUERY_IMPACT } from '../../database/change-log/change-event.constants';
 import type { ChangeEvent } from '../../database/change-log/change-event.types';
 import { isImpactedByChange } from '../../database/change-log/change-event.utils';
 import { toSelectionKey } from './selection-keys.utils';
@@ -94,20 +90,18 @@ export const getBoardDependencies = (query: BoardQuery): QueryDependencies => {
   const boardFields = getBoardRowFields(query);
   boardFields.add(SORT_FIELDS[query.sort.field]);
 
-  let selectedLabelIdsBySourceTable: Map<LabelSourceTable, ReadonlySet<string>> | undefined;
-  const addSelectedLabelIds = (sourceTable: LabelSourceTable, ids: readonly string[]): void => {
-    selectedLabelIdsBySourceTable ??= new Map();
-    selectedLabelIdsBySourceTable.set(sourceTable, new Set(ids));
-  };
-
   for (const groupOption of query.groupBy) {
     for (const field of getGroupFields(groupOption, query.selection)) boardFields.add(field);
-    if (groupOption === GroupOption.WOLF && query.selection.wolfIds?.length) {
-      addSelectedLabelIds(LABEL_SOURCE_TABLE.WOLF, query.selection.wolfIds);
-    }
-    if (groupOption === GroupOption.HAWK && query.selection.hawkIds?.length) {
-      addSelectedLabelIds(LABEL_SOURCE_TABLE.HAWK, query.selection.hawkIds);
-    }
+  }
+
+  const { wolfIds, hawkIds } = query.selection;
+  const selectedLabelIdsBySourceTable = new Map<LabelSourceTable, ReadonlySet<string>>();
+
+  if (query.groupBy.includes(GroupOption.WOLF) && wolfIds?.length) {
+    selectedLabelIdsBySourceTable.set(LABEL_SOURCE_TABLE.WOLF, new Set(wolfIds));
+  }
+  if (query.groupBy.includes(GroupOption.HAWK) && hawkIds?.length) {
+    selectedLabelIdsBySourceTable.set(LABEL_SOURCE_TABLE.HAWK, new Set(hawkIds));
   }
 
   return { flatFields: boardFields, selectedLabelIdsBySourceTable, isFilterOptionsQuery: false };
@@ -121,7 +115,7 @@ export const isQueryAffectedByChange = (
     case CHANGE_KIND.SOURCE_ROW:
       return (
         (isImpactedByChange(QUERY_IMPACT.BOARD, change) &&
-          doesLabelChangeAffectQuery(change, queryDependencies)) ||
+          isQueryAffectedBySourceRowChange(change, queryDependencies)) ||
         (isImpactedByChange(QUERY_IMPACT.FILTER_OPTIONS, change) && queryDependencies.isFilterOptionsQuery)
       );
     case CHANGE_KIND.EAGLE:
@@ -134,31 +128,23 @@ export const isQueryAffectedByChange = (
   }
 };
 
-const doesLabelChangeAffectQuery = (change: ChangeEvent, queryDependencies: QueryDependencies): boolean => {
-  switch (change.sourceTable) {
-    case LABEL_SOURCE_TABLE.WOLF:
-    case LABEL_SOURCE_TABLE.HAWK:
-      return isQueryAffectedBySelectedLabelChange(change.sourceTable, change.changeKeys, queryDependencies);
-    default:
-      return true;
-  }
-};
-
-const isQueryAffectedBySelectedLabelChange = (
-  sourceTable: LabelSourceTable,
-  changeKeys: readonly string[],
+const isQueryAffectedBySourceRowChange = (
+  change: ChangeEvent,
   queryDependencies: QueryDependencies,
 ): boolean => {
+  const { sourceTable } = change;
+  if (sourceTable !== LABEL_SOURCE_TABLE.WOLF && sourceTable !== LABEL_SOURCE_TABLE.HAWK) return true;
+
   const selectedLabelIds = queryDependencies.selectedLabelIdsBySourceTable?.get(sourceTable);
   if (!selectedLabelIds) return false;
 
   const sourceKeyPrefix = toSelectionKey(sourceTable, '');
 
-  return changeKeys.some((changeKey) => selectedLabelIds.has(changeKey.slice(sourceKeyPrefix.length)));
+  return change.changeKeys.some((changeKey) => selectedLabelIds.has(changeKey.slice(sourceKeyPrefix.length)));
 };
 
 const isQueryAffectedByEagleChange = (change: ChangeEvent, queryDependencies: QueryDependencies): boolean => {
-  if (change.operation === CHANGE_OPERATION.DELETE || !change.changedFields) return true;
+  if (!change.changedFields) return true;
 
   return change.changedFields.some((changedField) =>
     queryDependencies.flatFields.has(changedField as FlatField),

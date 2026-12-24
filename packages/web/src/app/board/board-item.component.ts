@@ -35,10 +35,10 @@ import { CachedEagleView } from '@herd/client';
       } @else if (!data()) {
         <span class="muted">Loading…</span>
       } @else if (mode() === 'cards') {
-        <span>Fox: {{ text('foxName') || '—' }}</span>
-        <span>Otter: {{ text('otterName') || '—' }}</span>
-        <span>Essence: {{ text('mooseEssence') || '—' }}</span>
-        <span class="muted"
+        <span><em>Fox</em>{{ text('foxName') || '—' }}</span>
+        <span><em>Otter</em>{{ text('otterName') || '—' }}</span>
+        <span><em>Essence</em>{{ text('mooseEssence') || '—' }}</span>
+        <span class="step"
           >Step {{ text('trailStepNumber') || '—' }}{{ data()?.stale ? ' · updating…' : '' }}</span
         >
       } @else {
@@ -65,15 +65,35 @@ import { CachedEagleView } from '@herd/client';
     }
     :host.card {
       border: 1px solid var(--border);
-      border-radius: 8px;
-      background: var(--surface);
+      border-radius: 12px;
+      background: var(--bg);
       overflow: hidden;
+      transition: border-color 0.12s;
+    }
+    :host.card:hover {
+      border-color: var(--accent);
+    }
+    em {
+      display: inline-block;
+      width: 4.2em;
+      font-style: normal;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .step {
+      align-self: flex-start;
+      padding: 1px 9px;
+      border-radius: 999px;
+      background: var(--chip);
+      color: var(--muted);
+      font-size: 12px;
     }
     button {
       color: inherit;
       font: inherit;
       cursor: pointer;
       border: 0;
+      border-radius: 0;
       background: none;
     }
     .item {
@@ -103,8 +123,8 @@ import { CachedEagleView } from '@herd/client';
     :host.card .item {
       flex-direction: column;
       align-items: stretch;
-      gap: 5px;
-      padding: 12px 28px 12px 8px;
+      gap: 4px;
+      padding: 12px 28px 12px 6px;
       overflow: auto;
     }
     :host.card .item > * {

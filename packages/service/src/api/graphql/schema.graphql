@@ -83,7 +83,6 @@ input EagleBankInput {
   presetIds: [String!]
   hawkIds: [String!]
   wolfIds: [String!]
-  elephantIds: [String!]
 }
 
 input PolygonPointInput {
@@ -123,10 +122,9 @@ input FiltersInput {
   polygons: [[PolygonPointInput!]!]
   onlyExistingSites: Boolean
   "Moose code contains any of the texts (the board's search box)"
-  mooseCode: [String!]
   mooseCodes: [String!]
   hasPartner: Boolean
-  isBlocked: [BlockedState!]
+  isPrevented: [BlockedState!]
   wolfFilter: [ID!]
   hawkFilter: [ID!]
   boarFilter: [ID!]
@@ -212,8 +210,6 @@ type EaglePlanningNames {
 }
 type Query {
   bankEagleIds(input: EagleBankInput!): [String!]!
-  "Literal case-sensitive substring search within supplied IDs; keyboard conversion is not established."
-  searchEagleIds(ids: [ID!]!, text: String!): [ID!]!
   "Sorted distinct linked names; missing and unlinked entities both return empty arrays."
   eaglePlanningNames(eagleId: ID!): EaglePlanningNames!
   "Missing entities are omitted."

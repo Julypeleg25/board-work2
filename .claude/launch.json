@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "service",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--env-file=.env.local", "packages/service/dist/main.js"],
+      "port": 3999
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "start:web"],
+      "port": 4300
+    },
+    {
+      "name": "injector",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--env-file=.env.local", "loadtest/tools/injector.mjs", "--port", "9500"],
+      "port": 9500
+    }
+  ]
+}

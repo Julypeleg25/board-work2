@@ -1,10 +1,9 @@
 import type { ExpandedPresetSelection } from './board-query.types';
 
-export const EMPTY_IDS: readonly string[] = [];
 export const EMPTY_EXPANDED_PRESET_SELECTION: ExpandedPresetSelection = {
-  foxIds: EMPTY_IDS,
-  owlIds: EMPTY_IDS,
-  boarIds: EMPTY_IDS,
+  foxIds: [],
+  owlIds: [],
+  boarIds: [],
 };
 
 export const GROUP_KEY_COLUMN_PREFIX = 'g';

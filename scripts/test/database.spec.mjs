@@ -105,10 +105,10 @@ describe('disposable Herd installation and verification', { concurrency: false }
     assert.equal(sql("SELECT fox_name FROM board.eagle_row WHERE eagle_id='101'"), 'stale fixture');
     assert.equal(sql('SELECT count(*) FROM board.change_log'), '0');
     await main(['build']);
-    sql("INSERT INTO board.eagle_sync_queue(eagle_id, failed_attempts) VALUES ('101', 1)");
+    sql("INSERT INTO board.eagle_sync_queue(eagle_id, queue_reason, failed_attempts) VALUES ('101', 'sync_failed', 1)");
     assert.equal(runner('check').status, 1);
     sql('TRUNCATE board.eagle_sync_queue');
-    sql("INSERT INTO board.eagle_sync_queue(eagle_id) VALUES ('101')");
+    sql("INSERT INTO board.eagle_sync_queue(eagle_id, queue_reason) VALUES ('101', 'sync_failed')");
     assert.equal(runner('check').status, 1);
     sql('TRUNCATE board.eagle_sync_queue');
     check();

@@ -1,16 +1,21 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Knex } from 'knex';
-import type { RequiredReadVisibility } from "../src/consistency/read-visibility.types";
-import { ConsistentDatabaseReader, ReadVisibilityPolicy } from '../src/consistency/consistent-database-reader';
-import { ReadVisibilityTimeoutError } from '../src/consistency/consistent-database-reader.errors';
-import { StartupDatabaseSourceGuard } from '../src/consistency/database-source-guard';
-import { createDatabaseSourceId, readDatabaseReplicationState } from '../src/consistency/database-replication-state';
-import { createKnex } from '../src/database/db-connection-factory';
-import { DatabaseReadAdmission } from '../src/consistency/database-read-admission';
+import type { DatabaseChangeMonitor } from '../src/database/change-log/database-change-monitor';
+import { createDatabasePool } from '../src/database/database-pool.factory';
+import { DatabaseQueryFetcher } from '../src/database/database-query-fetcher/database-query-fetcher';
+import { WAL_POSITION_RETRY_TIMEOUT_MS } from '../src/database/database-query-fetcher/database-query-fetcher.constants';
+import { DATABASE_READ_ERROR_REASON } from '../src/database/database-read.errors';
+import { readPrimaryWalLsn } from '../src/database/wal/wal-lsn.queries';
 import { loadHerdFixture } from './fixtures/herd-fixture';
 
 const connect = (url: string, poolMax = 4): Knex =>
-  createKnex({ url, poolMax, acquireTimeoutMs: 5000, statementTimeoutMs: 10_000 });
+  createDatabasePool({
+    url,
+    maxConnections: poolMax,
+    acquireTimeoutMs: 5000,
+    statementTimeoutMs: 10_000,
+    applicationName: 'herd-board-cluster-test',
+  });
 
 const primary = connect(
   process.env.HERD_CLUSTER_PRIMARY_URL ?? 'postgres://postgres@127.0.0.1:55434/postgres',
@@ -18,17 +23,14 @@ const primary = connect(
 const standby = connect(
   process.env.HERD_CLUSTER_STANDBY_URL ?? 'postgres://postgres@127.0.0.1:55435/postgres',
 );
-const guard = new StartupDatabaseSourceGuard(() => readDatabaseReplicationState(primary), 60_000);
-const admission = new DatabaseReadAdmission(4);
+const shutdownController = new AbortController();
 
-function reader(options: Partial<ReadVisibilityPolicy> = {}, replica: Knex = standby): ConsistentDatabaseReader {
-  return new ConsistentDatabaseReader(replica, primary, guard, admission, {
-    maxWaitMs: 600,
-    fallback: 'stale',
-    backoffBaseMs: 50,
-    backoffMaxMs: 200,
-    ...options,
-  });
+function fetcher(latestChangeLsn: string): DatabaseQueryFetcher {
+  return new DatabaseQueryFetcher(
+    standby,
+    { getLatestChangeLsn: () => latestChangeLsn } as unknown as DatabaseChangeMonitor,
+    shutdownController.signal,
+  );
 }
 
 const syncValue = (trx: Knex.Transaction) =>
@@ -36,34 +38,25 @@ const syncValue = (trx: Knex.Transaction) =>
     .raw<{ rows: { value: string }[] }>('SELECT dataversion::text AS value FROM herd.eagle_sync')
     .then((result) => result.rows[0].value);
 
-async function bumpAndObserve(on: Knex): Promise<{ value: string; fence: RequiredReadVisibility }> {
+async function bumpAndObserve(): Promise<{ value: string; latestChangeLsn: string }> {
   const { rows } = await primary.raw<{ rows: { value: string }[] }>(
     'UPDATE herd.eagle_sync SET dataversion = dataversion + 1 RETURNING dataversion::text AS value',
   );
-  const expected = rows[0].value;
-  for (let i = 0; i < 100; i += 1) {
-    const reading = await on.transaction(async (trx) => {
-      const value = await syncValue(trx);
-      const snapshot = await trx.raw<{ rows: { xmax: string }[] }>(
-        'SELECT pg_snapshot_xmax(pg_current_snapshot())::text AS xmax',
-      );
-      const replicationState = await readDatabaseReplicationState(trx);
-      const fence: RequiredReadVisibility = {
-        databaseSourceId: createDatabaseSourceId(replicationState), lsn: replicationState.lsn, observedOnStandby: replicationState.standby,
-        xmax: BigInt(snapshot.rows[0].xmax),
-      };
-      return { value, fence };
-    }, { isolationLevel: 'repeatable read', readOnly: true });
-    if (reading.value === expected) return { value: expected, fence: reading.fence };
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  throw new Error('the monitor never saw the bump');
+  const latestChangeLsn = await primary.transaction(readPrimaryWalLsn, {
+    isolationLevel: 'repeatable read',
+    readOnly: true,
+  });
+  return { value: rows[0].value, latestChangeLsn };
 }
 
 async function waitForReplay(): Promise<void> {
-  const target = (await readDatabaseReplicationState(primary)).lsn;
+  const target = await primary.transaction(readPrimaryWalLsn);
   for (let i = 0; i < 100; i += 1) {
-    if ((await readDatabaseReplicationState(standby)).lsn >= target) return;
+    const { rows } = await standby.raw<{ rows: { replayed: boolean }[] }>(
+      'SELECT pg_last_wal_replay_lsn() >= ?::pg_lsn AS replayed',
+      [target],
+    );
+    if (rows[0].replayed) return;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw new Error('the standby did not catch up');
@@ -75,77 +68,53 @@ const setReplay = (paused: boolean) =>
 beforeAll(async () => {
   await loadHerdFixture(primary);
   await waitForReplay();
-  await guard.start();
 }, 60_000);
 
 afterAll(async () => {
   await setReplay(false).catch(() => undefined);
-  guard.stop();
+  shutdownController.abort();
   await Promise.all([primary.destroy(), standby.destroy()]);
 });
 
-describe('positions and lineage on PostgreSQL 14', () => {
-  it('reads the role, WAL position and lineage of both backends; the standby belongs to the pinned lineage', async () => {
-    const [onPrimary, onStandby] = await Promise.all([readDatabaseReplicationState(primary), readDatabaseReplicationState(standby)]);
-    expect(onPrimary.standby).toBe(false);
-    expect(onStandby.standby).toBe(true);
-    expect(onStandby.systemId).toBe(onPrimary.systemId);
-    expect(onStandby.timeline).toBe(onPrimary.timeline);
-    expect(guard.checkDatabaseSource(onStandby)).toBe('accepted');
-  });
-});
-
-describe('the LSN fence (§7.4)', () => {
-  it('reads a detected change on the standby once replay passes the fence', async () => {
-    const { value, fence } = await bumpAndObserve(primary);
+describe('the latest change LSN wait', () => {
+  it('reads a detected change on the standby once replay passes the latest change LSN', async () => {
+    const { value, latestChangeLsn } = await bumpAndObserve();
     await waitForReplay();
-    const read = await reader().read(fence, syncValue);
-    expect(read.replicationStateBeforeRead.standby).toBe(true);
-    expect(read.replicationStateBeforeRead.lsn >= fence.lsn).toBe(true);
-    expect(read.value).toBe(value);
+
+    await expect(fetcher(latestChangeLsn).fetchQueryResult('sync_value', syncValue)).resolves.toBe(value);
   });
 
-  it('never returns a standby snapshot behind the fence: STALE after the wait, the change after replay', async () => {
+  it('waits for the standby to replay the latest change LSN before it reads', async () => {
     await setReplay(true);
     try {
-      const { value, fence } = await bumpAndObserve(primary);
-      const started = Date.now();
-      await expect(reader().read(fence, syncValue)).rejects.toBeInstanceOf(ReadVisibilityTimeoutError);
-      expect(Date.now() - started).toBeGreaterThanOrEqual(550);
+      const { value, latestChangeLsn } = await bumpAndObserve();
+      let isRead = false;
+      const read = fetcher(latestChangeLsn)
+        .fetchQueryResult('sync_value', syncValue)
+        .finally(() => (isRead = true));
 
-      const fallback = await reader({ fallback: 'primary' }).read(fence, syncValue);
-      expect(fallback.replicationStateBeforeRead.standby).toBe(false);
-      expect(fallback.value).toBe(value);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      expect(isRead).toBe(false);
 
       await setReplay(false);
-      const caughtUp = await reader({ maxWaitMs: 5000 }).read(fence, syncValue);
-      expect(caughtUp.replicationStateBeforeRead.standby).toBe(true);
-      expect(caughtUp.value).toBe(value);
+      await expect(read).resolves.toBe(value);
     } finally {
       await setReplay(false);
     }
   });
 
-  it('checks a standby observation conservatively on the primary: no transaction below its xmax may still run', async () => {
-    const holder = await primary.client.acquireConnection();
+  it('fails with READ_DATABASE_LAGGING when the standby does not replay the latest change LSN in time', async () => {
+    await setReplay(true);
     try {
-      await primary.raw('BEGIN').connection(holder);
-      await primary.raw('SELECT pg_current_xact_id()').connection(holder);
+      const { latestChangeLsn } = await bumpAndObserve();
+      const started = Date.now();
 
-      const { value, fence } = await bumpAndObserve(standby);
-      expect(fence.observedOnStandby).toBe(true);
-      const onPrimary = reader({}, primary);
-      await expect(onPrimary.read(fence, syncValue)).rejects.toBeInstanceOf(ReadVisibilityTimeoutError);
-
-      await primary.raw('ROLLBACK').connection(holder);
-      const read = await onPrimary.read(fence, syncValue);
-      expect(read.value).toBe(value);
+      await expect(fetcher(latestChangeLsn).fetchQueryResult('sync_value', syncValue)).rejects.toMatchObject({
+        reason: DATABASE_READ_ERROR_REASON.READ_DATABASE_LAGGING,
+      });
+      expect(Date.now() - started).toBeGreaterThanOrEqual(WAL_POSITION_RETRY_TIMEOUT_MS - 50);
     } finally {
-      await primary
-        .raw('ROLLBACK')
-        .connection(holder)
-        .catch(() => undefined);
-      await primary.client.releaseConnection(holder);
+      await setReplay(false);
     }
   });
 });

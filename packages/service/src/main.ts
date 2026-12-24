@@ -7,7 +7,6 @@ import { AppModule } from './app/app.module';
 import { getErrorInfo } from './common/logging/error-info.utils';
 import { loadServiceConfig } from './config/service-config';
 import { LISTEN_HOST, MAX_REQUEST_SIZE_BYTES } from './config/service-config.constants';
-import { ConfigurationError } from './config/service-config.errors';
 
 const logger = new Logger('ServiceStartup');
 
@@ -36,9 +35,5 @@ const bootstrap = async (): Promise<void> => {
 void bootstrap().catch((error) => {
   process.exitCode = 1;
 
-  if (error instanceof ConfigurationError) {
-    logger.error({ message: 'Service configuration is invalid', problems: error.problems });
-  } else {
-    logger.error({ message: 'Service startup failed', error: getErrorInfo(error) });
-  }
+  logger.error({ message: 'Service startup failed', error: getErrorInfo(error) });
 });

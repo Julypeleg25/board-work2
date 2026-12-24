@@ -53,7 +53,7 @@ CREATE TABLE herd.moose (
   "biteCause"    varchar(255),
   code           varchar(255),
   "hasPartner"   boolean,
-  "isBlocked"    varchar(255),
+  "isPrevented"    varchar(255),
   "isRestricted" boolean,
   "essenceId"    varchar(255),
   location       geometry(Point, 4326),

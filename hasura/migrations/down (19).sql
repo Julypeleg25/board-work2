@@ -43,7 +43,7 @@ BEGIN
     COMMIT;
   END LOOP;
 
-  INSERT INTO board.change_log (kind, eagle_id, operation, keys, impact) VALUES (3, '0', 'U', ARRAY['entities:*'], 2);
+  INSERT INTO board.change_log (kind, eagle_id, operation, keys, impact) VALUES (2, '0', 'U', ARRAY['entities:*'], 2);
   RAISE NOTICE 'board.rebuild: % rows changed', logged_rows;
 END $$;
 

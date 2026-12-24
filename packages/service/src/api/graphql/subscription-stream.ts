@@ -12,8 +12,6 @@ export abstract class SubscriptionStream<TUpdate extends object> implements Asyn
 
   protected abstract getNextUpdate(): TUpdate | undefined;
 
-  protected abstract clearPendingUpdates(): void;
-
   protected onUpdateAvailable(): void {
     const resolveNextUpdate = this.resolveNextUpdate;
     if (!resolveNextUpdate) return;
@@ -52,7 +50,6 @@ export abstract class SubscriptionStream<TUpdate extends object> implements Asyn
     if (this.isClosed) return;
 
     this.isClosed = true;
-    this.clearPendingUpdates();
 
     const resolveNextUpdate = this.resolveNextUpdate;
     this.resolveNextUpdate = undefined;

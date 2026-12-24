@@ -2,7 +2,10 @@ import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/co
 import { DatabaseChangeMonitor } from '../../database/change-log/database-change-monitor';
 import { DatabaseQueryFetcher } from '../../database/database-query-fetcher/database-query-fetcher';
 import { SERVICE_SHUTDOWN_CONTROLLER } from '../../app/eagles.tokens';
-import type { HealthCheckResponse } from './health.controller.types';
+
+interface HealthCheckResponse {
+  status: 'ok';
+}
 
 @Controller()
 export class HealthController {
@@ -14,10 +17,6 @@ export class HealthController {
 
   @Get('liveness')
   checkLiveness(): HealthCheckResponse {
-    if (this.databaseChangeMonitor.hasWalSourceChanged()) {
-      throw new ServiceUnavailableException('Database source changed; service restart required');
-    }
-
     return { status: 'ok' };
   }
 

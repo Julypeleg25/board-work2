@@ -37,8 +37,4 @@ export class EntityVersionUpdatesStream
 
     return entityVersionChanges;
   }
-
-  protected clearPendingUpdates(): void {
-    this.pendingEntityVersionsById.clear();
-  }
 }

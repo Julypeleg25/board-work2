@@ -1,255 +1,222 @@
-# Board migrations: instructions
+# Board install: instructions
 
-You install the Board database layer in this repository. All SQL is already written and reviewed. Your job is to
-give the tool the actual names of the source tables and columns, run it, apply what it writes, and report.
+You replace the earlier Board database layer of this repository with a new, clean set of 14 migrations,
+install it on the INT database, add the maintenance timer to the replicator, and leave the documents
+of the Board in `docs/board/`. All SQL is already written. Your work is to give the tool the names, run it,
+put its output in place, run the commands of these instructions, check, and report.
 
 Read this whole file before you do anything. Do the steps in order. Do not skip a step.
 
 ## Rules
 
-1. **Never write or edit SQL.** Not in the templates, not in the rendered migrations, not to "fix" an error. The
-   only file you edit is `names.json`.
-2. **Never guess anything.** Not a name, not which table or column is meant, not a JSON key, not a command, not a
-   database name, not what an unclear result means. Every name you put in `names.json` must be one you saw in the
-   database catalog with the queries of step 2, and its meaning must be stated by `docs/herd-mapping.md` or by the
-   owner. "It looks like the right one" is a guess. When you do not know: STOP and ask (see "How to ask").
-3. **Never change or leave out anything silently.** Every `null` you write, every part the tool leaves out, every
-   correction to `names.json`, every retry, every step you did not run, and every answer the owner gave you goes
-   into the report, with the reason. Nothing is too small to write down.
-   **Everything that has to be adapted, corrected, added or left out** to make the Board fit this repository
-   (a name that differs, a type that differs, a missing column, a missing table, a view in place of a table, a
-   column the owner has to add, an index, anything else) is handled in this order, with no exception: you
-   ask the owner first, in full, as "How to ask" describes; you wait for the answer; you do what the answer
-   says; you record it in the adaptations register (see "The adaptations register").
-4. **When a step says STOP, stop.** Write what happened in the report (step 12), ask the owner as "How to ask"
-   describes, and wait for the answer. Do not try another way. Do not continue with a later step meanwhile.
-5. **Work only on the INT database.** Never run anything against production.
-6. **Do not touch anything else.** No change to application code, to other migrations, to other Hasura metadata,
-   or to source tables beyond what the migrations do.
-7. Any error, warning or result that these instructions do not describe is a STOP. So is any instruction here that
-   you find unclear or that does not fit what you see: ask, do not interpret.
+1. **Never write or edit SQL.** Not in the templates, not in a rendered migration, not to "fix" an error.
+   In `board-kit/` the only file you edit is `names.json`. In the replicator you change only what
+   step 8 names.
+2. **The names this repository uses today are correct.** Tables, columns, schemas, and the Board's own
+   words as the earlier names file gives them. Never rename, correct or "improve" one. The one change is
+   the key `isBlocked`, as step 2 describes. If a name does not match what this kit expects, you report it
+   and ask; you do not change it.
+3. **Never guess anything.** Not a name, not a command, not an option of a command, not a database, not a
+   file, not what an unclear result means. When you do not know: STOP and ask (see "How to ask").
+4. **Nothing happens silently.** Every retry, every step you did not run, every difference from what a
+   step expects, and every answer of the owner goes into the report, with the reason.
+5. **Only the INT databases.** Never run anything against a database of another environment.
+6. **The owner's yes comes first.** Before every command that changes the database, and before every
+   commit and every push, you show the owner the exact commands or the exact list of files, and wait for
+   a yes. A yes covers only what you showed. Commands that only read need no yes.
+7. **Hasura CLI.** You use only these forms: `hasura migrate status`, and `hasura migrate apply` with
+   `--version <number> --type down` or `--type up`, and in step 13 `hasura migrate apply` without a
+   version. `--skip-execution` only where step 10 says so. Never `migrate delete`, `migrate squash` or
+   a `metadata` command unless the owner tells you to in an answer. Every command gets this repository's
+   own options (project folder, endpoint, admin secret), which the owner gave you before step 1.
+8. **When a step says STOP, stop.** Write what happened into the report, ask the owner as "How to ask"
+   describes, and wait. Do not try another way. Do not continue with a later step meanwhile.
+9. Any error, warning or result that these instructions do not describe is a STOP. So is any instruction
+   here that you find unclear or that does not fit what you see.
 
 ## How to ask
 
-Every question to the owner has these five parts, in full. Do not shorten them.
+Every question to the owner has these five parts, in full.
 
-1. **Step:** the step and point of these instructions you are at.
-2. **What you were looking for:** the key of `names.json`, or the command, or the result you needed.
-3. **What you found:** the exact query or command you ran and its complete output, copied, not summarised.
-4. **The question:** one question that the owner can answer with a name, a value, or yes/no. If there are several
-   candidates, list every one of them and say what speaks for and against each. Do not recommend one as if it
-   were decided.
+1. **Step:** the step of these instructions you are at.
+2. **What you needed:** the name, the command, or the result.
+3. **What you found:** the exact command or query you ran and its complete output, copied, not summarized.
+4. **The question:** one question that the owner can answer with a name, a value, or yes or no. If there
+   are several candidates, list every one and say what speaks for and against each. Do not present one as
+   decided.
 5. **What you will do with each possible answer.**
 
-Ask one question per unknown. Write the question and, when it comes, the owner's answer word for word into
-section "Questions and answers" of the report. Act only on the answer; if the answer is unclear, ask again.
+Write every question and the owner's answer, word for word, into section 11 of the report. Act only on
+the answer. If the answer is unclear, ask again.
 
-## The adaptations register
+## Realities
 
-The register is section 15 of the report. Create it when you start step 2 and keep it current: add the entry
-when you ask the question, not at the end. It is the one place where the owner sees, in order, everything in
-which this repository differs from the reference and what was decided about it.
+This repository serves several realities. Each reality has its own database and its own Hasura. Every
+Hasura applies the same migrations folder, so the 14 migrations exist once and a push installs the Board in
+every reality, each when its own Hasura container starts. The replicator is one program that writes the
+source tables of every reality.
 
-One entry for every thing that is not a plain one-to-one name. A reference key whose actual table or column
-has another name is NOT an entry: that is the normal case and it is the table of step 3. These are entries:
+Before step 1 the owner tells you which realities exist on INT and, for each one, the options of the
+Hasura commands and how to run SQL on its database. If you were not told: STOP and ask.
 
-| Category (use exactly these words) | When |
-|---|---|
-| `VIEW-AS-SOURCE` | The actual source is a view or materialized view, and a base table is used in its place |
-| `MISSING-TABLE` | A table of `names.json` does not exist in the actual schema |
-| `MISSING-COLUMN` | A column of `names.json` does not exist in the actual table |
-| `COLUMN-TO-ADD` | The owner answered that a missing column will be added to the source table (to the replication) |
-| `JSON-PATH` | A value is read from inside a JSON column |
-| `TYPE` | The actual type of a column is not the type `NAMES.md` gives, or an `arrayTypes` question |
-| `DATA` | The preflight check stopped on the data (duplicate values, NULLs, a value that is not a time) |
-| `INDEX` | An index question, or an index the owner created by hand |
-| `FIRST-PORT` | Anything about the earlier Board in this repository |
-| `OTHER` | Anything else that had to be asked or decided |
-
-The register is one table per category, in the order of the list above. A category with no entry is written
-with the one line "none". Inside a category, entries are in the order of the keys in `names.json`. Each entry:
-
-| Column | Content |
-|---|---|
-| Id | The category and a number, counted per category: `MISSING-COLUMN-1`, `MISSING-COLUMN-2`, ... The id never changes once given |
-| Step | The step and point of these instructions where it came up |
-| Key | The key of `names.json` it concerns (for example `moose.isRestricted`), or "none" |
-| Found | What the database showed: the query and its result, or a pointer to where the report holds them |
-| Question | The number of the question in section 9 of the report ("Questions and answers") |
-| Owner's answer | Word for word |
-| Done | Exactly what you did because of the answer: the value written into `names.json`, or "waited, then read the column again", or "nothing" |
-| State | `open` (asked, no answer yet), `waiting for the owner` (the owner will change something first), or `closed` |
-
-You do not continue past step 3 while an entry is `open` or `waiting for the owner`.
+- **Done once:** steps 1, 2, 4, 5, 7, 8, 11, 12, 15, 16.
+- **Done once for each reality on INT,** every command and every query of the step, against that reality's
+  Hasura and that reality's database: steps 3 (points 3 and 4, and the column "Applied on INT", which
+  becomes one column for each reality), 6, 9, 10, 13 and 14. The report keeps every output with its reality
+  next to it.
+- In step 10, finish one reality completely, "After every way" included, before you start the next.
+- Step 12 is allowed only when step 10 is finished for every reality on INT. A reality that still has the
+  earlier Board fails at the migration `board_schema`, and its new Hasura container does not start.
+- There is one names file for all realities. If a check or a query gives a different result in one reality
+  than in another, or the Hasura database name is not the same in every reality: STOP.
 
 ## What is in this folder
 
-| File | What it is |
+| File or folder | What it is |
 |---|---|
 | `INSTRUCTIONS.md` | This file |
 | `NAMES.md` | The meaning of every key in `names.json` |
-| `OPERATIONS.md` | What to do after the install: status, draining the queue, cleaning the change log, rebuilding, removing everything, starting again from zero. Read it before step 10 |
-| `names.json` | The file you fill in |
+| `names.json` | The names file. In step 2 you replace its content with the names of the earlier install |
 | `names.herd.json` | The same file, filled for the reference database. An example of the format |
-| `render.mjs` | The tool. It writes the migrations and the check scripts from the templates and `names.json` |
-| `templates/` | The reviewed SQL with placeholders for names. Do not edit |
+| `render.mjs` | The tool. It writes the migrations, the documents and the timer file for the names you give |
+| `templates/` | The SQL of the 14 migrations, with placeholders for names. Do not edit |
+| `repo-docs/` | The documents of the Board, with placeholders. Do not edit |
+| `replicator/` | The maintenance timer for the replicator. Do not edit |
 
-## Step 1. Check the tool runs
+Commands of these instructions that begin with `node render.mjs` are run inside `board-kit/`. Paths that
+begin with `docs/` are relative to the repository root.
 
-Run, from this folder:
+## The steps at a glance
+
+| Part | Steps | Changes |
+|---|---|---|
+| A. Prepare | 1 to 6 | Only files in `board-kit/` |
+| B. Put the files in place | 7 to 8 | Files of the repository. Nothing in the database |
+| C. Replace the Board on INT | 9 to 15 | The INT database, one commit and push, then a second one for the timer switch |
+| D. Report | 16 | `docs/board/install-report.md` |
+
+# Part A. Prepare
+
+## Step 1. Check that the tool runs
 
 ```
 node render.mjs names.herd.json _selftest
 ```
 
-Expected last lines: `Rendered 16 migrations to _selftest`. Then delete the `_selftest` folder.
+The last line must be `Rendered 14 migrations to _selftest`. Then delete the folder `_selftest`.
 
 If `node` is missing or older than version 18, or the output is different: STOP.
 
-## Step 2. Fill in `names.json`
+## Step 2. Take the names from the earlier install
 
-Open `NAMES.md` and keep it open. For each of the 15 tables in `names.json`:
+The names were found, checked and approved in the earlier install. You do not look them up again.
 
-1. Find the actual table. Sources, in this order: `docs/herd-mapping.md` in this repository (it maps the reference
-   names to the actual names), then the existing Board migrations of the first port under the Hasura migrations
-   folder (folders whose name contains `board`). The meaning in `NAMES.md` decides; a similar-looking name does not.
-   If the mapping document does not name the table, or the two sources disagree, or more than one table fits the
-   meaning: STOP and ask. The same holds for every column in point 4.
-2. List the actual columns of that table with this query (replace `SCHEMA` and `TABLE`; keep the double quotes):
+1. The earlier names file is `board-kit-previous/names.json` in the repository root (Part 1 of the start
+   document put the earlier kit there). If it is not there: STOP and ask the owner where the names file of
+   the earlier install is.
+2. Replace the content of `board-kit/names.json` with the content of that file.
+3. In `source.moose.columns` the earlier file has the key `isBlocked`. Rename this key to `isPrevented`.
+   Do not change its value: the value is the actual column name, and it is correct. If the key
+   `isBlocked` is not there, or `isPrevented` is already there: STOP.
+4. Search the whole file for the text `blocked`, ignoring upper and lower case. Write every hit into the
+   report. A hit that is the value of a source column is an actual name: leave it. A hit inside `board`
+   (`words` or `identifiers`), as a key or as a value: STOP and ask the owner for the new entry, and say
+   that the Board's own column `moose_is_blocked` is named `moose_is_prevented` in this kit.
+5. Add three keys directly under `firstMigrationVersion`, with empty values for now, as `NAMES.md` shows
+   under "Format": `hasuraDatabase`, `maintenanceTimerFile`, `maintenanceTimerSwitch`. Steps 3 and 4 fill
+   them.
+6. Change nothing else in the file. Write into the report the complete difference between the earlier
+   file and the new one.
 
-   ```sql
-   SELECT attribute.attname AS column_name, format_type(attribute.atttypid, attribute.atttypmod) AS column_type
-     FROM pg_attribute attribute
-    WHERE attribute.attrelid = '"SCHEMA"."TABLE"'::regclass AND attribute.attnum > 0 AND NOT attribute.attisdropped
-    ORDER BY attribute.attnum;
-   ```
+## Step 3. List the earlier Board migrations. STOP for the owner.
 
-3. Check the table is an ordinary table (result must be `r`):
+This step only reads.
 
-   ```sql
-   SELECT relkind FROM pg_class WHERE oid = '"SCHEMA"."TABLE"'::regclass;
-   ```
+1. Find the Hasura migrations folder of the INT database. If there is more than one database folder and
+   you are not sure which one holds the Board: STOP and ask. Write the database name into `names.json` as
+   `hasuraDatabase`.
+2. List every folder in it whose name contains `board`, ignoring upper and lower case.
+3. Run `hasura migrate status --database-name <hasuraDatabase>` and copy the complete output into the
+   report.
+4. Search the Hasura metadata folder for anything that names the schema `board` (a tracked table, a
+   function, a relationship, a permission, an event trigger). Copy every hit into the report.
+5. Write this table into the report, one row per folder of point 2, highest version first:
 
-4. Write `schema`, `table` and every column name into `names.json`, copied from the query results. For each
-   one, note where its meaning is stated (the line of `docs/herd-mapping.md`, the first-port migration file and
-   line, or the owner's answer). You need this in step 3. A column whose meaning is stated nowhere: STOP and ask.
-   **Names are written exactly as the query results show them, letter for letter, with the same upper and
-   lower case.** The source tables of this repository use camelCase names (for example `updatedAt`,
-   `candyFamily`). Keep them so. Never change a name to lower case, to snake_case, or to the spelling of the
-   reference key on the left side. Do not add quotes; the tool adds the quotes the SQL needs. `"eagleIds"` on
-   the left and `"realTrayIds"` on the right is correct; the left side is only the reference's word for it.
-5. For the four array columns (`eagle.attackableIds`, `wolf.preyIds`, `wolf.hawkIds`, `elephant.eagleIds`), also
-   write the `arrayTypes` entry of the column. Copy it from `column_type` in the result of point 2, by the small
-   table under "Format" in `NAMES.md`: `character varying[]` (with or without a length) becomes `"varchar[]"`,
-   `text[]` becomes `"text[]"`. Any other type: STOP and ask. Do not choose the one that "should work".
-6. If `column_type` of any column you write is `json` or `xml` (or an array of them): STOP and ask. PostgreSQL
-   cannot compare two values of these types, so the Board cannot notice a change in such a column. Do not write
-   `null` to get past this; only the owner decides what happens with that column.
+   | Version | Name | Group | Folder in the repository | Applied on INT |
+   |---|---|---|---|---|
 
-Special cases:
+   Group is `previous kit` when the name after the version is one of these 16: `board_remove_first_port`,
+   `board_schema`, `board_tables`, `board_indexes`, `board_source_indexes`, `board_row_sync`,
+   `board_sync_queue`, `board_source_lookups`, `board_entity_trigger_functions`,
+   `board_membership_trigger_functions`, `board_notification_trigger_functions`, `board_source_triggers`,
+   `board_maintenance`, `board_health`, `board_initial_build`, `board_finish_build`. Otherwise the group
+   is `other`.
+6. Take the highest version number of all folders of the migrations folder, Board or not. Add 1000. Write
+   the result into `names.json` as `firstMigrationVersion`. It must have 13 digits; if it does not: STOP.
 
-- **A source that is a view or a materialized view.** A trigger cannot be put on a view, so the Board always
-  needs the table behind it. In this repository at least two sources are known to be read through a view or
-  materialized view: **`hornet`** (the catalog) and **`mooseEssence`** (the essence lookup). The check of point 3
-  tells you for every table: a result other than `r` means it is not an ordinary table. For each such source:
+Then STOP and ask the owner these four questions in one message, with the table and the hits of point 4:
 
-  1. Show its definition:
+1. "These folders are the earlier Board. In step 10 the earlier Board is removed from INT and Hasura's
+   record of each of these versions is removed, and in step 11 all of them are deleted from the repository. Is the list complete
+   and correct?"
+2. For every folder of the group `other`, one question: "Shall <folder> be undone with its `down.sql`,
+   shall only its record be removed from Hasura, or shall it stay as it is?"
+3. Only if point 4 found a hit: "The Hasura metadata names the schema `board` in these places. Removing
+   the earlier Board breaks them. What shall happen to them?"
+4. "Which other environments deploy this repository, and is an earlier Board applied in any of them? From
+   the commit of step 12 on, Hasura installs the new Board in every environment that deploys it. An
+   environment that still has an earlier Board fails there at the migration `board_schema`, and its new
+   Hasura container does not start, until the earlier Board is removed from it as in step 10."
 
-     ```sql
-     SELECT pg_get_viewdef('"SCHEMA"."VIEW"'::regclass, true);
-     ```
+Continue only when all four are answered.
 
-  2. List the columns of every table the definition reads, with the query of point 2.
-  3. STOP and ask the owner, showing the definition and those column lists: "<key> is a view. Which table
-     behind it holds <the columns `NAMES.md` lists for this key>, and under which column names?" Do not pick
-     the table yourself, also when only one table is read: a view can rename, filter and combine columns.
-  4. Write the base table and ITS column names (not the column names of the view) into `names.json`.
-  5. Add a `VIEW-AS-SOURCE` entry to the adaptations register.
+## Step 4. Ask where the maintenance timer goes. STOP for the owner.
 
-  If the columns come from two different tables, or the view filters rows, or it computes a column instead of
-  copying it: say so in the question. The owner decides; you do not work around it.
-- **`mooseEssence`.** It is expected to be a materialized view: handle it as the point above describes. If the `moose` table has no column that points to a lookup of names, do not decide
-  that yourself: STOP and ask the owner "Is there a lookup table that gives the moose its essence name? I found
-  these columns in <actual moose table>: <the full column list>." Only when the owner answers that there is none,
-  set `"mooseEssence": null` and `"essenceId": null` in `moose`, and write the question and the answer in the
-  report.
-- **`moose.name` and `badger.name`.** Each is the display name of that entity. First look for a column of its
-  own in the query result of point 2. If there is none, the name is a value inside a JSON column of that table.
-  Do not guess which key, and do not pick one because it looks like a name. If `docs/herd-mapping.md` states the
-  JSON column and the key path, use them. If it does not: STOP and ask the owner this exact question, once for
-  each of the two: "Where is the display name of <actual table>? Give me the column, or the JSON column and the
-  key path inside it, or say that there is none." Continue only with the owner's answer, and write the answer in
-  the report. Then write the object form that `NAMES.md` describes under "Format". Then check it returns names (replace the
-  capital words; `KEY,INNERKEY` is the path, comma-separated, no spaces):
+The Board needs two database functions called for as long as it is installed. Both write, so they must be
+called on the primary database. The service that reads the Board is connected to a read replica and cannot
+call them. The replicator does it, with the file `replicator/board-maintenance.ts` of this kit and one
+timer for each reality. Read that file.
+
+First find the replicator: the program that writes the source tables. Its main file has a function
+`init()` that starts the replicators, the health server and the replication monitors. If you are not sure
+which program it is, or its code is not in this repository: STOP and ask. Do not look for another place to
+put the timer.
+
+Then look in the replicator for the answers to the questions below, and ask the owner all eight in one
+message. For each one, say what you found and where; the owner confirms or corrects.
+
+1. "Is this the main file of the replicator, and is this its `init()` function?" Quote the function.
+2. "Which realities does the replicator serve, and which object is the Knex connection to each reality's
+   database?" Quote the code, without any value of the configuration.
+3. "Does each of these Knex connections point to the primary database of its reality, the one the
+   replicator writes the source tables to? Which database user does each connect with on INT, and which
+   database user does Hasura use for that reality on INT?"
+4. "Is the replicator written in TypeScript, and is `knex` already one of its dependencies?"
+5. "In which folder of the replicator shall `board-maintenance.ts` be placed?"
+6. "How does the replicator read a configuration value for one reality? I propose one true-or-false
+   switch for each reality, next to that reality's database settings, named `boardMaintenanceEnabled`. Is
+   the name and the place right, and in which files are its values for each environment set?"
+7. "With which call does the replicator write an error with its error object to its log?"
+8. "Does the replicator have code that runs when the program shuts down?" Quote it, or say that you found
+   none and list what you searched for.
+
+After the answers:
+
+- Write the path of the file (folder of answer 5 plus `board-maintenance.ts`, from the repository root)
+  into `names.json` as `maintenanceTimerFile`, and the name of the switch as `maintenanceTimerSwitch`.
+- If the replicator is not TypeScript, or `knex` is not one of its dependencies, or it has no Knex
+  connection for each reality: STOP. The timer file does not fit; the owner decides.
+- If the answer to the first part of question 3 is not a clear yes for every reality: STOP.
+- For each reality where the two database users of answer 3 are different, run this on that reality's INT
+  database (it only reads) and copy the result into the report:
 
   ```sql
-  SELECT count(*) AS total_rows, count("JSONCOLUMN" #>> '{KEY,INNERKEY}') AS rows_with_a_name,
-         min("JSONCOLUMN" #>> '{KEY,INNERKEY}') AS example
-    FROM "SCHEMA"."TABLE";
+  SELECT pg_has_role('REPLICATOR_USER', 'HASURA_USER', 'USAGE');
   ```
 
-  If `rows_with_a_name` is 0 while `total_rows` is not 0, the path is wrong: STOP. Write `null` only when the owner
-  answered that there is none, and write in the report that a change to that name will not be reported.
-- **A column you cannot find.** Never write `null` on your own and never take a column that "looks close".
-  STOP and ask the owner, giving the key, its meaning from `NAMES.md` and the full column list of the actual
-  table: "I cannot find <key> in <actual table>. Does it exist under another name, will you add it to the
-  table, or does it not exist?" The owner has three possible answers:
-
-  1. **Another name.** Write that name. No register entry is needed if the column is in the column list;
-     if it is not in the list: ask again.
-  2. **"I will add it."** The source tables are filled by a replication, and the owner adds missing columns
-     to it by hand. This is the expected answer for version columns in particular (a column named like
-     `entityVersion`, `dataVersion` or `sequence`) and can be the answer for any other column. Add a
-     `COLUMN-TO-ADD` register entry with state `waiting for the owner`, and wait. Do not add the column
-     yourself: no `ALTER TABLE`, no migration, no change to the replication. When the owner says it is there,
-     run the column query of point 2 again, copy the new result into the report, check the column is in it
-     with the name and type the owner gave, write it into `names.json`, and close the entry. If it is not
-     there: tell the owner what the query shows, and keep waiting.
-  3. **It does not exist and will not be added.** If the key is marked "may be null" in `NAMES.md`, write
-     `null` (without quotes) and add a `MISSING-COLUMN` entry. If it is not marked "may be null", the Board
-     cannot work without it: tell the owner exactly that, and STOP.
-- **`eaglePolicy.eagleId` and `eagleScore.eagleId`** are two different actual columns in two different tables. Look
-  each one up in its own table.
-- **`board`.** Leave `"words": {}` and `"identifiers": {}` unless the owner gave you their content.
-
-## Step 3. Owner review of the names. STOP.
-
-Write the two tables below into the report and STOP until the owner approves both, in writing. The first has one
-row per key of `names.json`, with no key left out.
-
-| Key | Actual name | Actual type | Where you found it |
-|---|---|---|---|
-| eagle (table) | `schema.table` | table | `docs/herd-mapping.md` line … |
-| eagle.featherCode | … | … | … |
-| eagle.attackableIds | … | `character varying[]` | … |
-| eagle.arrayTypes.attackableIds | `varchar[]` | (copied from the row above) | query result of step 2 |
-
-"Actual type" is `column_type` copied from the query result of step 2, never typed from memory. The four
-`arrayTypes` entries each get their own row.
-
-The second table has one row for every value that is `null` and every value written as a JSON path:
-
-| Key | Value | What the Board will do without it | The owner's answer that allows it |
-|---|---|---|---|
-| moose.isRestricted | null | not compared: a change to it is not reported | "…" (quoted) |
-
-Take "what the Board will do without it" from `NAMES.md`; if you cannot tell, write "not known" and ask.
-
-A wrong name that exists in the database is not caught by any check. This review is the only protection.
-
-**After this approval `names.json` is frozen.** If a later step makes you change it, for any reason, write the
-old value, the new value and the reason into section "Changes after approval" of the report, and come back to
-this step for a new approval before you render again.
-
-## Step 4. Choose the migration version
-
-Look at the folder names under the Hasura migrations folder of the database (for example
-`hasura/migrations/default/`). Each begins with a number. Take the highest number, add 1000, and write the result
-as `firstMigrationVersion` in `names.json`. It must have 13 digits. Write into the report the folder you looked
-in, the highest number you found and the number you chose. If there is more than one migrations folder, or you
-are not sure which database the Board belongs to: STOP and ask.
-
-Do not delete, rename or edit any existing migration folder, including those of the first Board port.
+  If the result is not `t`: STOP and tell the owner: "The replicator's database user for reality N cannot
+  use the schema `board`. The timer would fail with permission denied. The user must be the one Hasura
+  uses or a member of that role." You do not grant anything.
 
 ## Step 5. Render
 
@@ -257,139 +224,340 @@ Do not delete, rename or edit any existing migration folder, including those of 
 node render.mjs names.json rendered
 ```
 
-- If it prints `RENDER FAILED`, copy the whole message into the report. If it names a key that is empty or
-  misspelled compared with the catalog, correct that key as step 3 describes under "frozen" (record it, get a new
-  approval), then run again. If it says "Stop and report this to the owner", or you do not understand the
-  message: STOP.
-- On success it writes the folder `rendered/` with:
-  - `migrations/` : 16 folders, each with `up.sql` and `down.sql`
-  - `checks/01-preflight.sql`, `checks/02-after-install.sql`, `checks/03-trigger-smoke.sql`
-  - `probe/` : one migration used only in step 7
-  - `operations/` : the scripts that `OPERATIONS.md` uses. Do not run them as migrations
-  - `RENDER_REPORT.md` : what was written and what was left out
+- If it prints `RENDER FAILED`: copy the whole message into the report and STOP. Do not change a name to
+  make it pass.
+- On success the last line is `Rendered 14 migrations to rendered`, and the folder `board-kit/rendered/`
+  holds:
+  - `migrations/`: 14 folders, each with `up.sql` and `down.sql`
+  - `docs/board/`: seven documents and the folder `checks/` with two SQL scripts
+  - `replicator/board-maintenance.ts`
+  - `RENDER_REPORT.md`
 
-Copy the content of `RENDER_REPORT.md` into the report. Every line under "Parts left out" must match a `null`
-that the owner approved in step 3. A left-out part that the owner did not approve: STOP.
+Then:
 
-## Step 6. Preflight
+1. Copy the content of `RENDER_REPORT.md` into the report. Every line under "Parts left out" must belong
+   to a value that is `null` in the earlier names file. A left-out part without such a `null`: STOP.
+2. Search the folder `rendered/` for the texts `isBlocked` and `is_blocked`. There must be no hit. A hit:
+   STOP.
 
-Run `rendered/checks/01-preflight.sql` on INT **with the same database user that Hasura uses**. It only reads.
-It holds two queries.
+## Step 6. Run the check before the install
 
-- First query: every row with level `STOP` is a problem. If the problem says a name does not exist, compare the
-  name with the catalog (step 2). If it is a spelling difference from the catalog, correct `names.json` as step 3
-  describes under "frozen" (record it, get a new approval) and go back to step 5. For any other `STOP` row,
-  including a wrong type: STOP and ask. Never change a name to make a check pass.
-  A row with level `INFO` is not a problem; copy it into the report.
-- Second query: it must return no rows. Any row: STOP.
+Run `rendered/docs/board/checks/01-before-install.sql` on INT with the database user that Hasura uses. It
+only reads. It holds two queries. Copy both results into the report.
 
-Copy both results into the report.
+At this point the earlier Board is still installed, so the expected result is:
 
-## Step 7. Prove that a migration runs in one transaction
+- first query: exactly one row, with the check name `existing board schema`;
+- second query: no rows.
 
-1. Copy the folder inside `rendered/probe/` into the Hasura migrations folder of the database.
-2. Apply only that migration, with the command this repository uses to apply migrations. Look for `hasura migrate`
-   in `package.json` scripts and in the CI files and use the same form. Write into the report where you found it
-   and the exact command you ran. If there is none, or you are not sure of the database name or the endpoint:
-   STOP and ask the owner for the exact command. For reference only, the standard form is:
+Any other row: STOP. A row that says a table or a column does not exist, or has another type, means this
+kit and this repository do not match in that place. Report it. Do not change the name.
 
+If the first query returns no rows at all, the database has no schema `board`. Write that into the report
+and continue; step 10 will then find nothing applied.
+
+# Part B. Put the files in place
+
+Nothing in this part touches the database, and nothing is committed yet.
+
+## Step 7. Documents and migrations
+
+1. Copy the folder `rendered/docs/board/` to `docs/board/` in the repository root. If `docs/board/`
+   already exists: STOP and ask.
+2. Copy the 14 folders of `rendered/migrations/` into the Hasura migrations folder of the database. Do
+   not change their names or their content.
+3. Do not delete the earlier Board folders yet. Step 10 needs their `down.sql`.
+
+## Step 8. The maintenance timer in the replicator. STOP for the owner.
+
+1. Copy `rendered/replicator/board-maintenance.ts` to the path `maintenanceTimerFile`. Do not change it.
+2. Add the switch for each reality to the configuration of the replicator, in the way answer 6 of step 4
+   describes, with the value false for every reality in every environment, INT included. It is turned on
+   in step 14.
+3. In the replicator's main file, import `startBoardMaintenance` from the timer file. In `init()`, add the
+   lines below after the first log line and before the `await Promise.all(`. They must come before the
+   `await`, because the replicators may run for as long as the program runs.
+
+   If the replicator has no shutdown code (answer 8 of step 4), add exactly this:
+
+   ```ts
+   for (const reality of REALITIES) {
+     if (SWITCH_OF(reality)) {
+       startBoardMaintenance(KNEX_OF(reality), (message, error) => LOG_ERROR(`${message} (reality ${reality})`, error));
+     }
+   }
    ```
-   hasura migrate apply --database-name <DATABASE> --version <PROBE VERSION> --type up
+
+   If it has shutdown code, add this instead, and in the shutdown code, before the database connections
+   are closed, add `stopBoardMaintenance.forEach((stop) => stop());`:
+
+   ```ts
+   const stopBoardMaintenance = REALITIES
+     .filter((reality) => SWITCH_OF(reality))
+     .map((reality) => startBoardMaintenance(KNEX_OF(reality), (message, error) => LOG_ERROR(`${message} (reality ${reality})`, error)));
    ```
 
-3. The migration must **fail** with the message `BOARD PROBE GOOD: this failure is expected`.
-4. Run this query. It must return one row with NULL:
+   `REALITIES` is the list of realities of answer 2: an existing constant of the main file if there is
+   one, otherwise the list written the way the code writes realities elsewhere. `SWITCH_OF(reality)` reads
+   the switch of one reality (answer 6). `KNEX_OF(reality)` is the Knex connection of one reality (answer
+   2), obtained the way the main file already obtains it. `LOG_ERROR` is the call of answer 7, written the
+   way the replicator writes it. If a placeholder cannot be filled without a guess: STOP and ask.
+4. Do not call the two functions from the code that writes the source tables. Do not add shutdown code
+   where there is none. Do not create a new database connection.
+5. Change nothing else in the replicator: no refactoring, no renaming, no new dependency.
+6. Run the type check, the build and the tests of the replicator with the commands the repository uses
+   for them. If you do not know them: ask. A failure: STOP.
+
+Then STOP: show the owner the complete difference of the replicator's files and the outputs of point 6,
+and wait for the approval. Write the approval into the report.
+
+# Part C. Replace the Board on INT
+
+Do steps 9 to 12 in one sitting. Between step 10 and the deploy of step 12 the INT database has no Board,
+while the Hasura container that is running on INT still holds the earlier migration folders. If that
+container restarts in between, it installs the earlier Board again. Step 12 notices that.
+
+## Step 9. Ask for the go-ahead
+
+Tell the owner, in one message:
+
+- "I am ready to replace the Board on INT. Step 10 removes the earlier Board there: its triggers, its
+  functions and the schema `board` with all its rows. From then until the deploy of step 12 has finished,
+  INT has no Board."
+- the three results of "First, look" in step 10, which you run now, the way they lead to, and the exact
+  commands of that way, in order;
+- the list of files of step 12.
+
+Wait for the yes.
+
+## Step 10. Remove the earlier Board from INT
+
+The earlier Board is removed in one of three ways. Which one applies is decided by what the database
+shows, not by you. Write into the report which way was taken and why.
+
+**First, look.** Run these three queries and copy the results into the report:
+
+```sql
+SELECT to_regnamespace('board');
+SELECT count(*) FROM pg_trigger source_trigger
+  JOIN pg_proc trigger_function ON trigger_function.oid = source_trigger.tgfoid
+ WHERE NOT source_trigger.tgisinternal
+   AND (source_trigger.tgname LIKE 'board\_%' OR trigger_function.pronamespace = to_regnamespace('board'));
+SELECT count(*) FROM pg_class WHERE obj_description(oid, 'pg_class') = 'board source index';
+```
+
+- All three are `NULL`, `0`, `0`: the earlier Board is already gone from the database. Take way A.
+- Anything else: take way B.
+
+**Way A. The database has no Board, only Hasura's records are left.** For every earlier Board folder that
+the status of step 3 shows as applied on INT, highest version first, one at a time:
+
+```
+hasura migrate apply --version <VERSION> --type down --skip-execution --database-name <hasuraDatabase>
+```
+
+With `--skip-execution` Hasura runs no SQL and only removes its record of the version. Copy every output.
+A command that fails: STOP. Then go on with "After every way".
+
+**Way B. Undo each migration with its own `down.sql`.** For every folder of the group `previous kit` that
+is applied on INT, highest version first, one at a time:
+
+```
+hasura migrate apply --version <VERSION> --type down --database-name <hasuraDatabase>
+```
+
+Copy the complete output of each command into the report.
+
+- The one error `canceling statement due to lock timeout` may be tried again once, after one minute.
+- Any other failure: do not run the next command. Copy the complete error text, exactly as the command
+  printed it, and STOP. Ask the owner: "The `down.sql` of <folder> failed with this error. Shall I remove
+  the earlier Board with way C?" Do not explain the failure with a reason you did not see in the output.
+
+For every folder of the group `other`: do what the owner answered in step 3, with the exact command the
+owner gave or confirmed. Then go on with "After every way".
+
+**Way C. Remove everything of the earlier Board in one transaction. Only on the owner's yes, after a
+failed way B.** Before you ask, run this query and show the owner its complete output: it lists what is in
+the schema `board` today.
+
+```sql
+SELECT relkind, relname FROM pg_class WHERE relnamespace = to_regnamespace('board') AND relkind IN ('r', 'v', 'm')
+ ORDER BY 1, 2;
+```
+
+After the yes, run exactly this, as one script, with the database user that Hasura uses. It drops every
+trigger that calls a function of the schema `board`, every index the Board created on a source table, and
+the schema with everything in it. Copy the complete output, every NOTICE included: the notices name each
+object that was dropped. If a notice names an object outside the schema `board`, tell the owner.
+
+```sql
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+DO $$
+DECLARE
+  target record;
+BEGIN
+  FOR target IN
+    SELECT source_trigger.tgname AS trigger_name, source_trigger.tgrelid::regclass AS source_table
+      FROM pg_trigger source_trigger
+      JOIN pg_proc trigger_function ON trigger_function.oid = source_trigger.tgfoid
+     WHERE NOT source_trigger.tgisinternal AND trigger_function.pronamespace = to_regnamespace('board')
+  LOOP
+    EXECUTE format('DROP TRIGGER %I ON %s', target.trigger_name, target.source_table);
+  END LOOP;
+  FOR target IN
+    SELECT board_index.oid::regclass AS index_name
+      FROM pg_class board_index
+     WHERE board_index.relkind = 'i' AND obj_description(board_index.oid, 'pg_class') = 'board source index'
+  LOOP
+    EXECUTE format('DROP INDEX %s', target.index_name);
+  END LOOP;
+END $$;
+DROP SCHEMA board CASCADE;
+COMMIT;
+```
+
+If it fails, nothing was changed: the transaction is rolled back. `canceling statement due to lock
+timeout` may be tried again once, after one minute. Any other error: STOP. After it succeeded, remove
+Hasura's records as way A describes, for every earlier Board version that the status still shows as
+applied.
+
+**After every way.**
+
+1. Run the three queries of "First, look" again. Expected: `NULL`, `0`, `0`. If a result is different,
+   run the two queries below, copy their output into the report, and STOP. You do not drop anything
+   yourself.
 
    ```sql
-   SELECT to_regclass('public.board_transaction_probe');
+   SELECT trigger_table.relnamespace::regnamespace AS table_schema, trigger_table.relname AS table_name,
+          source_trigger.tgname AS trigger_name, source_trigger.tgfoid::regproc AS trigger_function
+     FROM pg_trigger source_trigger
+     JOIN pg_class trigger_table ON trigger_table.oid = source_trigger.tgrelid
+    WHERE NOT source_trigger.tgisinternal AND source_trigger.tgname LIKE 'board\_%'
+    ORDER BY 1, 2, 3;
+   SELECT relkind, relname FROM pg_class WHERE relnamespace = to_regnamespace('board') ORDER BY 1, 2;
    ```
 
-5. Delete the probe folder from the Hasura migrations folder.
+2. Run `hasura migrate status --database-name <hasuraDatabase>` and copy the output. No earlier Board
+   version may show as applied to the database. The 14 new versions show as not applied.
+3. Run `rendered/docs/board/checks/01-before-install.sql` again. Both queries must return no rows. Any
+   row: STOP.
 
-If the migration succeeded, or the message is `BOARD PROBE BAD`, or the query returns a table name: STOP. The
-Board migrations are not safe to apply when a migration is not one transaction.
+## Step 11. Delete the earlier Board folders
 
-## Step 8. Copy the migrations
+Delete from the Hasura migrations folder exactly the folders the owner confirmed in step 3, and no other.
+The 14 new folders stay. Write the deleted folders into the report.
 
-Copy the 16 folders from `rendered/migrations/` into the Hasura migrations folder of the database. Do not change
-their names or content.
+## Step 12. Commit and push. The owner's yes.
 
-## Step 9. Apply, one migration at a time
+Show the owner the complete list of files, and say:
 
-Tell the owner before you start: migration `board_source_indexes` blocks writes to a source table while it builds
-an index on it, and migration `board_initial_build` blocks writes to the source tables until it finishes.
+"From this commit on, Hasura installs the Board by itself in every reality of every environment that
+deploys it. On INT the install blocks writes to the source tables of each reality for about 30 seconds
+while its flat table is built."
 
-Apply the 16 migrations in order of their number, one at a time, each with the command of step 7 and its own
-version. For each one write down the start time, the end time and the full output.
+The commit holds exactly:
 
-- A migration that fails is rolled back by the database as a whole. Do not apply the next one. Do not retry. STOP.
-- `canceling statement due to lock timeout` means another session held a lock for more than 5 seconds. This one
-  error may be retried once, after a minute. Write the failure and the retry into the report. A second failure:
+- the 14 new migration folders;
+- the deletion of the earlier Board folders;
+- `docs/board/`;
+- the timer file, the lines that start it, and the switch with the value false for every reality;
+- the folder `board-kit/`, without `board-kit/rendered/`.
+
+It does not hold: `board-kit/rendered/`, `board-kit-previous/`, the two .docx files, `unpack.mjs`.
+
+After the yes, commit and push the way this repository does it, or let the owner do it if the owner says
+so. Write the commit id into the report.
+
+Then wait for the deploy to INT. Ask the owner how you see that the new Hasura container runs, if you do
+not know it.
+
+- The new Hasura container runs: go on with step 13.
+- It does not start: copy the lines of its log that name a migration into the report. Look the error up
+  in the first table of `docs/board/06-problems.md` and do only what the table says. If the error is
+  `schema "board" already exists`, the earlier container restarted in between and installed the earlier
+  Board again: tell the owner, and with the owner's yes do step 10 once more from a checkout of the
+  commit before this one, which still holds the earlier folders. For any error the table does not list:
   STOP.
 
-## Step 10. Check the install
+## Step 13. Check the install
 
-1. Run `rendered/checks/02-after-install.sql`. Every row of the first result must show `ok = true`. The two
-   results after it must be empty.
-2. Run `rendered/checks/03-trigger-smoke.sql`. It changes nothing (it ends with ROLLBACK). The output must
-   contain `BOARD SMOKE PASSED` and no error.
+1. Run `hasura migrate status --database-name <hasuraDatabase>` and copy the output. All 14 Board
+   versions must show as present in the source and applied to the database.
+2. Run `docs/board/checks/02-after-install.sql` and copy the three results. Every row of the first result
+   must show `ok = true`. Read the second and third result with `docs/board/02-checks.md`. The timer is
+   still off, so queue rows that wait are expected here.
+3. If the Hasura log shows how long each Board migration took, copy those lines into the report.
 
-3. Run `rendered/operations/01-status.sql` and copy its full output into the report. Compare it with "Healthy
-   means" in section 2 of `OPERATIONS.md`.
+Anything else: STOP.
 
-Anything else: copy the output into the report and STOP.
+Then ask the owner: "The install passed its checks. Shall I test the removal on INT now? It removes the
+Board with the 14 `down.sql` files and installs it again, which blocks source writes for about 30 seconds
+once more. It is the only proof that the removal works." Only on a yes:
 
-## Step 11. Roll back and apply again
+1. Do step 2 and step 3 of `docs/board/04-remove.md` exactly as written there. The timer is off already.
+2. Run `hasura migrate status --database-name <hasuraDatabase>`. Exactly the 14 Board versions may show
+   as not applied. If any other migration shows as not applied: STOP, and do not run point 3.
+3. Run `hasura migrate apply --database-name <hasuraDatabase>`. It applies the 14 again. Copy the output.
+4. Repeat points 1 and 2 from the top of this step.
 
-This proves the migrations can be removed cleanly.
+Write into the report whether the test was run, and every output.
 
-1. Roll back the 16 migrations, highest number first, one at a time (standard form:
-   `hasura migrate apply --database-name <DATABASE> --version <VERSION> --type down`).
-2. Run these queries. Expected results: `NULL`, `0`, `0`.
+## Step 14. Turn the maintenance timer on. The owner's yes.
 
-   ```sql
-   SELECT to_regnamespace('board');
-   SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname LIKE 'board\_%';
-   SELECT count(*) FROM pg_class WHERE obj_description(oid, 'pg_class') = 'board source index';
-   ```
+1. Set the switch of this one reality to true for INT only, in the place answer 6 of step 4 names. Show
+   the owner the difference, and after the yes commit and push as in step 12. Finish this step for one
+   reality before you turn on the next.
+2. After the deploy, run the second query of `docs/board/checks/02-after-install.sql` (the queue) twice,
+   one minute apart, and copy both results. The queue is empty, or its `oldest_queued_at` is newer in the
+   second result.
+3. Ask the owner how to read the log of the replicator on INT, if you do not know it. Search it for
+   `board maintenance failed`. There must be no such line since the deploy.
 
-3. Apply the 16 migrations again as in step 9, and repeat step 10.
+A queue that does not move, or such a log line: copy it into the report, look it up in the second table
+of `docs/board/06-problems.md`, and STOP.
 
-Any failure: STOP.
+## Step 15. Clean up
 
-## Step 12. Report
+Ask the owner: "May I delete `board-kit-previous/`, `board-kit/rendered/`, `unpack.mjs` and the two .docx
+files from my working folder? None of them is in a commit." Delete only on a yes.
 
-Write `docs/board-install-report.md` with exactly these sections:
+# Part D. Report
 
-1. **Names.** The table of step 3 and the owner's approval.
-2. **Render report.** The content of `rendered/RENDER_REPORT.md`.
-3. **Preflight.** Both results of step 6.
-4. **Transaction probe.** The command, its output, and the result of the query.
-5. **Apply.** One row per migration: version, name, start, end, duration, result. First apply and second apply.
-6. **Checks.** The full output of both scripts of step 10, after the first and after the second apply.
-7. **Rollback.** The three query results of step 11.
-8. **Stops.** Every STOP you reached: the step, the full error or result, and what you had done before it.
-9. **Questions and answers.** Every question you asked, in the five parts of "How to ask", and the owner's answer
-   word for word. If you asked nothing, write "none".
-10. **Nulls and left-out parts.** The second table of step 3, and for each row the line of `RENDER_REPORT.md` it
-    caused.
-11. **Changes after approval.** Every change to `names.json` after step 3: old value, new value, reason, and the
-    new approval. If there were none, write "none".
-12. **Retries and deviations.** Every retry, and everything you did that these instructions do not describe word
-    for word, with the reason. If there were none, write "none".
-13. **Open jobs.** State that nothing drains the queue and nothing cleans the change log until the owner sets up
-    the two jobs of section 1 of `OPERATIONS.md`, and give the queue and change-log numbers from the last status.
-14. **Files.** Every file you created or changed in the repository.
-15. **Adaptations register.** As "The adaptations register" describes: one table per category in the fixed
-    order, "none" for an empty category, every entry `closed`, or the report says plainly which are not.
+## Step 16. Write the report
 
-Write only what you ran and saw. If you did not run a step, write "not run" and why. Do not summarise an output
-that these instructions tell you to copy. Do not write that something "works" or "is fine" without the output
+Write `docs/board/install-report.md` with exactly these sections. Start it at step 2 and keep it current;
+do not write it from memory at the end.
+
+1. **Summary.** The date, the INT database, the commit ids, and one line: installed and checked, or
+   stopped at step N.
+2. **Names.** The hits and the complete difference of step 2, and the three values added in steps 3 and 4.
+3. **Earlier Board migrations.** The table, the status output and the metadata hits of step 3.
+4. **Render report.** The content of `RENDER_REPORT.md`, and the result of the search of step 5.
+5. **Check before the install.** Both results, from step 6 and from step 10.
+6. **Maintenance timer.** The files changed in the replicator, the outputs of step 8, the owner's approval.
+7. **Removal of the earlier Board.** The way taken in step 10 and why, every command with its complete
+   output, and the query results.
+8. **Deploy.** What step 12 showed: the commit, when the Hasura container ran, any log lines.
+9. **Check after the install.** The outputs of step 13, and of the removal test if it was run.
+10. **Timer on.** The two queue results and the log search of step 14.
+11. **Questions and answers.** Every question in its five parts and the owner's answer word for word.
+12. **Stops, retries and deviations.** Every STOP, every retry, and everything you did that these
+    instructions do not describe word for word, with the reason. If there were none, write "none".
+13. **Files.** Every file you created, changed or deleted in the repository.
+14. **Open points.** Everything the owner still has to decide or do. Always include: which other
+    environments still have to have an earlier Board undone before they receive the commit, and that the
+    timer switches are on for INT only.
+
+Write only what you ran and saw. If you did not run a step, write "not run" and why. Do not summarize an
+output that these instructions tell you to copy. Do not write that something works without the output
 that shows it.
+
+After the owner has read the report, commit it with the owner's yes.
 
 ## Not part of this task
 
-Do not add Hasura metadata for the Board tables. Do not change the application. Do not build or schedule a queue
-worker or a cleanup job. Do not change the job that replaces the source tables. The owner handles these
-separately. Draining the queue, cleaning the change log, rebuilding, removing and re-installing by hand are
-described in `OPERATIONS.md`; do each of them only when the owner asks for it.
+Do not add Hasura metadata for the Board tables. Do not change the replicator beyond step 8. Do not install
+anything in another environment. Do not change how the replicator fills the source tables. Later work on the Board
+follows the documents in `docs/board/`: `03-change-a-migration.md` for a change, `04-remove.md` for a
+removal, `06-problems.md` when something fails. Each is done only when the owner asks for it.

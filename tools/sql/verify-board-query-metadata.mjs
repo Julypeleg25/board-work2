@@ -113,13 +113,20 @@ const filterCases = [
   { method: ['metadata', null] },
   { coordinationStatus: ['metadata', null] },
   { huntStatus: ['metadata', null] },
-  { polygons: [[{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }]] },
+  {
+    polygons: [
+      [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 0, y: 1 },
+      ],
+    ],
+  },
   { onlyExistingSites: true },
-  { mooseCode: ['metadata'] },
   { mooseCodes: ['metadata'] },
   { hasPartner: true },
   { hasPartner: false },
-  ...Object.values(BlockedState).map((blockedState) => ({ isBlocked: [blockedState] })),
+  ...Object.values(BlockedState).map((blockedState) => ({ isPrevented: [blockedState] })),
   { wolfFilter: ['metadata'] },
   { hawkFilter: ['metadata'] },
   { boarFilter: ['metadata'] },
@@ -133,7 +140,11 @@ for (const rawFilters of filterCases) {
     getCountDependencies(countQuery).flatFields,
     `${context} (count)`,
   );
-  const boardQuery = { ...countQuery, groupBy: [], sort: { field: SortOption.EAGLE_ID, direction: SortDirection.ASC } };
+  const boardQuery = {
+    ...countQuery,
+    groupBy: [],
+    sort: { field: SortOption.EAGLE_ID, direction: SortDirection.ASC },
+  };
   requireCoverage(
     buildBoardStatement(boardQuery, expandedPresetSelection).sql,
     getBoardDependencies(boardQuery).flatFields,
@@ -146,7 +157,12 @@ for (const rawFilters of filterCases) {
 const flatFields = new Set(Object.values(FLAT_FIELD));
 // Column definitions of board.eagle_row, split at top-level commas (geometry(Point, 4326) has one inside).
 const tableDefinition = withoutComments(
-  sliceBetween(tableSql, 'CREATE TABLE IF NOT EXISTS board.eagle_row (', '\n)\nWITH (fillfactor', 'board.eagle_row'),
+  sliceBetween(
+    tableSql,
+    'CREATE TABLE IF NOT EXISTS board.eagle_row (',
+    '\n)\nWITH (fillfactor',
+    'board.eagle_row',
+  ),
 );
 const physicalColumns = new Set();
 let depth = 0;
@@ -162,6 +178,10 @@ for (const character of `${tableDefinition},`) {
     definition += character;
   }
 }
+// updated_at records when the flat row was last written. It is not flat data: no query reads it and
+// board.changed_fields leaves it out, so it never causes a write or a change-log row.
+if (!physicalColumns.delete('updated_at'))
+  throw new Error('board.eagle_row (file 10) has no updated_at column');
 requireSameSet(physicalColumns, flatFields, 'board.eagle_row (file 10) compared with FLAT_FIELD:');
 
 const insertColumns = new Set(
@@ -174,8 +194,12 @@ requireSameSet(insertColumns, flatFields, 'sync_eagle_rows upsert columns compar
 const conflictKey = new Set(['eagle_id']);
 const assignedColumns = new Set(
   [
-    ...sliceBetween(rowSyncSql, 'ON CONFLICT (eagle_id) DO UPDATE SET', 'WHERE board_row', 'upsert SET')
-      .matchAll(/\b([a-z_][a-z0-9_]*) = EXCLUDED\.\1\b/g),
+    ...sliceBetween(
+      rowSyncSql,
+      'ON CONFLICT (eagle_id) DO UPDATE SET',
+      "WHERE board.changed_fields(board_row, EXCLUDED) <> '{}'",
+      'upsert SET',
+    ).matchAll(/\b([a-z_][a-z0-9_]*) = EXCLUDED\.\1\b/g),
   ].map((match) => match[1]),
 );
 requireSameSet(
@@ -203,16 +227,26 @@ const eagleTriggerSql = sliceBetween(
   'board.on_eagle_change',
 );
 const watchedEagleColumns = new Set(
-  [...eagleTriggerSql.matchAll(/old_row\."?([A-Za-z_][A-Za-z0-9_]*)"? IS DISTINCT FROM/g)].map((match) => match[1]),
+  [...eagleTriggerSql.matchAll(/old_row\."?([A-Za-z_][A-Za-z0-9_]*)"? IS DISTINCT FROM/g)].map(
+    (match) => match[1],
+  ),
 );
-const sourceRowsSql = sliceBetween(rowSyncSql, 'WITH source_rows AS (', 'FROM herd.eagle AS source_row', 'source_rows');
+const sourceRowsSql = sliceBetween(
+  rowSyncSql,
+  'WITH source_rows AS (',
+  'FROM herd.eagle AS source_row',
+  'source_rows',
+);
 const readEagleColumns = new Set([
   ...[...sourceRowsSql.matchAll(/source_row\."?([A-Za-z_][A-Za-z0-9_]*)"?/g)].map((match) => match[1]),
-  ...[...EAGLE_ENTITY_DATA_SQL.matchAll(/\beagle_row\."?([A-Za-z_][A-Za-z0-9_]*)"?/g)].map((match) => match[1]),
+  ...[...EAGLE_ENTITY_DATA_SQL.matchAll(/\beagle_row\."?([A-Za-z_][A-Za-z0-9_]*)"?/g)].map(
+    (match) => match[1],
+  ),
 ]);
 readEagleColumns.delete('id'); // an id change is an insert plus a delete for the trigger
 for (const column of readEagleColumns) {
-  if (!watchedEagleColumns.has(column)) throw new Error(`board.on_eagle_change does not watch herd.eagle.${column}`);
+  if (!watchedEagleColumns.has(column))
+    throw new Error(`board.on_eagle_change does not watch herd.eagle.${column}`);
 }
 
 process.stdout.write(

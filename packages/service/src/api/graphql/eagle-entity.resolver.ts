@@ -27,10 +27,8 @@ export class EagleEntityResolver {
 
     if (!eagleIds.length) return [];
 
-    return this.databaseQueryFetcher.fetchQueryResult(
-      'eaglesByIds',
-      (transaction) => this.entityRepository.fetchEaglesByIds(eagleIds, transaction),
-      { requiredWalPosition: this.entityVersionSubscriptions.getLatestVersionWalPosition() },
+    return this.databaseQueryFetcher.fetchQueryResult('eaglesByIds', (transaction) =>
+      this.entityRepository.fetchEaglesByIds(eagleIds, transaction),
     );
   }
 

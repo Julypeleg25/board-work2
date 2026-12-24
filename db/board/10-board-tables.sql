@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS board.eagle_row (
   trail_step text, role_and_step text, tether_status text, tangle_reason text, clan text,
   chosen_wolves_status text, fang text, tangle text, hunt_status text,
   approval_a text, approval_b text, approval_c text, method text, coordination_status text, remark text,
-  moose_is_blocked    text,
+  moose_is_prevented  text,
   moose_code          text,
 
   fox_name            text,
@@ -43,7 +43,9 @@ CREATE TABLE IF NOT EXISTS board.eagle_row (
   hornet_trumpets     text[]      NOT NULL DEFAULT '{}',
   elephant_call_signs text[]      NOT NULL DEFAULT '{}',
 
-  moose_location      geometry(Point, 4326)
+  moose_location      geometry(Point, 4326),
+
+  updated_at          timestamptz NOT NULL DEFAULT clock_timestamp()
 )
 WITH (fillfactor = 90);
 
@@ -68,8 +70,12 @@ CREATE INDEX IF NOT EXISTS change_log_changed_at ON board.change_log (changed_at
 CREATE TABLE IF NOT EXISTS board.eagle_sync_queue (
   id        bigserial   PRIMARY KEY,
   eagle_id  text        NOT NULL,
-  queued_at timestamptz NOT NULL DEFAULT now(),
-  failed_attempts int   NOT NULL DEFAULT 0
+  queue_reason text     NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  failed_attempts int   NOT NULL DEFAULT 0,
+  CONSTRAINT eagle_sync_queue_reason_is_known
+    CHECK (queue_reason IN ('large_statement', 'eagle_locked', 'sync_failed', 'change_log_failed'))
 );
 COMMENT ON COLUMN board.eagle_sync_queue.failed_attempts IS
   'Failed attempts by board.sync_queued_eagles() only. A row queued because its inline sync failed starts at 0.';

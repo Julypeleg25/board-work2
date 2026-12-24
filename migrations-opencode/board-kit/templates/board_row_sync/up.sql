@@ -1,5 +1,3 @@
-SET LOCAL lock_timeout = '5s';
-
 CREATE OR REPLACE FUNCTION board.selection_keys(
   fox text, owl text, boar text, otter text, wolves text[], hawks text[], elephants text[], eagle text)
 RETURNS text[] LANGUAGE sql IMMUTABLE AS $$
@@ -50,7 +48,7 @@ LANGUAGE sql IMMUTABLE AS $$
     CASE WHEN old_row.moose_exists         IS DISTINCT FROM new_row.moose_exists         THEN 'moose_exists' END,
     CASE WHEN old_row.moose_has_partner    IS DISTINCT FROM new_row.moose_has_partner    THEN 'moose_has_partner' END,
     CASE WHEN old_row.moose_id             IS DISTINCT FROM new_row.moose_id             THEN 'moose_id' END,
-    CASE WHEN old_row.moose_is_blocked     IS DISTINCT FROM new_row.moose_is_blocked     THEN 'moose_is_blocked' END,
+    CASE WHEN old_row.moose_is_prevented   IS DISTINCT FROM new_row.moose_is_prevented   THEN 'moose_is_prevented' END,
     CASE WHEN public.ST_AsEWKB(old_row.moose_location) IS DISTINCT FROM public.ST_AsEWKB(new_row.moose_location) THEN 'moose_location' END,
     CASE WHEN old_row.moose_meadow         IS DISTINCT FROM new_row.moose_meadow         THEN 'moose_meadow' END,
     CASE WHEN old_row.otter_id             IS DISTINCT FROM new_row.otter_id             THEN 'otter_id' END,
@@ -79,10 +77,6 @@ RETURNS int LANGUAGE plpgsql SET jit = off AS $$
 DECLARE
   changed_row_count int;
 BEGIN
-  IF eagle_ids IS NULL THEN
-    RAISE EXCEPTION 'board.write_eagle_rows needs the eagle ids; board.rebuild syncs every eagle'
-      USING ERRCODE='22004';
-  END IF;
   -- Each statement must see the source data committed before it started, including after waiting for a lock.
   IF current_setting('transaction_isolation') <> 'read committed' THEN
     RAISE EXCEPTION 'board.write_eagle_rows must run under READ COMMITTED isolation' USING ERRCODE='25001';
@@ -190,7 +184,7 @@ BEGIN
              source_row.{{i:eagle.method}}                        AS method,
              source_row."{{eagle.coordinationStatus}}"          AS coordination_status,
              source_row.{{i:eagle.remark}}                        AS remark,
-             moose_row."{{moose.isBlocked}}"::text               AS moose_is_blocked,
+             moose_row."{{moose.isPrevented}}"::text             AS moose_is_prevented,
              moose_row.{{i:moose.code}}                            AS moose_code,
              fox_row.{{i:fox.name}}                            AS fox_name,
              fox_row."{{fox.owlCall}}"                       AS owl_call,
@@ -221,7 +215,7 @@ BEGIN
         is_grazing, is_alternative, is_time_critical, trail_step_number, grove_rank, reserve_rank,
         latest_event_at,
         trail_step, role_and_step, tether_status, tangle_reason, clan, chosen_wolves_status, fang, tangle,
-        hunt_status, approval_a, approval_b, approval_c, method, coordination_status, remark, moose_is_blocked, moose_code,
+        hunt_status, approval_a, approval_b, approval_c, method, coordination_status, remark, moose_is_prevented, moose_code,
         fox_name, owl_call, boar_name, moose_meadow, moose_bite_cause, otter_name,
         wolf_names, hawk_names, hornet_trumpets, elephant_call_signs, moose_location)
       SELECT eagle_id, moose_id, fox_id, fox_owl_id, fox_boar_id, otter_id,
@@ -229,7 +223,7 @@ BEGIN
              is_grazing, is_alternative, is_time_critical, trail_step_number, grove_rank, reserve_rank,
              latest_event_at,
              trail_step, role_and_step, tether_status, tangle_reason, clan, chosen_wolves_status, fang, tangle,
-             hunt_status, approval_a, approval_b, approval_c, method, coordination_status, remark, moose_is_blocked, moose_code,
+             hunt_status, approval_a, approval_b, approval_c, method, coordination_status, remark, moose_is_prevented, moose_code,
              fox_name, owl_call, boar_name, moose_meadow, moose_bite_cause, otter_name,
              wolf_names, hawk_names, hornet_trumpets, elephant_call_signs, moose_location
         FROM computed_rows
@@ -248,13 +242,14 @@ BEGIN
         fang = EXCLUDED.fang, tangle = EXCLUDED.tangle, hunt_status = EXCLUDED.hunt_status,
         approval_a = EXCLUDED.approval_a, approval_b = EXCLUDED.approval_b, approval_c = EXCLUDED.approval_c,
         method = EXCLUDED.method, coordination_status = EXCLUDED.coordination_status,
-        remark = EXCLUDED.remark, moose_is_blocked = EXCLUDED.moose_is_blocked, moose_code = EXCLUDED.moose_code,
+        remark = EXCLUDED.remark, moose_is_prevented = EXCLUDED.moose_is_prevented, moose_code = EXCLUDED.moose_code,
         fox_name = EXCLUDED.fox_name, owl_call = EXCLUDED.owl_call, boar_name = EXCLUDED.boar_name,
         moose_meadow = EXCLUDED.moose_meadow, moose_bite_cause = EXCLUDED.moose_bite_cause, otter_name = EXCLUDED.otter_name,
         wolf_names = EXCLUDED.wolf_names, hawk_names = EXCLUDED.hawk_names, hornet_trumpets = EXCLUDED.hornet_trumpets,
-        elephant_call_signs = EXCLUDED.elephant_call_signs, moose_location = EXCLUDED.moose_location
+        elephant_call_signs = EXCLUDED.elephant_call_signs, moose_location = EXCLUDED.moose_location,
+        updated_at = clock_timestamp()
 
-      WHERE board_row IS DISTINCT FROM EXCLUDED
+      WHERE board.changed_fields(board_row, EXCLUDED) <> '{}'
       RETURNING board_row.eagle_id, board_row.fox_id, board_row.fox_owl_id, board_row.fox_boar_id, board_row.otter_id,
                 board_row.wolf_ids, board_row.hawk_ids, board_row.elephant_ids, board_row AS row_data
     ),

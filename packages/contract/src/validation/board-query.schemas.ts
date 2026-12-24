@@ -1,15 +1,19 @@
 import { z as zod } from 'zod';
 import { LIMITS, MAX_SOURCE_ID_CHARACTERS } from './validation.constants';
 import { BlockedState } from '../board-query.constants';
-import { HerdMode, GroupOption, HerdEnvironment, SortDirection, SortOption } from '../board-options.constants';
-
+import {
+  HerdMode,
+  GroupOption,
+  HerdEnvironment,
+  SortDirection,
+  SortOption,
+} from '../board-options.constants';
 
 const herdEnvironmentSchema = zod.union([zod.enum(HerdEnvironment), zod.enum(HerdMode)]);
 
 const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
 
 const postgresInteger = zod.number().int().min(-2_147_483_648).max(2_147_483_647);
-
 
 const groupOptionSchema = zod.enum(GroupOption);
 
@@ -64,7 +68,6 @@ export const eagleBankInputSchema = zod
     presetIds: valueList(idSchema),
     hawkIds: valueList(idSchema),
     wolfIds: valueList(idSchema),
-    elephantIds: valueList(idSchema),
   })
   .transform((input) => {
     return normalizeOptionalFields({
@@ -132,10 +135,9 @@ export const filtersSchema = zod
         `filters.polygons has more than ${LIMITS.maxPolygonCorners} corners`,
       ),
     onlyExistingSites: zod.boolean().nullish(),
-    mooseCode: textList('mooseCode'),
     mooseCodes: textList('mooseCodes'),
     hasPartner: zod.boolean().nullish(),
-    isBlocked: valueList(zod.enum(BlockedState)),
+    isPrevented: valueList(zod.enum(BlockedState)),
     wolfFilter: valueList(idSchema),
     hawkFilter: valueList(idSchema),
     boarFilter: valueList(idSchema),

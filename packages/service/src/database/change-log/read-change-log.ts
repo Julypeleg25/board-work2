@@ -1,29 +1,34 @@
 import type { Knex } from 'knex';
-import { readPrimaryWalPosition } from '../wal/database-wal-state.queries';
+import { readReplayedWalLsnInTransaction } from '../wal/wal-lsn.queries';
 import { toChangeEvent } from './change-event.utils';
-import { readChangeLogPosition, readChangeLogRows } from './change-log.queries';
+import { readChangeLogRows, readOldestRunningTransactionId } from './change-log.queries';
 import type { ChangeLogReadPosition, ChangeLogReadResult } from './read-change-log.types';
 
 export const readChangeLog = async (
   transaction: Knex.Transaction,
   previousReadPosition?: ChangeLogReadPosition,
 ): Promise<ChangeLogReadResult> => {
-  const readPosition = await readChangeLogPosition(transaction);
+  const oldestRunningTransactionId = await readOldestRunningTransactionId(transaction);
+  const changeLogRows = await readChangeLogRows(
+    transaction,
+    previousReadPosition?.oldestRunningTransactionId ?? oldestRunningTransactionId,
+  );
+  const replayedLsn = await readReplayedWalLsnInTransaction(transaction);
 
-  const changeLogRows =
-    !!previousReadPosition && previousReadPosition !== readPosition
-      ? await readChangeLogRows(transaction, previousReadPosition)
-      : [];
-
-  const requiredWalPosition = await readPrimaryWalPosition(transaction);
+  const newChangeLogRows = previousReadPosition
+    ? changeLogRows.filter((row) => !previousReadPosition.readSequences.has(row.sequence))
+    : [];
 
   return {
-    changes: changeLogRows.map(toChangeEvent),
-    changeDetectionDelaySeconds: changeLogRows.reduce(
+    changes: newChangeLogRows.map(toChangeEvent),
+    changeDetectionDelaySeconds: newChangeLogRows.reduce(
       (detectionDelay, row) => Math.max(detectionDelay, row.detection_delay_seconds),
       0,
     ),
-    nextReadPosition: readPosition,
-    requiredWalPosition,
+    nextReadPosition: {
+      oldestRunningTransactionId,
+      readSequences: new Set(changeLogRows.map((row) => row.sequence)),
+    },
+    replayedLsn,
   };
 };

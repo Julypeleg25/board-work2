@@ -810,7 +810,7 @@ This is the actual *standalone reference* mapping extracted from `db/board/10-bo
 | method | text | eagle.method |
 | coordination_status | text | eagle.coordinationStatus |
 | remark | text | eagle.remark |
-| moose_is_blocked | text | moose.isBlocked; verify actual enum/string/null semantics |
+| moose_is_prevented | text | moose.isPrevented; verify actual enum/string/null semantics |
 | moose_code | text | moose.code |
 | fox_name | text | fox.name |
 | owl_call | text | fox.owlCall (not owl.name) |

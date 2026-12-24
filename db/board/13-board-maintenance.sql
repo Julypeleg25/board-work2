@@ -32,7 +32,7 @@ BEGIN
           synced_queue_row_count := synced_queue_row_count + 1;
         EXCEPTION WHEN OTHERS THEN
           RAISE WARNING 'board: queued eagle % could not be synced: %', queue_row.eagle_id, SQLERRM;
-          UPDATE board.eagle_sync_queue SET failed_attempts = failed_attempts + 1 WHERE id = queue_row.id;
+          UPDATE board.eagle_sync_queue SET failed_attempts = failed_attempts + 1, updated_at = clock_timestamp() WHERE id = queue_row.id;
         END;
       END LOOP;
     END;
@@ -49,7 +49,7 @@ BEGIN
       synced_queue_row_count := synced_queue_row_count + 1;
     EXCEPTION WHEN OTHERS THEN
       RAISE WARNING 'board: queued eagle % could not be synced: %', queue_row.eagle_id, SQLERRM;
-      UPDATE board.eagle_sync_queue SET failed_attempts = failed_attempts + 1 WHERE id = queue_row.id;
+      UPDATE board.eagle_sync_queue SET failed_attempts = failed_attempts + 1, updated_at = clock_timestamp() WHERE id = queue_row.id;
     END;
   END LOOP;
   RETURN synced_queue_row_count;
@@ -103,7 +103,7 @@ CREATE OR REPLACE VIEW board.health AS
 SELECT (SELECT count(*) FROM board.trigger_status WHERE NOT ok)  AS triggers_not_always,
        (SELECT count(*) FROM board.eagle_sync_queue)          AS queued_eagles,
        (SELECT count(*) FROM board.eagle_sync_queue WHERE failed_attempts > 0) AS failing_eagles,
-       (SELECT min(queued_at) FROM board.eagle_sync_queue WHERE failed_attempts = 0) AS oldest_queued_at,
+       (SELECT min(created_at) FROM board.eagle_sync_queue WHERE failed_attempts = 0) AS oldest_queued_at,
        (SELECT max(changed_at) FROM board.change_log)            AS last_change_at,
        (SELECT max(sequence) FROM board.change_log)              AS last_change_sequence,
        (SELECT count(*) FROM board.eagle_row)                    AS eagle_rows,

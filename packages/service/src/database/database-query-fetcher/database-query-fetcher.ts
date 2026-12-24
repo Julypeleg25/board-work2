@@ -1,25 +1,21 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Knex } from 'knex';
 import type { Client } from 'pg';
+import { DATABASE_READ_POOL } from '../../app/database.tokens';
+import { SERVICE_SHUTDOWN_SIGNAL } from '../../app/eagles.tokens';
 import { MILLISECONDS_PER_SECOND } from '../../common/time.constants';
 import { readDatabaseWalWaitDurationMetric, queryFetchDurationMetric } from '../../common/metrics/metrics';
 import { getErrorInfo } from '../../common/logging/error-info.utils';
-import type { DatabaseChangeMonitor } from '../change-log/database-change-monitor';
+import { DatabaseChangeMonitor } from '../change-log/database-change-monitor';
 import { withDatabaseConnection } from '../database-connection.utils';
 import {
   DATABASE_READ_ERROR_REASON,
   DatabaseReadError,
   getDatabaseReadErrorReason,
 } from '../database-read.errors';
-import type {
-  DatabaseQueryCallback,
-  DatabaseQueryFetchOptions,
-  DatabaseQueryFetchResult,
-} from './database-query-fetcher.types';
-import { readDatabaseWalPosition, readQueryWalPosition } from '../wal/database-wal-state.queries';
-import { formatLsn, hasReachedWalPosition, getRequiredWalPosition } from '../wal/wal-position.utils';
-import type { WalPosition } from '../wal/wal-position.types';
+import type { DatabaseQueryCallback, DatabaseQueryFetchAttempt } from './database-query-fetcher.types';
+import { readDatabaseWalState, readReplayedWalLsn } from '../wal/wal-lsn.queries';
 import {
   READ_DATABASE_CHECK_RETRY_DELAY_MS,
   WAL_POSITION_RETRY_DELAY_MS,
@@ -28,14 +24,14 @@ import {
 
 const logger = new Logger('DatabaseQueryFetcher');
 
+@Injectable()
 export class DatabaseQueryFetcher {
   private isReadDatabaseAvailable = false;
-  private latestReadWalPosition?: WalPosition;
 
   constructor(
-    private readonly readDatabasePool: Knex,
+    @Inject(DATABASE_READ_POOL) private readonly readDatabasePool: Knex,
     private readonly databaseChangeMonitor: DatabaseChangeMonitor,
-    private readonly shutdownSignal: AbortSignal,
+    @Inject(SERVICE_SHUTDOWN_SIGNAL) private readonly shutdownSignal: AbortSignal,
   ) {}
 
   getIsReadDatabaseAvailable(): boolean {
@@ -45,17 +41,13 @@ export class DatabaseQueryFetcher {
   async updateIsReadDatabaseAvailable(): Promise<void> {
     while (!this.shutdownSignal.aborted) {
       try {
-        const walPosition = await withDatabaseConnection(
+        const replayedLsn = await withDatabaseConnection(
           this.readDatabasePool,
           this.shutdownSignal,
-          readDatabaseWalPosition,
+          readReplayedWalLsn,
         );
         this.isReadDatabaseAvailable = true;
-        logger.log({
-          message: 'Read database is available',
-          walSourceId: walPosition.walSourceId,
-          lsn: formatLsn(walPosition.lsn),
-        });
+        logger.log({ message: 'Read database is available', lsn: replayedLsn });
 
         return;
       } catch (error) {
@@ -76,131 +68,85 @@ export class DatabaseQueryFetcher {
   async fetchQueryResult<TResult>(
     queryName: string,
     queryCallback: DatabaseQueryCallback<TResult>,
-    options: DatabaseQueryFetchOptions = {},
+    callerCancellationSignal?: AbortSignal,
   ): Promise<TResult> {
-    const { queryResult } = await this.fetchQueryResultWithWalPositions(queryName, queryCallback, options);
-
-    return queryResult;
-  }
-
-  async fetchQueryResultWithWalPositions<TResult>(
-    queryName: string,
-    queryCallback: DatabaseQueryCallback<TResult>,
-    options: DatabaseQueryFetchOptions = {},
-  ): Promise<DatabaseQueryFetchResult<TResult>> {
     const recordFetchDuration = queryFetchDurationMetric.startTimer({ query: queryName });
-
-    try {
-      const fetchResult = await this.fetchAtRequiredWalPosition(queryCallback, options);
-      recordFetchDuration({ status: 'ok' });
-
-      return fetchResult;
-    } catch (error) {
-      recordFetchDuration({ status: getDatabaseReadErrorReason(error) ?? 'error' });
-      throw error;
-    }
-  }
-
-  private async fetchAtRequiredWalPosition<TResult>(
-    queryCallback: DatabaseQueryCallback<TResult>,
-    options: DatabaseQueryFetchOptions,
-  ): Promise<DatabaseQueryFetchResult<TResult>> {
-    const cancellationSignal = options.cancellationSignal
-      ? AbortSignal.any([options.cancellationSignal, this.shutdownSignal])
+    const cancellationSignal = callerCancellationSignal
+      ? AbortSignal.any([callerCancellationSignal, this.shutdownSignal])
       : this.shutdownSignal;
 
     try {
-      const requiredWalPosition = getRequiredWalPosition(
-        options.requiredWalPosition,
-        this.databaseChangeMonitor.getLastNotifiedWalPosition()!,
-      );
+      const queryResult = await this.fetchAfterLatestChangeIsReplayed(queryCallback, cancellationSignal);
+      recordFetchDuration({ status: 'ok' });
 
-      const walWaitStartedAt = performance.now();
-      let walWaitDurationSeconds = 0;
-
-      for (;;) {
-        const fetchResult = await this.fetchIfWalPositionReached(
-          queryCallback,
-          requiredWalPosition,
-          cancellationSignal,
-        );
-        if (fetchResult) {
-          readDatabaseWalWaitDurationMetric.observe(walWaitDurationSeconds);
-
-          return fetchResult;
-        }
-        if (performance.now() - walWaitStartedAt >= WAL_POSITION_RETRY_TIMEOUT_MS) break;
-
-        await delay(WAL_POSITION_RETRY_DELAY_MS, undefined, { signal: cancellationSignal });
-        walWaitDurationSeconds = (performance.now() - walWaitStartedAt) / MILLISECONDS_PER_SECOND;
-      }
-
-      throw new DatabaseReadError(
-        DATABASE_READ_ERROR_REASON.READ_DATABASE_LAGGING,
-        'Read database did not reach the required WAL position in time',
-        {
-          details: {
-            requiredLsn: formatLsn(requiredWalPosition.lsn),
-            latestReadLsn: formatLsn(this.latestReadWalPosition!.lsn),
-            waitedMs: WAL_POSITION_RETRY_TIMEOUT_MS,
-          },
-        },
-      );
+      return queryResult;
     } catch (error) {
-      if (cancellationSignal.aborted) {
-        throw new DatabaseReadError(DATABASE_READ_ERROR_REASON.READ_CANCELLED, 'Database read cancelled', {
-          cause: error,
-        });
-      }
+      const readError = cancellationSignal.aborted
+        ? new DatabaseReadError(DATABASE_READ_ERROR_REASON.READ_CANCELLED, 'Database read cancelled', {
+            cause: error,
+          })
+        : error;
 
-      throw error;
+      recordFetchDuration({ status: getDatabaseReadErrorReason(readError) ?? 'error' });
+      throw readError;
     }
   }
 
-  private async fetchIfWalPositionReached<TResult>(
+  private async fetchAfterLatestChangeIsReplayed<TResult>(
     queryCallback: DatabaseQueryCallback<TResult>,
-    requiredWalPosition: WalPosition,
     cancellationSignal: AbortSignal,
-  ): Promise<DatabaseQueryFetchResult<TResult> | undefined> {
-    const fetchResult = await withDatabaseConnection(
-      this.readDatabasePool,
-      cancellationSignal,
-      (connection) => this.checkWalPositionAndFetch(connection, queryCallback, requiredWalPosition),
-    );
-    cancellationSignal.throwIfAborted();
+  ): Promise<TResult> {
+    const requiredLsn = this.databaseChangeMonitor.getLatestChangeLsn()!;
+    const walWaitStartedAt = performance.now();
+    let walWaitDurationSeconds = 0;
 
-    return fetchResult;
+    for (;;) {
+      const fetchAttempt = await withDatabaseConnection(
+        this.readDatabasePool,
+        cancellationSignal,
+        (connection) => this.fetchIfRequiredLsnIsReplayed(connection, queryCallback, requiredLsn),
+      );
+      cancellationSignal.throwIfAborted();
+
+      if (fetchAttempt.isFetched) {
+        readDatabaseWalWaitDurationMetric.observe(walWaitDurationSeconds);
+
+        return fetchAttempt.queryResult;
+      }
+      if (performance.now() - walWaitStartedAt >= WAL_POSITION_RETRY_TIMEOUT_MS) {
+        throw new DatabaseReadError(
+          DATABASE_READ_ERROR_REASON.READ_DATABASE_LAGGING,
+          'Read database did not replay the latest change in time',
+          {
+            details: {
+              requiredLsn,
+              replayedLsn: fetchAttempt.replayedLsn,
+              waitedMs: WAL_POSITION_RETRY_TIMEOUT_MS,
+            },
+          },
+        );
+      }
+
+      await delay(WAL_POSITION_RETRY_DELAY_MS, undefined, { signal: cancellationSignal });
+      walWaitDurationSeconds = (performance.now() - walWaitStartedAt) / MILLISECONDS_PER_SECOND;
+    }
   }
 
-  private async checkWalPositionAndFetch<TResult>(
+  private async fetchIfRequiredLsnIsReplayed<TResult>(
     connection: Client,
     queryCallback: DatabaseQueryCallback<TResult>,
-    requiredWalPosition: WalPosition,
-  ): Promise<DatabaseQueryFetchResult<TResult> | undefined> {
-    const readWalPosition = await readDatabaseWalPosition(connection);
+    requiredLsn: string,
+  ): Promise<DatabaseQueryFetchAttempt<TResult>> {
+    const { replayedLsn, isRequiredLsnReplayed } = await readDatabaseWalState(connection, requiredLsn);
 
-    this.latestReadWalPosition = readWalPosition;
-    this.throwIfWalSourceChanged(readWalPosition.walSourceId);
+    if (!isRequiredLsnReplayed) return { isFetched: false, replayedLsn };
 
-    if (!hasReachedWalPosition(readWalPosition, requiredWalPosition)) return undefined;
+    const queryResult = await this.readDatabasePool.transaction(queryCallback, {
+      isolationLevel: 'repeatable read',
+      readOnly: true,
+      connection,
+    });
 
-    return this.readDatabasePool.transaction(
-      async (transaction) => {
-        const queryWalPosition = await readQueryWalPosition(transaction, readWalPosition.walSourceId);
-        const queryResult = await queryCallback(transaction);
-
-        return { queryResult, readWalPosition, queryWalPosition };
-      },
-      { isolationLevel: 'repeatable read', readOnly: true, connection },
-    );
-  }
-
-  private throwIfWalSourceChanged(walSourceId: string): void {
-    if (!this.databaseChangeMonitor.isCurrentWalSource(walSourceId)) {
-      throw new DatabaseReadError(
-        DATABASE_READ_ERROR_REASON.DATABASE_SOURCE_CHANGED,
-        'Database WAL history is not current',
-      );
-    }
+    return { isFetched: true, queryResult };
   }
 }

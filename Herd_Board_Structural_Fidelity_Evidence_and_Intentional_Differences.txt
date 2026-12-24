@@ -162,7 +162,7 @@ These labels were extracted from only the lab-side columns of the historical dic
 - moose.biteCause: FUNCTIONAL
 - moose.location: DIRECT
 - moose.hasPartner: DIRECT
-- moose.isBlocked: FUNCTIONAL
+- moose.isPrevented: FUNCTIONAL
 - moose.isRestricted: DIRECT
 - moose.essenceId: DIRECT
 - otter.name: DIRECT
@@ -254,7 +254,7 @@ column board.eagle_row #033 approval_c type=text
 column board.eagle_row #034 method type=text
 column board.eagle_row #035 coordination_status type=text
 column board.eagle_row #036 remark type=text
-column board.eagle_row #037 moose_is_blocked type=text
+column board.eagle_row #037 moose_is_prevented type=text
 column board.eagle_row #038 moose_code type=text
 column board.eagle_row #039 fox_name type=text
 column board.eagle_row #040 owl_call type=text
@@ -490,7 +490,7 @@ column herd.moose #002 meadow type=character varying(255)
 column herd.moose #003 biteCause type=character varying(255)
 column herd.moose #004 code type=character varying(255)
 column herd.moose #005 hasPartner type=boolean
-column herd.moose #006 isBlocked type=character varying(255)
+column herd.moose #006 isPrevented type=character varying(255)
 column herd.moose #007 isRestricted type=boolean
 column herd.moose #008 essenceId type=character varying(255)
 column herd.moose #009 location type=geometry(Point,4326)

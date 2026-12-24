@@ -71,6 +71,12 @@ export class BoardComponent {
   readonly selectionChanged = output<string[]>();
   readonly detailRequested = output<string>();
   protected readonly mode = signal<'cards' | 'table'>('cards');
+  protected readonly optionStateLabels: Readonly<Record<string, string>> = {
+    LOADING: 'Loading…',
+    READY: 'Up to date',
+    STALE: 'Refreshing…',
+    FAILED: 'Could not load',
+  };
   protected readonly contextId = signal<string | null>(null);
   protected readonly filterOpen = signal(false);
   protected readonly groupLabels = GROUP_OPTION_LABELS;

@@ -1,6 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Knex } from 'knex';
+import { DATABASE_CHANGE_MONITOR_POOL } from '../../app/database.tokens';
+import { SERVICE_SHUTDOWN_SIGNAL } from '../../app/eagles.tokens';
 import { getErrorInfo } from '../../common/logging/error-info.utils';
 import {
   databaseChangeCountMetric,
@@ -8,10 +10,6 @@ import {
   databaseChangePollCountMetric,
   databaseChangePollDurationMetric,
 } from '../../common/metrics/metrics';
-import { DATABASE_READ_ERROR_REASON, DatabaseReadError } from '../database-read.errors';
-import type { WalPosition } from '../wal/wal-position.types';
-import { formatLsn } from '../wal/wal-position.utils';
-import type { DatabaseChangeNotification } from './change-event.types';
 import {
   CHANGE_POLL_STATUS,
   POLL_INTERVAL_MS,
@@ -23,19 +21,18 @@ import type { ChangeLogReadPosition } from './read-change-log.types';
 
 const logger = new Logger('DatabaseChangeMonitor');
 
+@Injectable()
 export class DatabaseChangeMonitor {
   private listeners!: DatabaseChangeMonitorListeners;
   private pollingLoopPromise?: Promise<void>;
 
   private readPosition?: ChangeLogReadPosition;
-  private lastNotifiedWalPosition?: WalPosition;
-  private walSourceId?: string;
-  private walSourceChanged = false;
+  private latestChangeLsn?: string;
   private isPollingAvailable = false;
 
   constructor(
-    private readonly database: Knex,
-    private readonly shutdownSignal: AbortSignal,
+    @Inject(DATABASE_CHANGE_MONITOR_POOL) private readonly changeMonitorDatabasePool: Knex,
+    @Inject(SERVICE_SHUTDOWN_SIGNAL) private readonly shutdownSignal: AbortSignal,
   ) {}
 
   start(listeners: DatabaseChangeMonitorListeners): void {
@@ -51,24 +48,16 @@ export class DatabaseChangeMonitor {
     return this.isPollingAvailable;
   }
 
-  isCurrentWalSource(walSourceId: string): boolean {
-    return !this.walSourceChanged && this.walSourceId === walSourceId;
-  }
-
-  hasWalSourceChanged(): boolean {
-    return this.walSourceChanged;
-  }
-
   isReady(): boolean {
-    return !this.walSourceChanged && this.readPosition !== undefined;
+    return this.readPosition !== undefined;
   }
 
-  getLastNotifiedWalPosition(): WalPosition | undefined {
-    return this.lastNotifiedWalPosition;
+  getLatestChangeLsn(): string | undefined {
+    return this.latestChangeLsn;
   }
 
   private async runPollingLoop(): Promise<void> {
-    while (!this.shutdownSignal.aborted && !this.walSourceChanged) {
+    while (!this.shutdownSignal.aborted) {
       const finishPollTimer = databaseChangePollDurationMetric.startTimer();
       let pollDelayMs = POLL_INTERVAL_MS;
 
@@ -95,49 +84,27 @@ export class DatabaseChangeMonitor {
   }
 
   private async pollChanges(): Promise<void> {
-    const changeLogReadResult = await this.database.transaction(
-      (transaction) => readChangeLog(transaction, this.readPosition),
-      { isolationLevel: 'repeatable read', readOnly: true },
-    );
-
-    const databaseWalSourceId = changeLogReadResult.requiredWalPosition.walSourceId;
-
-    if (this.walSourceId !== undefined && databaseWalSourceId !== this.walSourceId) {
-      this.walSourceChanged = true;
-      throw new DatabaseReadError(
-        DATABASE_READ_ERROR_REASON.DATABASE_SOURCE_CHANGED,
-        'Database WAL history changed; service restart required',
-        { details: { previousWalSourceId: this.walSourceId, currentWalSourceId: databaseWalSourceId } },
+    const { changes, changeDetectionDelaySeconds, nextReadPosition, replayedLsn } =
+      await this.changeMonitorDatabasePool.transaction(
+        (transaction) => readChangeLog(transaction, this.readPosition),
+        { isolationLevel: 'repeatable read', readOnly: true },
       );
+
+    if (changes.length > 0) {
+      this.latestChangeLsn = replayedLsn;
+      this.listeners.onDatabaseChanges({ changes });
+
+      databaseChangeCountMetric.inc(changes.length);
+      databaseChangeDetectionDelayMetric.observe(changeDetectionDelaySeconds);
     }
 
-    this.walSourceId ??= databaseWalSourceId;
-
-    if (changeLogReadResult.changes.length > 0) {
-      const notification: DatabaseChangeNotification = {
-        changes: changeLogReadResult.changes,
-        requiredWalPosition: changeLogReadResult.requiredWalPosition,
-      };
-
-      this.listeners.onDatabaseChanges(notification);
-
-      databaseChangeCountMetric.inc(changeLogReadResult.changes.length);
-      databaseChangeDetectionDelayMetric.observe(changeLogReadResult.changeDetectionDelaySeconds);
-    }
-    if (changeLogReadResult.changes.length > 0 || !this.lastNotifiedWalPosition) {
-      this.lastNotifiedWalPosition = changeLogReadResult.requiredWalPosition;
-    }
+    this.latestChangeLsn ??= replayedLsn;
 
     if (this.readPosition === undefined) {
-      logger.log({
-        message: 'Database change polling started',
-        walSourceId: databaseWalSourceId,
-        lsn: formatLsn(changeLogReadResult.requiredWalPosition.lsn),
-        pollIntervalMs: POLL_INTERVAL_MS,
-      });
+      logger.log({ message: 'Database change polling started', lsn: replayedLsn, pollIntervalMs: POLL_INTERVAL_MS });
     }
 
-    this.readPosition = changeLogReadResult.nextReadPosition;
+    this.readPosition = nextReadPosition;
     this.updatePollingAvailability(true);
   }
 

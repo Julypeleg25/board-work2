@@ -1,3 +1,4 @@
+import type { BoardQueryFetchResult, ExpandedPresetSelection } from '../query/board-query.types';
 import type { SharedQueryOptions } from './shared-query.types';
 
 export interface SharedQueryCounts {
@@ -7,7 +8,9 @@ export interface SharedQueryCounts {
 
 export interface SharedQueryDefinition<TQueryResult> extends Pick<
   SharedQueryOptions<TQueryResult>,
-  'queryDependencies' | 'fetchQueryResult' | 'getResultItemCount'
+  'queryKind' | 'queryDependencies' | 'getResultItemCount'
 > {
-  readonly dependencyKeys: readonly string[];
+  readonly serializedQuery: string;
+  getDependencyKeys(expandedPresetSelection?: ExpandedPresetSelection): readonly string[];
+  fetchQueryResult(signal: AbortSignal): Promise<BoardQueryFetchResult<TQueryResult>>;
 }

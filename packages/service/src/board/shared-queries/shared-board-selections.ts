@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
+import { Injectable } from '@nestjs/common';
 import { normalizeSelection, stringifyWithSortedKeys, type Selection } from '@herd/contract';
 import type { SharedBoardSelection } from './shared-board-selections.types';
 
+@Injectable()
 export class SharedBoardSelections {
   private readonly selectionsByHash = new Map<string, SharedBoardSelection>();
 

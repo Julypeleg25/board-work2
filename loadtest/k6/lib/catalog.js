@@ -29,7 +29,7 @@ const FILTERS = [
   { fang: ['F1', 'F2', 'F3', 'F4'] },
   { groveRankOptions: [1, 2, 3, 4, 5] },
   { clan: 'a' },
-  { isBlocked: ['BLOCKED', 'EMPTY'] },
+  { isPrevented: ['BLOCKED', 'EMPTY'] },
   { policy: false },
 ];
 const SELECTION_KEYS = [

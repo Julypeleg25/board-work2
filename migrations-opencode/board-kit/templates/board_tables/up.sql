@@ -1,6 +1,4 @@
-SET LOCAL lock_timeout = '5s';
-
-CREATE TABLE IF NOT EXISTS board.eagle_row (
+CREATE TABLE board.eagle_row (
 
   eagle_id            text        PRIMARY KEY,
 
@@ -26,7 +24,7 @@ CREATE TABLE IF NOT EXISTS board.eagle_row (
   trail_step text, role_and_step text, tether_status text, tangle_reason text, clan text,
   chosen_wolves_status text, fang text, tangle text, hunt_status text,
   approval_a text, approval_b text, approval_c text, method text, coordination_status text, remark text,
-  moose_is_blocked    text,
+  moose_is_prevented  text,
   moose_code          text,
 
   fox_name            text,
@@ -40,7 +38,11 @@ CREATE TABLE IF NOT EXISTS board.eagle_row (
   hornet_trumpets     text[]      NOT NULL DEFAULT '{}',
   elephant_call_signs text[]      NOT NULL DEFAULT '{}',
 
-  moose_location      geometry(Point, 4326)
+  moose_location      geometry(Point, 4326),
+
+  -- When the flat row was last written with a different value. Not part of the flat data: board.changed_fields()
+  -- leaves it out, so it never causes a write or a change-log row by itself.
+  updated_at          timestamptz NOT NULL DEFAULT clock_timestamp()
 )
 WITH (fillfactor = 90);
 
@@ -48,7 +50,7 @@ COMMENT ON TABLE board.eagle_row IS
   'Flat board read model: one row per eagle, all joins resolved. Written only by board.sync_eagle_rows().';
 
 
-CREATE TABLE IF NOT EXISTS board.change_log (
+CREATE TABLE board.change_log (
   sequence       bigserial   PRIMARY KEY,
   kind           smallint    NOT NULL,
   eagle_id       text        NOT NULL,
@@ -59,30 +61,24 @@ CREATE TABLE IF NOT EXISTS board.change_log (
   changed_at     timestamptz NOT NULL DEFAULT clock_timestamp(),
   impact         smallint    NOT NULL DEFAULT 3,
   changed_fields     text[],
-  source_table       text,
-  -- The codes every deployed service version can decode; a row outside them would stop change polling.
-  CONSTRAINT change_log_kind_is_known      CHECK (kind IN (0, 2, 3)),
-  CONSTRAINT change_log_operation_is_known CHECK (operation IN ('U', 'D')),
-  CONSTRAINT change_log_impact_is_known    CHECK (impact BETWEEN 1 AND 7)
+  source_table       text
 );
 
-CREATE TABLE IF NOT EXISTS board.eagle_sync_queue (
+CREATE TABLE board.eagle_sync_queue (
   id        bigserial   PRIMARY KEY,
   eagle_id  text        NOT NULL,
+  -- Why the eagle was not synced inside the source transaction. See board.sync_or_queue_eagles().
+  queue_reason text     NOT NULL,
   -- When the row was written, not when the source transaction started. It becomes visible only at commit.
-  queued_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  -- When the row last changed: equal to created_at until the queue worker fails on it.
+  updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   failed_attempts int   NOT NULL DEFAULT 0,
   retry_at  timestamptz
 );
+COMMENT ON COLUMN board.eagle_sync_queue.queue_reason IS
+  'large_statement: one statement changed more eagles than board.inline_limit(). eagle_locked: another transaction was syncing the eagle. sync_failed: the inline sync raised an error.';
 COMMENT ON COLUMN board.eagle_sync_queue.failed_attempts IS
   'Failed attempts by the queue worker only. A row queued because its inline sync failed starts at 0.';
 COMMENT ON COLUMN board.eagle_sync_queue.retry_at IS
   'Earliest next attempt after a failure; NULL for a row that never failed. See board.defer_queue_rows().';
-
-CREATE TABLE IF NOT EXISTS board.install_state (
-  only_row                   boolean PRIMARY KEY DEFAULT true CHECK (only_row),
-  initial_build_completed_at timestamptz
-);
-COMMENT ON TABLE board.install_state IS
-  'Set once board.eagle_row is filled, indexed and checked; the service is not ready before it.';
-INSERT INTO board.install_state(only_row) VALUES (true) ON CONFLICT DO NOTHING;

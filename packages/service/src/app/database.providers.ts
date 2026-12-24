@@ -10,12 +10,17 @@ import {
 } from '../database/database-pool.constants';
 import { SYNC_STATEMENT_TIMEOUT_MS } from '../database/eagle-row-sync/eagle-row-sync.constants';
 import { DATABASE_CHANGE_MONITOR_POOL, DATABASE_READ_POOL, DATABASE_WRITE_POOL } from './database.tokens';
-import { SERVICE_SHUTDOWN_CONTROLLER } from './eagles.tokens';
+import { SERVICE_SHUTDOWN_CONTROLLER, SERVICE_SHUTDOWN_SIGNAL } from './eagles.tokens';
 
 export const DATABASE_PROVIDERS: Provider[] = [
   {
     provide: SERVICE_SHUTDOWN_CONTROLLER,
     useFactory: () => new AbortController(),
+  },
+  {
+    provide: SERVICE_SHUTDOWN_SIGNAL,
+    inject: [SERVICE_SHUTDOWN_CONTROLLER],
+    useFactory: (serviceShutdownController: AbortController) => serviceShutdownController.signal,
   },
   {
     provide: DATABASE_READ_POOL,
@@ -31,28 +36,28 @@ export const DATABASE_PROVIDERS: Provider[] = [
   },
   {
     provide: DATABASE_CHANGE_MONITOR_POOL,
-    inject: [SERVICE_CONFIG, SERVICE_SHUTDOWN_CONTROLLER],
-    useFactory: ({ database }: ServiceConfig, serviceShutdownController: AbortController) =>
+    inject: [SERVICE_CONFIG, SERVICE_SHUTDOWN_SIGNAL],
+    useFactory: ({ database }: ServiceConfig, shutdownSignal: AbortSignal) =>
       createDatabasePool({
-        url: database.primaryUrl,
+        url: database.readUrl,
         maxConnections: MAX_CHANGE_MONITOR_CONNECTIONS,
         acquireTimeoutMs: database.acquireTimeoutMs,
         statementTimeoutMs: CHANGE_MONITOR_STATEMENT_TIMEOUT_MS,
         applicationName: DATABASE_POOL_NAMES.CHANGE_MONITOR,
-        shutdownSignal: serviceShutdownController.signal,
+        shutdownSignal,
       }),
   },
   {
     provide: DATABASE_WRITE_POOL,
-    inject: [SERVICE_CONFIG, SERVICE_SHUTDOWN_CONTROLLER],
-    useFactory: ({ database }: ServiceConfig, serviceShutdownController: AbortController) =>
+    inject: [SERVICE_CONFIG, SERVICE_SHUTDOWN_SIGNAL],
+    useFactory: ({ database }: ServiceConfig, shutdownSignal: AbortSignal) =>
       createDatabasePool({
         url: database.primaryUrl,
         maxConnections: MAX_WRITE_CONNECTIONS,
         acquireTimeoutMs: database.acquireTimeoutMs,
         statementTimeoutMs: SYNC_STATEMENT_TIMEOUT_MS,
         applicationName: DATABASE_POOL_NAMES.WRITE,
-        shutdownSignal: serviceShutdownController.signal,
+        shutdownSignal,
       }),
   },
 ];
