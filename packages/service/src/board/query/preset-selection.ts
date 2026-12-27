@@ -19,9 +19,11 @@ export const fetchPresetSelection = async (
 ): Promise<ExpandedPresetSelection> => {
   if (!presetIds?.length) return EMPTY_EXPANDED_PRESET_SELECTION;
 
-  const { rows } = await transaction.raw<{ rows: [ExpandedPresetSelection] }>(FETCH_PRESET_SELECTION_SQL, [
+  const {
+    rows: [presetSelection],
+  } = await transaction.raw<{ rows: [ExpandedPresetSelection] }>(FETCH_PRESET_SELECTION_SQL, [
     asKnexBinding(presetIds),
   ]);
 
-  return rows[0];
+  return presetSelection;
 };

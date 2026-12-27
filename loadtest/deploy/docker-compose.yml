@@ -24,7 +24,7 @@ services:
       PORT: 3000
       NODE_OPTIONS: ${HERD_NODE_OPTIONS:---max-old-space-size=350}
       HERD_PG_URL: ${HERD_PG_URL:?set HERD_PG_URL to the standby}
-      HERD_PG_POOL_MAX: ${HERD_PG_POOL_MAX:-8}
+      HERD_PG_MAX_CONNECTIONS: ${HERD_PG_MAX_CONNECTIONS:-8}
       HERD_PG_STATEMENT_TIMEOUT_MS: ${HERD_PG_STATEMENT_TIMEOUT_MS:-60000}
       HERD_PG_ACQUIRE_TIMEOUT_MS: ${HERD_PG_ACQUIRE_TIMEOUT_MS:-60000}
       TZ: UTC
@@ -43,5 +43,5 @@ services:
 
 networks:
   lab:
-    name: ${HERD_DATABASE_NETWORK:-herd-cluster-net}
+    name: ${HERD_DATABASE_NETWORK:-herd-standalone-cluster-net}
     external: true

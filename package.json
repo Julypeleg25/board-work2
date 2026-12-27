@@ -10,12 +10,13 @@
     "packages/web"
   ],
   "scripts": {
-    "build": "tsc -b packages/contract packages/service packages/client && npm run check:query-metadata && node scripts/copy-assets.mjs && npm run build -w @herd/web",
-    "typecheck": "tsc -b packages/contract packages/service packages/client --pretty && tsc -p packages/service/tsconfig.test.json --pretty && npm run check:query-metadata",
+    "build": "npm run build:service && tsc -b packages/client && npm run check:query-metadata && npm run build -w @herd/web",
+    "build:service": "tsc -b packages/contract packages/service && node scripts/copy-assets.mjs",
+    "typecheck": "tsc -b packages/contract packages/service packages/client --pretty && tsc -p packages/contract/tsconfig.test.json --pretty && tsc -p packages/service/tsconfig.test.json --pretty && npm run check:query-metadata",
     "check:query-metadata": "node tools/sql/verify-board-query-metadata.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:integration": "npm run build:service && vitest run --config vitest.integration.config.ts",
     "start:service": "node packages/service/dist/main.js",
     "format": "prettier --write .",
     "db:test:up": "node scripts/database.mjs up",

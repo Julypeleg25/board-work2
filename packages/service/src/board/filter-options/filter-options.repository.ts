@@ -12,8 +12,10 @@ export class FilterOptionsRepository {
     expandedPresetSelection: ExpandedPresetSelection,
   ): Promise<FilterOptions> {
     const statement = buildFilterOptionsStatement(selection, expandedPresetSelection);
-    const { rows } = await transaction.raw<{ rows: [FilterOptions] }>(statement.sql, statement.bindings);
+    const {
+      rows: [filterOptions],
+    } = await transaction.raw<{ rows: [FilterOptions] }>(statement.sql, statement.bindings);
 
-    return rows[0];
+    return filterOptions;
   }
 }

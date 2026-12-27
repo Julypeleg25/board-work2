@@ -1,7 +1,6 @@
 import { GroupOption, SortDirection, SortOption } from '@herd/contract';
 import type { Selection, Sort } from '@herd/contract';
-import { getGroupFields } from './query-dependencies.utils';
-import { FLAT_FIELD, SORT_FIELDS } from './query-dependencies.constants';
+import { FLAT_FIELD, GROUP_FIELDS, SORT_FIELDS } from './query-dependencies.constants';
 import type { SqlParameterBinder } from '../../database/sql-parameters';
 import { SELECTED_GROUP_LABEL_CTE_NAMES } from './board-query.constants';
 
@@ -27,16 +26,15 @@ export const buildGroupValueSql = (
   selection: Selection,
   sql: SqlParameterBinder,
 ): string => {
-  const groupFields = getGroupFields(option, selection);
   switch (option) {
     case GroupOption.WOLF:
       return selection.wolfIds?.length
-        ? buildSelectedGroupNameSql(`eagle_row.${groupFields[0]}`, SELECTED_GROUP_LABEL_CTE_NAMES.WOLF)
-        : buildCombinedGroupNameSql(`eagle_row.${groupFields[0]}`);
+        ? buildSelectedGroupNameSql(`eagle_row.${FLAT_FIELD.WOLF_IDS}`, SELECTED_GROUP_LABEL_CTE_NAMES.WOLF)
+        : buildCombinedGroupNameSql(`eagle_row.${FLAT_FIELD.WOLF_NAMES}`);
     case GroupOption.HAWK:
       return selection.hawkIds?.length
-        ? buildSelectedGroupNameSql(`eagle_row.${groupFields[0]}`, SELECTED_GROUP_LABEL_CTE_NAMES.HAWK)
-        : buildCombinedGroupNameSql(`eagle_row.${groupFields[0]}`);
+        ? buildSelectedGroupNameSql(`eagle_row.${FLAT_FIELD.HAWK_IDS}`, SELECTED_GROUP_LABEL_CTE_NAMES.HAWK)
+        : buildCombinedGroupNameSql(`eagle_row.${FLAT_FIELD.HAWK_NAMES}`);
     case GroupOption.BOAR: {
       const selectedBoarIds = selection.boarIds;
       const boarNameSql = `NULLIF(eagle_row.${FLAT_FIELD.BOAR_NAME}, '')`;
@@ -46,11 +44,15 @@ export const buildGroupValueSql = (
       return `CASE WHEN eagle_row.${FLAT_FIELD.FOX_BOAR_ID} = ANY(${sql.bind(selectedBoarIds)}::text[]) THEN ${boarNameSql} END`;
     }
     case GroupOption.HORNET:
+      return buildCombinedGroupNameSql(`eagle_row.${FLAT_FIELD.HORNET_TRUMPETS}`);
     case GroupOption.ELEPHANT_IDS:
-      return buildCombinedGroupNameSql(`eagle_row.${groupFields[0]}`);
+      return buildCombinedGroupNameSql(`eagle_row.${FLAT_FIELD.ELEPHANT_CALL_SIGNS}`);
     case GroupOption.GROVE_RANK_FILTER:
-      return `eagle_row.${groupFields[0]}::text`;
-    default:
-      return `eagle_row.${groupFields[0]}`;
+      return `eagle_row.${FLAT_FIELD.GROVE_RANK}::text`;
+    default: {
+      const [groupColumn] = GROUP_FIELDS[option];
+
+      return `eagle_row.${groupColumn}`;
+    }
   }
 };

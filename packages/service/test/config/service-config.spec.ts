@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadServiceConfig } from '../../src/config/service-config';
 
-const READ_URL = 'postgresql://reader@standby.test:5432/herd';
+const DATABASE_URL = 'postgresql://reader@database.test:5432/herd';
 
 const CONFIG_VARIABLES = [
   'PORT',
   'HERD_PG_URL',
-  'HERD_PG_POOL_MAX',
+  'HERD_PG_MAX_CONNECTIONS',
   'HERD_PG_STATEMENT_TIMEOUT_MS',
   'HERD_PG_ACQUIRE_TIMEOUT_MS',
 ] as const;
@@ -21,10 +21,10 @@ describe('loadServiceConfig', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it('uses the defaults when only the database URL is set', () => {
-    expect(loadConfigFrom({ HERD_PG_URL: READ_URL })).toEqual({
+    expect(loadConfigFrom({ HERD_PG_URL: DATABASE_URL })).toEqual({
       port: 3000,
       database: {
-        url: READ_URL,
+        url: DATABASE_URL,
         maxConnections: 8,
         acquireTimeoutMs: 10_000,
         statementTimeoutMs: 30_000,
@@ -34,9 +34,9 @@ describe('loadServiceConfig', () => {
 
   it('reads numeric settings from their environment variables', () => {
     const config = loadConfigFrom({
-      HERD_PG_URL: READ_URL,
+      HERD_PG_URL: DATABASE_URL,
       PORT: '8080',
-      HERD_PG_POOL_MAX: '20',
+      HERD_PG_MAX_CONNECTIONS: '20',
       HERD_PG_STATEMENT_TIMEOUT_MS: '5000',
       HERD_PG_ACQUIRE_TIMEOUT_MS: '1500',
     });
@@ -54,9 +54,9 @@ describe('loadServiceConfig', () => {
       loadConfigFrom({
         HERD_PG_URL: 'nope',
         PORT: '70000',
-        HERD_PG_POOL_MAX: '0',
+        HERD_PG_MAX_CONNECTIONS: '0',
       }),
-    ).toThrow(/^Invalid configuration:\n- PORT: .+\n- HERD_PG_URL: .+\n- HERD_PG_POOL_MAX: .+$/);
+    ).toThrow(/^Invalid configuration:\n- PORT: .+\n- HERD_PG_URL: .+\n- HERD_PG_MAX_CONNECTIONS: .+$/);
   });
 
   it('requires the database URL', () => {
@@ -64,11 +64,11 @@ describe('loadServiceConfig', () => {
   });
 
   it('rejects a database URL that is not a PostgreSQL URL', () => {
-    expect(() => loadConfigFrom({ HERD_PG_URL: 'https://standby.test/herd' })).toThrow(/- HERD_PG_URL: /);
+    expect(() => loadConfigFrom({ HERD_PG_URL: 'https://database.test/herd' })).toThrow(/- HERD_PG_URL: /);
   });
 
   it('does not put a database URL, which holds a password, into the error', () => {
-    const secretUrl = 'mysql://reader:secret@standby.test/herd';
+    const secretUrl = 'mysql://reader:secret@database.test/herd';
 
     expect(() => loadConfigFrom({ HERD_PG_URL: secretUrl })).toThrow(
       expect.not.objectContaining({ message: expect.stringContaining('secret') }),

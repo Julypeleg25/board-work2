@@ -1,11 +1,5 @@
-import type {
-  BoardCountQuery,
-  BoardQuery,
-  Filters,
-  PolygonPoint,
-  Selection,
-  SelectionQuery,
-} from '../models/board-query';
+import type { BoardCountQuery, BoardQuery, Filters, Selection, SelectionQuery } from '../models/board-query';
+import { omitAbsentFields } from './optional-fields.utils';
 import { isTimeCriticalFilterActive } from './board-query.utils';
 
 export const normalizeBoardQuery = (query: BoardQuery): BoardQuery => {
@@ -28,59 +22,6 @@ export const normalizeSelectionQuery = (query: SelectionQuery): SelectionQuery =
   selection: normalizeSelection(query.selection),
 });
 
-export const normalizeSelection = (selection: Selection): Selection => {
-  const result: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(selection)) {
-    if (Array.isArray(value)) {
-      const ids = sortedUnique(value as readonly string[]);
-      if (ids.length > 0) {
-        result[key] = ids;
-      }
-    } else if (value !== undefined && value !== null) {
-      result[key] = value;
-    }
-  }
-  return result as Selection;
-};
-
-export const normalizeBoardFilters = (filters: Filters): Filters => {
-  const result: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(filters)) {
-    if (value === undefined) {
-      continue;
-    }
-    if (Array.isArray(value)) {
-      if (value.length === 0) {
-        continue;
-      }
-      if (key === 'polygons') {
-        result[key] = (value as readonly (readonly PolygonPoint[])[]).map((polygon) =>
-          polygon.map(normalizePolygonPoint),
-        );
-      } else {
-        result[key] = ORDERED_FILTERS.has(key) ? value : [...new Set(value)].sort(compareValues);
-      }
-    } else {
-      result[key] = value;
-    }
-  }
-  if (result.onlyExistingSites !== true) delete result.onlyExistingSites;
-  if (!isTimeCriticalFilterActive(filters)) delete result.isTimeCritical;
-  return result as Filters;
-};
-
-const ORDERED_FILTERS: ReadonlySet<string> = new Set<keyof Filters>(['polygons', 'latestEventAt']);
-
-const sortedUnique = (values: readonly string[]): string[] => {
-  return [...new Set(values)].sort(compareValues);
-};
-
-const normalizePolygonPoint = (point: PolygonPoint): PolygonPoint => {
-  return point.serialNumber == null
-    ? { x: point.x, y: point.y }
-    : { x: point.x, y: point.y, serialNumber: point.serialNumber };
-};
-
 const TYPE_ORDER = ['object', 'boolean', 'number', 'string'];
 
 type SortableScalar = null | boolean | number | string;
@@ -96,6 +37,58 @@ export const compareValues = (left: SortableScalar, right: SortableScalar): numb
   }
   return left < right ? -1 : 1;
 };
+
+const toSortedUniqueList = <Item extends SortableScalar>(
+  values: readonly Item[] | undefined,
+): Item[] | undefined => (values?.length ? [...new Set(values)].sort(compareValues) : undefined);
+
+export const normalizeSelection = (selection: Selection): Selection =>
+  omitAbsentFields({
+    foxIds: toSortedUniqueList(selection.foxIds),
+    owlIds: toSortedUniqueList(selection.owlIds),
+    boarIds: toSortedUniqueList(selection.boarIds),
+    presetIds: toSortedUniqueList(selection.presetIds),
+    wolfIds: toSortedUniqueList(selection.wolfIds),
+    hawkIds: toSortedUniqueList(selection.hawkIds),
+    eagleIds: toSortedUniqueList(selection.eagleIds),
+    elephantIds: toSortedUniqueList(selection.elephantIds),
+    campaignId: selection.campaignId,
+  } satisfies Record<keyof Selection, unknown>);
+
+export const normalizeBoardFilters = (filters: Filters): Filters =>
+  omitAbsentFields({
+    roleAndStep: toSortedUniqueList(filters.roleAndStep),
+    groveRankOptions: toSortedUniqueList(filters.groveRankOptions),
+    isGrazingOptions: toSortedUniqueList(filters.isGrazingOptions),
+    tetherStatus: toSortedUniqueList(filters.tetherStatus),
+    chosenWolvesStatus: toSortedUniqueList(filters.chosenWolvesStatus),
+    otterId: toSortedUniqueList(filters.otterId),
+    reserveRank: toSortedUniqueList(filters.reserveRank),
+    fang: toSortedUniqueList(filters.fang),
+    tangle: toSortedUniqueList(filters.tangle),
+    tangleReason: toSortedUniqueList(filters.tangleReason),
+    isAlternative: filters.isAlternative,
+    isTimeCritical: isTimeCriticalFilterActive(filters) ? filters.isTimeCritical : undefined,
+    latestEventAt: filters.latestEventAt,
+    remark: filters.remark,
+    clan: filters.clan,
+    policy: filters.policy,
+    hornet: toSortedUniqueList(filters.hornet),
+    approvalA: toSortedUniqueList(filters.approvalA),
+    approvalB: toSortedUniqueList(filters.approvalB),
+    approvalC: toSortedUniqueList(filters.approvalC),
+    method: toSortedUniqueList(filters.method),
+    coordinationStatus: toSortedUniqueList(filters.coordinationStatus),
+    huntStatus: toSortedUniqueList(filters.huntStatus),
+    polygons: filters.polygons?.length ? filters.polygons : undefined,
+    onlyExistingSites: filters.onlyExistingSites || undefined,
+    mooseCodes: toSortedUniqueList(filters.mooseCodes),
+    hasPartner: filters.hasPartner,
+    isPrevented: toSortedUniqueList(filters.isPrevented),
+    wolfFilter: toSortedUniqueList(filters.wolfFilter),
+    hawkFilter: toSortedUniqueList(filters.hawkFilter),
+    boarFilter: toSortedUniqueList(filters.boarFilter),
+  } satisfies Record<keyof Filters, unknown>);
 
 export const stringifyWithSortedKeys = (value: unknown): string => {
   if (value === null || typeof value !== 'object') {

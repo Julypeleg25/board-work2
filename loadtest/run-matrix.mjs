@@ -140,7 +140,7 @@ async function runMatrix() {
       manifest.connectionBudget =
         system === 'after'
           ? {
-              serviceMaximum: expected * (Number(process.env.HERD_PG_POOL_MAX ?? 10) + 1 + 3),
+              serviceMaximum: expected * (Number(process.env.HERD_PG_MAX_CONNECTIONS ?? 10) + 1 + 3),
               maxConnections: before.maxConnections,
               excludes:
                 'replicator, injector, administration and all other applications; primary URL shares read pool in this lab',

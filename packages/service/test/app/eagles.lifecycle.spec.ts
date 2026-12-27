@@ -8,7 +8,7 @@ import type { DatabaseChangeMonitor } from '../../src/database/change-log/databa
 import type { DatabaseChangeMonitorListeners } from '../../src/database/change-log/database-change-monitor.types';
 import type { EagleSyncQueueMonitor } from '../../src/database/eagle-sync-queue/eagle-sync-queue-monitor';
 import type { EntityVersionSubscriptions } from '../../src/eagles/entities/entity-version-subscriptions';
-import { flushPromises } from '../helpers/mock-database';
+import { flushPromises } from '../helpers/flush-promises';
 import { createChange } from '../helpers/test-data';
 
 vi.mock('../../src/app/eagles.metrics', () => ({ registerEaglesMetrics: vi.fn() }));
@@ -78,13 +78,13 @@ describe('EaglesLifecycle', () => {
   it('passes database changes to the shared queries and to the entity subscriptions', () => {
     const { lifecycle, databaseChangeMonitor, sharedQueryRegistry, entityVersionSubscriptions } =
       createLifecycle();
-    const notification = [createChange()];
+    const changes = [createChange()];
     lifecycle.onApplicationBootstrap();
 
-    databaseChangeMonitor.start.mock.calls[0][0].onDatabaseChanges(notification);
+    databaseChangeMonitor.start.mock.calls[0][0].onDatabaseChanges(changes);
 
-    expect(sharedQueryRegistry.notifyAffectedQueries).toHaveBeenCalledExactlyOnceWith(notification);
-    expect(entityVersionSubscriptions.onDatabaseChanges).toHaveBeenCalledExactlyOnceWith(notification);
+    expect(sharedQueryRegistry.notifyAffectedQueries).toHaveBeenCalledExactlyOnceWith(changes);
+    expect(entityVersionSubscriptions.onDatabaseChanges).toHaveBeenCalledExactlyOnceWith(changes);
   });
 
   it('resumes the waiting fetches of the shared queries and of the entity subscriptions', () => {

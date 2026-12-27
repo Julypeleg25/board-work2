@@ -49,13 +49,13 @@ describe('normalizeBoardFilters', () => {
     expect(normalizeBoardFilters({ approvalA: ['b', null, 'a'] })).toEqual({ approvalA: [null, 'a', 'b'] });
   });
 
-  it('keeps the order of the latest-event range, whose order has meaning', () => {
-    const latestEventAt = ['2026-02-01T00:00:00Z', '2026-01-01T00:00:00Z'];
+  it('keeps the latest-event range as given', () => {
+    const latestEventAt = { from: '2026-02-01T00:00:00Z', to: '2026-01-01T00:00:00Z' };
 
     expect(normalizeBoardFilters({ latestEventAt })).toEqual({ latestEventAt });
   });
 
-  it('keeps the order of polygons and their corners, and drops a missing serial number', () => {
+  it('keeps the order of polygons and their corners', () => {
     const polygon = [
       { x: 2, y: 2, serialNumber: 5 },
       { x: 1, y: 1, serialNumber: undefined },

@@ -3,7 +3,7 @@ import type {
   BoardQuery,
   BoardResult,
   FilterOptions,
-  FilterOptionsQuery,
+  SelectionQuery,
   Selection,
 } from '@herd/contract';
 import { Injectable } from '@nestjs/common';
@@ -52,7 +52,7 @@ export class BoardQueryFetcher {
   }
 
   fetchFilterOptions(
-    query: FilterOptionsQuery,
+    query: SelectionQuery,
     signal: AbortSignal,
   ): Promise<BoardQueryFetchResult<FilterOptions>> {
     return this.fetchSelectionResult(

@@ -1,5 +1,6 @@
 import { z as zod } from 'zod';
 import { LIMITS, MAX_SOURCE_ID_CHARACTERS } from './validation.constants';
+import { omitAbsentFields } from '../query/optional-fields.utils';
 import { BlockedState } from '../board-query.constants';
 import {
   HerdMode,
@@ -12,6 +13,19 @@ import {
 const herdEnvironmentSchema = zod.union([zod.enum(HerdEnvironment), zod.enum(HerdMode)]);
 
 const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
+
+const isoTimeWithOffset = zod.string().regex(ISO_WITH_OFFSET);
+
+const latestEventAtSchema = zod.union(
+  [
+    zod.tuple([]).transform(() => undefined),
+    zod
+      .tuple([zod.enum(['true', 'false'])])
+      .transform(([isPresent]) => ({ isPresent: isPresent === 'true' })),
+    zod.tuple([isoTimeWithOffset, isoTimeWithOffset]).transform(([from, to]) => ({ from, to })),
+  ],
+  "filters.latestEventAt must be ['true'], ['false'] or two ISO times with an offset",
+);
 
 const postgresInteger = zod.number().int().min(-2_147_483_648).max(2_147_483_647);
 
@@ -40,51 +54,30 @@ const searchText = (name: string) =>
 const searchTextList = (name: string) =>
   textList(name).transform((searchedTexts) => searchedTexts?.filter((searchedText) => searchedText !== ''));
 
-const normalizeOptionalFields = <Value extends object>(value: Value) => {
-  const normalized: { [Field in keyof Value]?: NonNullable<Value[Field]> } = {};
-  for (const field in value) {
-    const fieldValue = value[field];
-    if (fieldValue != null) {
-      normalized[field] = fieldValue;
-    }
-  }
-  return normalized;
+const bankSelectionFields = {
+  foxIds: valueList(idSchema),
+  owlIds: valueList(idSchema),
+  boarIds: valueList(idSchema),
+  presetIds: valueList(idSchema),
+  wolfIds: valueList(idSchema),
+  hawkIds: valueList(idSchema),
 };
 
 export const selectionSchema = zod
   .object({
-    foxIds: valueList(idSchema),
-    owlIds: valueList(idSchema),
-    boarIds: valueList(idSchema),
-    presetIds: valueList(idSchema),
-    wolfIds: valueList(idSchema),
-    hawkIds: valueList(idSchema),
+    ...bankSelectionFields,
     eagleIds: valueList(idSchema),
     elephantIds: valueList(idSchema),
     campaignId: postgresInteger.nullish(),
   })
-  .transform(normalizeOptionalFields);
+  .transform(omitAbsentFields);
 
 export const eagleBankInputSchema = zod
   .object({
     herdMode: zod.enum(HerdMode),
-    owlIds: valueList(idSchema),
-    foxIds: valueList(idSchema),
-    boarIds: valueList(idSchema),
-    presetIds: valueList(idSchema),
-    hawkIds: valueList(idSchema),
-    wolfIds: valueList(idSchema),
+    ...bankSelectionFields,
   })
-  .transform((input) => {
-    return normalizeOptionalFields({
-      owlIds: input.owlIds,
-      foxIds: input.foxIds,
-      boarIds: input.boarIds,
-      presetIds: input.presetIds,
-      hawkIds: input.hawkIds,
-      wolfIds: input.wolfIds,
-    });
-  });
+  .transform(({ herdMode: _herdMode, ...selection }) => omitAbsentFields(selection));
 
 export const polygonPointSchema = zod.object({
   x: zod.number().finite().min(-180).max(180),
@@ -111,16 +104,7 @@ export const filtersSchema = zod
     tangleReason: textList('tangleReason'),
     isAlternative: zod.boolean().nullish(),
     isTimeCritical: zod.boolean().nullish(),
-    latestEventAt: zod
-      .array(zod.string())
-      .nullish()
-      .refine(
-        (value) =>
-          !value?.length ||
-          (value.length === 1 && (value[0] === 'true' || value[0] === 'false')) ||
-          (value.length === 2 && value.every((time) => ISO_WITH_OFFSET.test(time))),
-        "filters.latestEventAt must be ['true'], ['false'] or two ISO times with an offset",
-      ),
+    latestEventAt: latestEventAtSchema.nullish(),
     remark: searchText('remark'),
     clan: searchText('clan'),
     policy: zod.boolean().nullish(),
@@ -148,7 +132,7 @@ export const filtersSchema = zod
     hawkFilter: valueList(idSchema),
     boarFilter: valueList(idSchema),
   })
-  .transform(normalizeOptionalFields);
+  .transform(omitAbsentFields);
 
 export const sortSchema = zod.object({
   field: zod.enum(SortOption),

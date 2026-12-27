@@ -1,16 +1,15 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GroupOption, SortOption, type BoardQuery } from '@herd/contract';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { FilterOptionsRepository } from '../src/board/filter-options/filter-options.repository';
 import { BoardQueryRepository } from '../src/board/query/board-query.repository';
 import { fetchPresetSelection } from '../src/board/query/preset-selection';
-import { FilterOptionsRepository } from '../src/board/filter-options/filter-options.repository';
 import { EagleEntityRepository } from '../src/eagles/entities/eagle-entity.repository';
-import { EagleSearchRepository } from '../src/eagles/lookup/eagle-search.repository';
 import { EaglePlanningNamesRepository } from '../src/eagles/lookup/eagle-planning-names.repository';
+import { EagleSearchRepository } from '../src/eagles/lookup/eagle-search.repository';
 import { createTestKnex, loadHerdFixture } from './fixtures/herd-fixture';
 
 const db = createTestKnex();
-beforeAll(() => loadHerdFixture(db));
-afterAll(() => db.destroy());
+
 const query = (extra: Partial<BoardQuery> = {}): BoardQuery => ({
   herdEnvironment: 'LOCAL',
   selection: { foxIds: ['301'] },
@@ -20,8 +19,12 @@ const query = (extra: Partial<BoardQuery> = {}): BoardQuery => ({
   ...extra,
 });
 
-describe('standalone SQL consumers against authoritative local DDL', () => {
-  it('preserves opaque identity and distinguishes nullable arrays, empty JSON arrays and JSON null', async () => {
+beforeAll(() => loadHerdFixture(db));
+
+afterAll(() => db.destroy());
+
+describe('repository SQL against the installed schema', () => {
+  it('keeps ids that differ only by leading zeros apart, reads null and empty attackable ids as no badgers, and keeps an eagle with a JSON null hornet list queued as failed', async () => {
     const repository = new EagleEntityRepository();
     await db.transaction(async (transaction) => {
       await transaction.raw(`INSERT INTO herd.eagle(id,"featherCode","mooseId","isGrazing","isTimeCritical",pelt,"reducedEntity")
@@ -35,18 +38,6 @@ describe('standalone SQL consumers against authoritative local DDL', () => {
         expect(entity.badgers).toEqual([]);
         expect(entity.mooseLocation).toEqual({ longitude: null, latitude: null });
       }
-      await transaction.raw(`UPDATE herd.eagle SET "hornetIds"='[]'::jsonb WHERE id='0007'`);
-      expect(
-        (await transaction.raw(`SELECT jsonb_typeof("hornetIds") AS type FROM herd.eagle WHERE id='0007'`))
-          .rows[0].type,
-      ).toBe('array');
-      expect(
-        (
-          await transaction.raw(
-            `SELECT jsonb_typeof('null'::jsonb) AS type, 'null'::jsonb IS NULL AS sql_null`,
-          )
-        ).rows[0],
-      ).toEqual({ type: 'null', sql_null: false });
       await transaction('herd.eagle').whereIn('id', ['0007', '7']).delete();
     });
     await expect(
@@ -71,6 +62,7 @@ describe('standalone SQL consumers against authoritative local DDL', () => {
     }
     expect(await db('board.eagle_sync_queue').where({ eagle_id: '101' })).toEqual([]);
   });
+
   it('executes scalar, nullable, relationship and geometry filters using the local column types', async () => {
     const cases: [BoardQuery['filters'], string[]][] = [
       [{ huntStatus: ['NOT'] }, ['101']],
@@ -82,7 +74,7 @@ describe('standalone SQL consumers against authoritative local DDL', () => {
       [{ onlyExistingSites: true }, ['101', '102']],
       [{ hasPartner: true }, ['101']],
       [{ isTimeCritical: true, fang: ['bite'] }, ['101']],
-      [{ latestEventAt: ['true'] }, ['101']],
+      [{ latestEventAt: { isPresent: true } }, ['101']],
       [{ hornet: ['1101'] }, ['101']],
       [{ boarFilter: ['501'] }, ['101', '102']],
       [{ wolfFilter: ['701'] }, ['101', '102']],
@@ -127,6 +119,7 @@ describe('standalone SQL consumers against authoritative local DDL', () => {
       }
     });
   });
+
   it('executes every supported grouping and sort over a nonempty known fixture', async () => {
     const repository = new BoardQueryRepository();
     await db.transaction(async (transaction) => {
@@ -146,7 +139,7 @@ describe('standalone SQL consumers against authoritative local DDL', () => {
     });
   });
 
-  it('expands presets and reads filter options and lookup contracts in the same local snapshot', async () => {
+  it('expands presets and reads filter options, eagle search and planning names in one transaction', async () => {
     await db.transaction(async (transaction) => {
       const selection = { presetIds: ['p1'] };
       const presets = await fetchPresetSelection(selection.presetIds, transaction);

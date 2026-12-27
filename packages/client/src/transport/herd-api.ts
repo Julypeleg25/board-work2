@@ -11,7 +11,7 @@ import type {
   EntityVersionSubscriptionResponse,
   EntityVersionSubscriptionRequest,
   FilterOptions,
-  FilterOptionsQuery,
+  SelectionQuery,
 } from '@herd/contract';
 import type { EagleView } from '../eagle-views/eagle-views.constants';
 import type {
@@ -110,7 +110,7 @@ export class HerdApi {
     );
   }
 
-  boardFilterOptions(query: FilterOptionsQuery): Observable<FilterOptions> {
+  boardFilterOptions(query: SelectionQuery): Observable<FilterOptions> {
     return this.subscribeUntilDisposed<FilterOptions>(
       BOARD_FILTER_OPTIONS_SUBSCRIPTION,
       { query: { herdEnvironment: query.herdEnvironment, selection: query.selection } },

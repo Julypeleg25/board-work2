@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import { describe, expect, it, vi } from 'vitest';
-import { DatabaseQueryFetcher } from '../../src/database/database-query-fetcher/database-query-fetcher';
+import { DatabaseQueryFetcher } from '../../../src/database/database-query-fetcher/database-query-fetcher';
 
 const createFetcher = () => {
   const shutdownController = new AbortController();
@@ -38,7 +38,7 @@ describe('DatabaseQueryFetcher', () => {
     expect(readDatabasePool.client.releaseConnection).toHaveBeenCalledTimes(1);
   });
 
-  it('reports a caller cancellation as cancelled, whatever error the cancelled query raised', async () => {
+  it('ends the connection on a caller cancellation and passes on the error the cancelled query raised', async () => {
     const { databaseQueryFetcher, connection } = createFetcher();
     const cancellation = new AbortController();
     const queryError = new Error('Connection terminated');
@@ -56,8 +56,8 @@ describe('DatabaseQueryFetcher', () => {
     expect(connection.end).toHaveBeenCalledTimes(1);
   });
 
-  it('reports a read that fails while the service shuts down as cancelled', async () => {
-    const { databaseQueryFetcher, shutdownController } = createFetcher();
+  it('ends the connection when the service shuts down during a read and passes on the error of the read', async () => {
+    const { databaseQueryFetcher, connection, shutdownController } = createFetcher();
 
     const fetch = databaseQueryFetcher.fetchQueryResult('count', async () => {
       shutdownController.abort();
@@ -65,6 +65,7 @@ describe('DatabaseQueryFetcher', () => {
     });
 
     await expect(fetch).rejects.toThrow('Connection terminated');
+    expect(connection.end).toHaveBeenCalledTimes(1);
   });
 
   it('passes a query failure through unchanged', async () => {

@@ -201,6 +201,16 @@ describe('filtersSchema', () => {
       }
     });
 
+    it('names what each accepted shape means', () => {
+      expect(filtersSchema.parse({ latestEventAt: ['true'] }).latestEventAt).toEqual({ isPresent: true });
+      expect(filtersSchema.parse({ latestEventAt: ['false'] }).latestEventAt).toEqual({ isPresent: false });
+      expect(filtersSchema.parse({ latestEventAt: [] })).toEqual({});
+      expect(
+        filtersSchema.parse({ latestEventAt: ['2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z'] })
+          .latestEventAt,
+      ).toEqual({ from: '2026-01-01T00:00:00Z', to: '2026-02-01T00:00:00Z' });
+    });
+
     it('rejects any other shape', () => {
       for (const latestEventAt of [
         ['yes'],

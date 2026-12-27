@@ -4,16 +4,15 @@ import type { DatabaseQueryCallback } from '../../../src/database/database-query
 import { FAILED_FETCH_RETRY_DELAY_MS } from '../../../src/common/fetch-retry.constants';
 import { EntityVersionFetcher } from '../../../src/eagles/entities/entity-version-fetcher';
 import type { EntityVersionFetchDependencies } from '../../../src/eagles/entities/entity-version-fetcher.types';
-import { flushPromises } from '../../helpers/mock-database';
+import { flushPromises } from '../../helpers/flush-promises';
+import type { PendingFetch } from '../../helpers/pending-fetch';
 
-interface PendingFetch {
+interface PendingVersionFetch extends PendingFetch<Record<string, string>> {
   readonly entityIds: readonly string[];
-  resolve(versionByEntityId: Record<string, string>): void;
-  reject(error: Error): void;
 }
 
 const createFetcher = () => {
-  const pendingFetches: PendingFetch[] = [];
+  const pendingFetches: PendingVersionFetch[] = [];
   const shutdownController = new AbortController();
   const state = { isChangePollingAvailable: true };
   const fetchedVersions: { versions: Record<string, string>; entityIds: string[] }[] = [];

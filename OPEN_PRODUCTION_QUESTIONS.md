@@ -1031,6 +1031,8 @@ The real client is a different code base, so its answer is still needed: questio
 Recommendation, not decided: reject the second subscription with a GraphQL error. It is about three lines in
 `addUpdateStream`, and it turns a silent leak into an error the client sees at once.
 
+Answered (owner, 2026-12-27): the client never opens a second stream on one socket, so nothing is added to the service for it.
+
 ## 34. Should `eaglePlanningNames` list a wolf that has no hawk?
 
 Asked 2026-12-27. Who can answer: whoever knows the old service's result for this query.
@@ -1389,6 +1391,29 @@ have the same thing, under which name, and is it in the changed code?
 
 **Answer:**
 
+## 38. The Hasura migration files in this repository are not usable
+
+Found on 2026-12-27. `scripts/hasura-migrations.mjs` reads `hasura/migrations/default/`, one folder per
+migration with an `up.sql` and a `down.sql`. That folder does not exist. `hasura/migrations/` holds 14 flat
+files with browser-download names (`down (1).sql`, `up (10).sql`, `up.sql`), and `up.sql` starts with
+"Undo board indexes", so the names do not say which file is which. `npm run hasura:migrations` and
+`npm run test:database` cannot run as they stand, and `hasura/README.md` describes the missing layout.
+
+Nothing was changed. Needed from the owner: the real migration folders, or the order and direction of the
+14 files, so the layout can be rebuilt.
+
+## 39. Inputs the service requires but never reads
+
+Found on 2026-12-27.
+
+1. `herdEnvironment` is required on every board, count and filter-options query. No SQL reads it. Its only
+   effect is that it is part of the shared-query key, so two boards that differ only in environment run the
+   same SQL as two separate shared queries. Does the real database separate data by environment? If yes,
+   which column or schema does? If no, the field can stop being part of the key.
+2. `herdMode` is required on `bankEagleIds` and then dropped. Same question.
+3. `EagleBankInput` declares its id lists as `[String!]` while `SelectionInput` declares the same ids as
+   `[ID!]`. Which does the real client send?
+
 ## 37. Open on 2026-12-27
 
 A list, so nothing is lost. Details are under each number.
@@ -1404,6 +1429,7 @@ A list, so nothing is lost. Details are under each number.
 - 26: the isolation level of the replicator's transactions.
 - 27: which replicator pods run the queue drain and the cleanup.
 - 30: whether selection sharing is put back (owner decides 2026-12-27).
-- 33: whether a second `entityVersionChanges` stream on one socket is rejected.
 - 35: how the real client uses the Board API.
 - 36: the real client's performance changes and their original code.
+- 38: the Hasura migration files are not usable as they are.
+- 39: `herdEnvironment` and `herdMode` are required but never read.

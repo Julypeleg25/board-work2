@@ -1,6 +1,22 @@
-import { DEFAULT_SORT, HerdEnvironment, type BoardCountQuery, type BoardQuery } from '@herd/contract';
+import {
+  DEFAULT_SORT,
+  HerdEnvironment,
+  type BoardCountQuery,
+  type BoardQuery,
+  type FilterOptions,
+} from '@herd/contract';
 import { CHANGE_KIND, QUERY_IMPACT } from '../../src/database/change-log/change-event.constants';
 import type { ChangeEvent } from '../../src/database/change-log/change-event.types';
+
+export const EMPTY_FILTER_OPTIONS: FilterOptions = {
+  otters: [],
+  fangs: [],
+  tangles: [],
+  tangleReasons: [],
+  wolves: [],
+  hawks: [],
+  boars: [],
+};
 
 export const createChange = (overrides: Partial<ChangeEvent> = {}): ChangeEvent => ({
   kind: CHANGE_KIND.EAGLE,

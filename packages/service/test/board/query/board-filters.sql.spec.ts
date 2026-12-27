@@ -71,9 +71,13 @@ describe('buildFilterConditions', () => {
   });
 
   it('reads the latest-event filter as has-event, no-event or a time range', () => {
-    expect(build({ latestEventAt: ['true'] }).conditions).toEqual(['eagle_row.latest_event_at IS NOT NULL']);
-    expect(build({ latestEventAt: ['false'] }).conditions).toEqual(['eagle_row.latest_event_at IS NULL']);
-    expect(build({ latestEventAt: ['2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z'] })).toEqual({
+    expect(build({ latestEventAt: { isPresent: true } }).conditions).toEqual([
+      'eagle_row.latest_event_at IS NOT NULL',
+    ]);
+    expect(build({ latestEventAt: { isPresent: false } }).conditions).toEqual([
+      'eagle_row.latest_event_at IS NULL',
+    ]);
+    expect(build({ latestEventAt: { from: '2026-01-01T00:00:00Z', to: '2026-02-01T00:00:00Z' } })).toEqual({
       conditions: ['eagle_row.latest_event_at BETWEEN ?::timestamptz AND ?::timestamptz'],
       bindings: ['2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z'],
     });
@@ -156,7 +160,7 @@ describe('buildFilterConditions', () => {
       chosenWolvesStatus: ['a'],
       otterId: ['a'],
       reserveRank: [1],
-      latestEventAt: ['2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z'],
+      latestEventAt: { from: '2026-01-01T00:00:00Z', to: '2026-02-01T00:00:00Z' },
       fang: ['a'],
       tangle: ['a'],
       tangleReason: ['a'],

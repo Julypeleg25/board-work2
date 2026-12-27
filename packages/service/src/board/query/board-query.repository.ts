@@ -17,9 +17,11 @@ export class BoardQueryRepository {
     expandedPresetSelection: ExpandedPresetSelection,
   ): Promise<BoardRowsResult> {
     const statement = buildBoardStatement(query, expandedPresetSelection);
-    const { rows } = await transaction.raw<BoardRowsQueryResult>(statement.sql, statement.bindings);
+    const {
+      rows: [boardRows],
+    } = await transaction.raw<BoardRowsQueryResult>(statement.sql, statement.bindings);
 
-    return rows[0];
+    return boardRows;
   }
 
   async fetchBoardCount(
@@ -28,8 +30,10 @@ export class BoardQueryRepository {
     expandedPresetSelection: ExpandedPresetSelection,
   ): Promise<number> {
     const statement = buildCountStatement(query, expandedPresetSelection);
-    const { rows } = await transaction.raw<BoardCountQueryResult>(statement.sql, statement.bindings);
+    const {
+      rows: [boardCount],
+    } = await transaction.raw<BoardCountQueryResult>(statement.sql, statement.bindings);
 
-    return rows[0].total;
+    return boardCount.total;
   }
 }

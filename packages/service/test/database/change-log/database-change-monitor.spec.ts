@@ -8,7 +8,7 @@ import type {
   ChangeLogCursor,
   ChangeLogReadResult,
 } from '../../../src/database/change-log/read-change-log.types';
-import { createMockClock, type MockDelay } from '../../helpers/mock-delay';
+import { createMockDelay, type MockDelay } from '../../helpers/mock-delay';
 import { createChange } from '../../helpers/test-data';
 
 const mocks = vi.hoisted(() => ({
@@ -64,10 +64,10 @@ describe('DatabaseChangeMonitor', () => {
 
       return pollOutcome;
     });
-    const mockClock = createMockClock();
-    delaysMs = mockClock.clock.delaysMs;
+    const mockDelay = createMockDelay();
+    delaysMs = mockDelay.delaysMs;
     mocks.delay = async (...delayArguments) => {
-      await mockClock.delay(...delayArguments);
+      await mockDelay.delay(...delayArguments);
       if (pollIndex >= pollOutcomes.length) shutdownController.abort();
     };
 

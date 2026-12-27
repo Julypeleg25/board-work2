@@ -1,5 +1,7 @@
 import { BlockedState, isTimeCriticalFilterActive, type Filters, type PolygonPoint } from '@herd/contract';
 import type { SqlParameterBinder } from '../../database/sql-parameters';
+import { FLAT_FIELD } from './query-dependencies.constants';
+import type { FlatField } from './query-dependencies.types';
 
 export const polygonCoordinatesToWkt = (corners: readonly PolygonPoint[]): string => {
   const orderedCorners =
@@ -16,26 +18,26 @@ export const polygonCoordinatesToWkt = (corners: readonly PolygonPoint[]): strin
 const toContainsPattern = (searchedText: string): string => `%${searchedText.replace(/[\\%_]/g, '\\$&')}%`;
 
 const VALUE_FILTER_COLUMNS = [
-  ['roleAndStep', 'eagle_row.role_and_step', 'text'],
-  ['groveRankOptions', 'eagle_row.grove_rank', 'int'],
-  ['isGrazingOptions', 'eagle_row.is_grazing', 'boolean'],
-  ['tetherStatus', 'eagle_row.tether_status', 'text'],
-  ['chosenWolvesStatus', 'eagle_row.chosen_wolves_status', 'text'],
-  ['reserveRank', 'eagle_row.reserve_rank', 'int'],
-  ['fang', 'eagle_row.fang', 'text'],
-  ['tangle', 'eagle_row.tangle', 'text'],
-  ['tangleReason', 'eagle_row.tangle_reason', 'text'],
-  ['otterId', 'eagle_row.otter_id', 'text'],
-] as const satisfies ReadonlyArray<readonly [keyof Filters, string, 'text' | 'int' | 'boolean']>;
+  ['roleAndStep', FLAT_FIELD.ROLE_AND_STEP, 'text'],
+  ['groveRankOptions', FLAT_FIELD.GROVE_RANK, 'int'],
+  ['isGrazingOptions', FLAT_FIELD.IS_GRAZING, 'boolean'],
+  ['tetherStatus', FLAT_FIELD.TETHER_STATUS, 'text'],
+  ['chosenWolvesStatus', FLAT_FIELD.CHOSEN_WOLVES_STATUS, 'text'],
+  ['reserveRank', FLAT_FIELD.RESERVE_RANK, 'int'],
+  ['fang', FLAT_FIELD.FANG, 'text'],
+  ['tangle', FLAT_FIELD.TANGLE, 'text'],
+  ['tangleReason', FLAT_FIELD.TANGLE_REASON, 'text'],
+  ['otterId', FLAT_FIELD.OTTER_ID, 'text'],
+] as const satisfies ReadonlyArray<readonly [keyof Filters, FlatField, 'text' | 'int' | 'boolean']>;
 
 const NULLABLE_FILTER_COLUMNS = [
-  ['approvalA', 'eagle_row.approval_a'],
-  ['approvalB', 'eagle_row.approval_b'],
-  ['approvalC', 'eagle_row.approval_c'],
-  ['method', 'eagle_row.method'],
-  ['coordinationStatus', 'eagle_row.coordination_status'],
-  ['huntStatus', 'eagle_row.hunt_status'],
-] as const satisfies ReadonlyArray<readonly [keyof Filters, string]>;
+  ['approvalA', FLAT_FIELD.APPROVAL_A],
+  ['approvalB', FLAT_FIELD.APPROVAL_B],
+  ['approvalC', FLAT_FIELD.APPROVAL_C],
+  ['method', FLAT_FIELD.METHOD],
+  ['coordinationStatus', FLAT_FIELD.COORDINATION_STATUS],
+  ['huntStatus', FLAT_FIELD.HUNT_STATUS],
+] as const satisfies ReadonlyArray<readonly [keyof Filters, FlatField]>;
 
 const BLOCKED_STATE_CONDITIONS: Readonly<Record<BlockedState, string>> = {
   [BlockedState.NOT_BLOCKED]: "eagle_row.moose_is_prevented = 'false'",
@@ -61,7 +63,7 @@ export const buildFilterConditions = (filters: Filters, sql: SqlParameterBinder)
   for (const [filter, column, columnType] of VALUE_FILTER_COLUMNS) {
     const filterValues = filters[filter];
     if (filterValues?.length) {
-      filterConditions.push(`${column} = ANY(${sql.bind(filterValues)}::${columnType}[])`);
+      filterConditions.push(`eagle_row.${column} = ANY(${sql.bind(filterValues)}::${columnType}[])`);
     }
   }
 
@@ -71,14 +73,16 @@ export const buildFilterConditions = (filters: Filters, sql: SqlParameterBinder)
 
   const latestEventAt = filters.latestEventAt;
 
-  if (latestEventAt?.length) {
-    if (latestEventAt[0] === 'true') {
-      filterConditions.push('eagle_row.latest_event_at IS NOT NULL');
-    } else if (latestEventAt[0] === 'false') {
-      filterConditions.push('eagle_row.latest_event_at IS NULL');
+  if (latestEventAt !== undefined) {
+    if ('isPresent' in latestEventAt) {
+      filterConditions.push(
+        latestEventAt.isPresent
+          ? 'eagle_row.latest_event_at IS NOT NULL'
+          : 'eagle_row.latest_event_at IS NULL',
+      );
     } else {
       filterConditions.push(
-        `eagle_row.latest_event_at BETWEEN ${sql.bind(latestEventAt[0])}::timestamptz AND ${sql.bind(latestEventAt[1])}::timestamptz`,
+        `eagle_row.latest_event_at BETWEEN ${sql.bind(latestEventAt.from)}::timestamptz AND ${sql.bind(latestEventAt.to)}::timestamptz`,
       );
     }
   }
@@ -117,16 +121,17 @@ export const buildFilterConditions = (filters: Filters, sql: SqlParameterBinder)
 
     if (!filterValues?.length) continue;
 
+    const filterColumn = `eagle_row.${column}`;
     const includesNull = filterValues.includes(null);
 
     if (includesNull && filterValues.length === 1) {
-      filterConditions.push(`${column} IS NULL`);
+      filterConditions.push(`${filterColumn} IS NULL`);
       continue;
     }
 
-    const valueCondition = `${column} = ANY(${sql.bind(filterValues)}::text[])`;
+    const valueCondition = `${filterColumn} = ANY(${sql.bind(filterValues)}::text[])`;
 
-    filterConditions.push(includesNull ? `(${valueCondition} OR ${column} IS NULL)` : valueCondition);
+    filterConditions.push(includesNull ? `(${valueCondition} OR ${filterColumn} IS NULL)` : valueCondition);
   }
 
   if (filters.wolfFilter?.length) {

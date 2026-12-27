@@ -1,10 +1,10 @@
 import { Logger } from '@nestjs/common';
 import type { Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EagleSyncQueueMonitor } from '../../src/database/eagle-sync-queue/eagle-sync-queue-monitor';
-import { SYNC_QUEUE_STATS_INTERVAL_MS } from '../../src/database/eagle-sync-queue/eagle-sync-queue-monitor.constants';
-import type { EagleSyncQueueStats } from '../../src/database/eagle-sync-queue/eagle-sync-queue.types';
-import type { MockDelay } from '../helpers/mock-delay';
+import { EagleSyncQueueMonitor } from '../../../src/database/eagle-sync-queue/eagle-sync-queue-monitor';
+import { SYNC_QUEUE_STATS_INTERVAL_MS } from '../../../src/database/eagle-sync-queue/eagle-sync-queue-monitor.constants';
+import type { EagleSyncQueueStats } from '../../../src/database/eagle-sync-queue/eagle-sync-queue.types';
+import type { MockDelay } from '../../helpers/mock-delay';
 
 const mocks = vi.hoisted(() => ({ delay: undefined as unknown as MockDelay }));
 

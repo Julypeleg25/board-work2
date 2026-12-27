@@ -7,7 +7,7 @@ import type { BoardQueryRepository } from '../../../src/board/query/board-query.
 import type { DatabaseQueryFetcher } from '../../../src/database/database-query-fetcher/database-query-fetcher';
 import type { DatabaseQueryCallback } from '../../../src/database/database-query-fetcher/database-query-fetcher.types';
 import { createMockTransaction } from '../../helpers/mock-database';
-import { createBoardQuery, createCountQuery } from '../../helpers/test-data';
+import { createBoardQuery, createCountQuery, EMPTY_FILTER_OPTIONS } from '../../helpers/test-data';
 
 const createFetcher = (presetRows: unknown[][] = []) => {
   const { raw, transaction } = createMockTransaction(...presetRows);
@@ -71,15 +71,7 @@ describe('BoardQueryFetcher', () => {
 
   it('fetches filter options under the "filter_options" query name', async () => {
     const { boardQueryFetcher, filterOptionsRepository, fetchQueryResult } = createFetcher();
-    const filterOptions = {
-      otters: [],
-      fangs: ['bite'],
-      tangles: [],
-      tangleReasons: [],
-      wolves: [],
-      hawks: [],
-      boars: [],
-    };
+    const filterOptions = { ...EMPTY_FILTER_OPTIONS, fangs: ['bite'] };
     filterOptionsRepository.fetchFilterOptions.mockResolvedValue(filterOptions);
 
     const fetchResult = await boardQueryFetcher.fetchFilterOptions(

@@ -1,4 +1,11 @@
-import type { BoardQuery, GroupOption, HerdEnvironment, Selection, SortDirection, SortOption } from '@herd/contract';
+import type {
+  BoardQuery,
+  GroupOption,
+  HerdEnvironment,
+  Selection,
+  SortDirection,
+  SortOption,
+} from '@herd/contract';
 
 export const SELECTION_KINDS = [
   'wolfIds',

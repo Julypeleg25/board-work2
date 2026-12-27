@@ -1,12 +1,44 @@
 import { Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
 import type { Knex } from 'knex';
-import { DATABASE_PROVIDERS } from './database.providers';
-import { DATABASE_READ_POOL, DATABASE_CHANGE_MONITOR_POOL } from '../database/database.tokens';
-import { ShutdownModule } from './shutdown.module';
+import { SERVICE_CONFIG } from '../config/config.tokens';
+import { loadServiceConfig } from '../config/service-config';
+import type { ServiceConfig } from '../config/service-config.types';
+import {
+  CHANGE_MONITOR_STATEMENT_TIMEOUT_MS,
+  DATABASE_POOL_NAMES,
+  MAX_CHANGE_MONITOR_CONNECTIONS,
+} from '../database/database-pool.constants';
+import { createDatabasePool } from '../database/database-pool.factory';
+import { DATABASE_CHANGE_MONITOR_POOL, DATABASE_READ_POOL } from '../database/database.tokens';
 
 @Module({
-  imports: [ShutdownModule],
-  providers: DATABASE_PROVIDERS,
+  providers: [
+    { provide: SERVICE_CONFIG, useFactory: loadServiceConfig },
+    {
+      provide: DATABASE_READ_POOL,
+      inject: [SERVICE_CONFIG],
+      useFactory: ({ database }: ServiceConfig) =>
+        createDatabasePool({
+          url: database.url,
+          maxConnections: database.maxConnections,
+          acquireTimeoutMs: database.acquireTimeoutMs,
+          statementTimeoutMs: database.statementTimeoutMs,
+          applicationName: DATABASE_POOL_NAMES.READ,
+        }),
+    },
+    {
+      provide: DATABASE_CHANGE_MONITOR_POOL,
+      inject: [SERVICE_CONFIG],
+      useFactory: ({ database }: ServiceConfig) =>
+        createDatabasePool({
+          url: database.url,
+          maxConnections: MAX_CHANGE_MONITOR_CONNECTIONS,
+          acquireTimeoutMs: database.acquireTimeoutMs,
+          statementTimeoutMs: CHANGE_MONITOR_STATEMENT_TIMEOUT_MS,
+          applicationName: DATABASE_POOL_NAMES.CHANGE_MONITOR,
+        }),
+    },
+  ],
   exports: [DATABASE_READ_POOL, DATABASE_CHANGE_MONITOR_POOL],
 })
 export class DatabaseModule implements OnApplicationShutdown {

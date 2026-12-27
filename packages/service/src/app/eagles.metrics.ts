@@ -1,6 +1,5 @@
 import type { DatabaseChangeMonitor } from '../database/change-log/database-change-monitor';
 import type { Knex } from 'knex';
-import type { Pool } from 'tarn';
 import type { EntityVersionSubscriptions } from '../eagles/entities/entity-version-subscriptions';
 import type { EagleSyncQueueMonitor } from '../database/eagle-sync-queue/eagle-sync-queue-monitor';
 import type { SharedQueryRegistry } from '../board/shared-queries/shared-query-registry';
@@ -13,7 +12,9 @@ export const registerEaglesMetrics = (
   readDatabasePool: Knex,
   eagleSyncQueueMonitor: EagleSyncQueueMonitor,
 ): void => {
-  const readDatabaseClient = readDatabasePool.client as Knex.Client & { pool: Pool<unknown> };
+  const readDatabaseClient = readDatabasePool.client as Knex.Client & {
+    pool: { numUsed(): number; numPendingAcquires(): number };
+  };
 
   registerGaugeWithCollector(
     'eagles_bff_eagle_row_sync_queued_rows',

@@ -4,7 +4,7 @@ import {
   type BoardQuery,
   type BoardResult,
   type FilterOptions,
-  type FilterOptionsQuery,
+  type SelectionQuery,
   hasSelectionFields,
   normalizeBoardCountQuery,
   normalizeBoardQuery,
@@ -109,7 +109,7 @@ export class SharedQueryRegistry {
   }
 
   subscribeToFilterOptions(
-    query: FilterOptionsQuery,
+    query: SelectionQuery,
     listener: SharedQueryResultListener<FilterOptions>,
   ): () => void {
     const normalizedQuery = normalizeSelectionQuery(query);

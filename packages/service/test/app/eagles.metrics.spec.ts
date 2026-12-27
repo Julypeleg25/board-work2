@@ -90,7 +90,7 @@ describe('registerEaglesMetrics', () => {
     expect(await getMetricValue('eagles_bff_database_change_polling_available')).toBe(1);
   });
 
-  it('reports selections, entity streams and read connection use', async () => {
+  it('reports entity streams, entity subscriptions and read connection use', async () => {
     expect(await getMetricValue('eagles_bff_entity_version_streams')).toBe(2);
     expect(await getMetricValue('eagles_bff_entity_version_subscriptions')).toBe(9);
     expect(await getMetricValue('eagles_bff_active_read_connections')).toBe(5);

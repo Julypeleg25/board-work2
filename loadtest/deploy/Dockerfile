@@ -3,7 +3,7 @@ FROM node:22-bookworm-slim AS build
 WORKDIR /herd
 COPY . .
 RUN npm ci --ignore-scripts --no-audit --no-fund
-RUN npm run typecheck && node scripts/copy-assets.mjs
+RUN npm run build:service
 
 FROM node:22-bookworm-slim
 ARG SOURCE_REVISION=unknown

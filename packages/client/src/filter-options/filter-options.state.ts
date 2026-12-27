@@ -1,5 +1,5 @@
 import { createActionGroup, createFeature, createReducer, createSelector, on, props } from '@ngrx/store';
-import type { FilterOptions, FilterOptionsQuery } from '@herd/contract';
+import type { FilterOptions, SelectionQuery } from '@herd/contract';
 import { BoardsActions } from '../state/boards.actions';
 import { SavedBoardsActions } from '../state/saved-boards.state';
 import type { BoardEntry } from '../state/boards.reducer';
@@ -91,7 +91,7 @@ export const selectBoardFilterOptions = selectorPerKey((boardId: string) =>
 export interface FilterOptionsRequest {
   key: string;
   queryKey: string;
-  query: FilterOptionsQuery;
+  query: SelectionQuery;
 }
 
 const sameRequests = (

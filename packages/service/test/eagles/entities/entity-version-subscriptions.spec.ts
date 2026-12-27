@@ -5,7 +5,7 @@ import { CHANGE_KIND, QUERY_IMPACT } from '../../../src/database/change-log/chan
 import type { DatabaseQueryCallback } from '../../../src/database/database-query-fetcher/database-query-fetcher.types';
 import type { EntityVersionFetchDependencies } from '../../../src/eagles/entities/entity-version-fetcher.types';
 import { EntityVersionSubscriptions } from '../../../src/eagles/entities/entity-version-subscriptions';
-import { flushPromises } from '../../helpers/mock-database';
+import { flushPromises } from '../../helpers/flush-promises';
 import { createChange } from '../../helpers/test-data';
 
 const createSubscriptions = (initialVersions: Record<string, string> = {}) => {

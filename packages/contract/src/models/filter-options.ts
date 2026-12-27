@@ -1,7 +1,3 @@
-import type { SelectionQuery } from './board-query';
-
-export type FilterOptionsQuery = SelectionQuery;
-
 interface IdName {
   id: string;
   name: string | null;

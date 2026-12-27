@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getErrorInfo } from '../../src/common/logging/error-info.utils';
+import { getErrorInfo } from '../../../src/common/logging/error-info.utils';
 
 describe('getErrorInfo', () => {
   it('describes a plain error by its name, message and stack', () => {
@@ -15,13 +15,13 @@ describe('getErrorInfo', () => {
   });
 
   it('includes the cause of an error', () => {
-    const error = new Error('Database read cancelled', {
+    const error = new Error('Query failed', {
       cause: new Error('timeout'),
     });
 
     expect(getErrorInfo(error)).toMatchObject({
       name: 'Error',
-      message: 'Database read cancelled',
+      message: 'Query failed',
       cause: 'Error: timeout',
     });
   });

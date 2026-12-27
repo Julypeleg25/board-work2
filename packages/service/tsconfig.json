@@ -5,7 +5,6 @@
     "outDir": "dist",
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
-    "noImplicitAny": false,
     "types": ["node"]
   },
   "include": ["src"],

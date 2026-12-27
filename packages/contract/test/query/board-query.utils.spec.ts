@@ -64,7 +64,7 @@ describe('isTimeCriticalFilterActive', () => {
       { reserveRank: [1] },
       { hornet: ['a'] },
       { isPrevented: [BlockedState.BLOCKED] },
-      { latestEventAt: ['true'] },
+      { latestEventAt: { isPresent: true } },
       { fang: ['a'] },
       { tangle: ['a'] },
       { tangleReason: ['a'] },

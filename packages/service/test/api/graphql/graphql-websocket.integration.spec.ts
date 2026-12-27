@@ -1,0 +1,202 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type ChildProcess, spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { join } from 'node:path';
+import { createClient, type ExecutionResult } from 'graphql-ws';
+import WebSocket from 'ws';
+import { EagleEntityRepository } from '../../../src/eagles/entities/eagle-entity.repository';
+import { createTestKnex, ID, loadHerdFixture, TEST_DATABASE_URL } from '../../fixtures/herd-fixture';
+
+type OperationResult<Data> = ExecutionResult<Data, unknown>;
+
+interface BoardCountData {
+  readonly boardCount: { readonly kind: string; readonly boardId: string; readonly total: number };
+}
+
+interface EntityVersionChangesData {
+  readonly entityVersionChanges: readonly { readonly id: string; readonly version: string | null }[];
+}
+
+interface UpdateEntityVersionSubscriptionsData {
+  readonly updateEntityVersionSubscriptions: { readonly subscribedEntityCount: number };
+}
+
+const BOARD_COUNT_SUBSCRIPTION = `subscription BoardCount($boardId: ID!, $query: BoardCountQueryInput!) {
+  boardCount(boardId: $boardId, query: $query) { kind boardId total }
+}`;
+const ENTITY_VERSION_CHANGES_SUBSCRIPTION = `subscription EntityVersionChanges { entityVersionChanges { id version } }`;
+const UPDATE_ENTITY_VERSION_SUBSCRIPTIONS_MUTATION = `mutation UpdateEntityVersionSubscriptions(
+  $entitiesToWatch: [EntityVersionSubscriptionInput!]
+  $entityIdsToUnwatch: [ID!]
+) {
+  updateEntityVersionSubscriptions(entitiesToWatch: $entitiesToWatch, entityIdsToUnwatch: $entityIdsToUnwatch) {
+    subscribedEntityCount
+  }
+}`;
+const SERVICE_STARTUP_TIMEOUT_MS = 20_000;
+const BOARD_ID = 'board-1';
+const FIXTURE_FOX_ID = '301';
+const FIXTURE_FOX_EAGLE_COUNT = 2;
+
+const db = createTestKnex();
+let servicePort = 0;
+let service: ChildProcess | undefined;
+
+const client = createClient({
+  url: () => `ws://127.0.0.1:${servicePort}/graphql`,
+  webSocketImpl: WebSocket,
+  retryAttempts: 0,
+});
+
+const findFreePort = async (): Promise<number> => {
+  const server = createServer();
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  const address = server.address();
+
+  await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+
+  if (!address || typeof address === 'string') throw new Error('missing test port');
+
+  return address.port;
+};
+
+const startService = (port: number): Promise<ChildProcess> =>
+  new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [join(__dirname, '../../../dist/main.js')], {
+      env: {
+        ...process.env,
+        PORT: String(port),
+        HERD_PG_URL: TEST_DATABASE_URL,
+      },
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+
+    const timeout = setTimeout(() => {
+      child.kill();
+      reject(new Error(`service startup timed out: ${output}`));
+    }, SERVICE_STARTUP_TIMEOUT_MS);
+
+    const failStartup = (): void => {
+      clearTimeout(timeout);
+      reject(new Error(`service exited during startup: ${output}`));
+    };
+
+    const readOutput = (chunk: Buffer): void => {
+      output += chunk.toString();
+
+      if (!output.includes('Service is listening')) return;
+
+      clearTimeout(timeout);
+      child.off('exit', failStartup);
+      resolve(child);
+    };
+
+    child.stdout.on('data', readOutput);
+    child.stderr.on('data', readOutput);
+    child.once('exit', failStartup);
+    child.once('error', (error) => {
+      clearTimeout(timeout);
+      reject(error);
+    });
+  });
+
+const stopService = (child: ChildProcess): Promise<void> =>
+  new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      resolve();
+
+      return;
+    }
+
+    child.once('exit', () => resolve());
+    child.kill();
+  });
+
+const readFirstResult = async <Data>(
+  results: AsyncIterableIterator<OperationResult<Data>>,
+): Promise<OperationResult<Data>> => {
+  for await (const result of results) return result;
+
+  throw new Error('operation completed without a result');
+};
+
+const subscribeToBoardCount = (
+  foxIds: readonly string[],
+): AsyncIterableIterator<OperationResult<BoardCountData>> =>
+  client.iterate<BoardCountData>({
+    query: BOARD_COUNT_SUBSCRIPTION,
+    variables: { boardId: BOARD_ID, query: { herdEnvironment: 'LOCAL', selection: { foxIds } } },
+  });
+
+beforeAll(async () => {
+  await loadHerdFixture(db);
+
+  servicePort = await findFreePort();
+  service = await startService(servicePort);
+}, SERVICE_STARTUP_TIMEOUT_MS + 10_000);
+
+afterAll(async () => {
+  await client.dispose();
+
+  if (service) await stopService(service);
+
+  await db.destroy();
+});
+
+describe('GraphQL WebSocket API', () => {
+  it('delivers the count of a fixture selection as the first boardCount event', async () => {
+    const firstEvent = await readFirstResult(subscribeToBoardCount([FIXTURE_FOX_ID]));
+
+    expect(firstEvent).toEqual({
+      data: { boardCount: { kind: 'count', boardId: BOARD_ID, total: FIXTURE_FOX_EAGLE_COUNT } },
+    });
+  });
+
+  it('delivers the current version of a fixture eagle watched through a mutation on the same socket', async () => {
+    const currentVersions = await db.transaction((transaction) =>
+      new EagleEntityRepository().fetchEagleVersions([ID.e1], transaction),
+    );
+    const versionChanges = client.iterate<EntityVersionChangesData>({
+      query: ENTITY_VERSION_CHANGES_SUBSCRIPTION,
+    });
+
+    const mutationResult = await vi.waitFor(
+      async () => {
+        const result = await readFirstResult(
+          client.iterate<UpdateEntityVersionSubscriptionsData>({
+            query: UPDATE_ENTITY_VERSION_SUBSCRIPTIONS_MUTATION,
+            variables: { entitiesToWatch: [{ id: ID.e1 }] },
+          }),
+        );
+
+        expect(result.errors).toBeUndefined();
+
+        return result;
+      },
+      { timeout: 10_000, interval: 100 },
+    );
+    const firstVersionChanges = await readFirstResult(versionChanges);
+
+    expect(mutationResult.data).toEqual({ updateEntityVersionSubscriptions: { subscribedEntityCount: 1 } });
+    expect(currentVersions.get(ID.e1)).toEqual(expect.any(String));
+    expect(firstVersionChanges).toEqual({
+      data: { entityVersionChanges: [{ id: ID.e1, version: currentVersions.get(ID.e1) }] },
+    });
+  });
+
+  it('delivers the input validation message, not the internal error message, for an empty selection id', async () => {
+    const result = await readFirstResult(subscribeToBoardCount(['']));
+
+    expect(result.data).toBeUndefined();
+    expect(result.errors).toEqual([
+      expect.objectContaining({
+        message: 'selection.foxIds.0: source identifiers must not be empty',
+        extensions: { code: 'BAD_USER_INPUT' },
+      }),
+    ]);
+  });
+});

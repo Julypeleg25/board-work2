@@ -5,26 +5,27 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 
 import { AppModule } from './app/app.module';
 import { getErrorInfo } from './common/logging/error-info.utils';
-import { loadServiceConfig } from './config/service-config';
+import { SERVICE_CONFIG } from './config/config.tokens';
 import { LISTEN_HOST, MAX_REQUEST_SIZE_BYTES } from './config/service-config.constants';
+import type { ServiceConfig } from './config/service-config.types';
 
 const logger = new Logger('ServiceStartup');
 
 const bootstrap = async (): Promise<void> => {
-  const config = loadServiceConfig();
-
   const app = await NestFactory.create<NestFastifyApplication>(
-    AppModule.forRoot(config),
+    AppModule,
     new FastifyAdapter({ bodyLimit: MAX_REQUEST_SIZE_BYTES }),
     { abortOnError: false },
   );
 
   try {
+    const { port } = app.get<ServiceConfig>(SERVICE_CONFIG);
+
     app.enableShutdownHooks();
 
-    await app.listen(config.port, LISTEN_HOST);
+    await app.listen(port, LISTEN_HOST);
 
-    logger.log({ message: 'Service is listening', host: LISTEN_HOST, port: config.port });
+    logger.log({ message: 'Service is listening', host: LISTEN_HOST, port });
   } catch (error) {
     await app.close().catch(() => undefined);
 

@@ -4,12 +4,11 @@ import type { QueryDependencies } from '../../../src/board/query/query-dependenc
 import { SharedQuery } from '../../../src/board/shared-queries/shared-query';
 import type { SharedQueryFetchResult } from '../../../src/board/shared-queries/shared-query.types';
 import { FAILED_FETCH_RETRY_DELAY_MS } from '../../../src/common/fetch-retry.constants';
-import { flushPromises } from '../../helpers/mock-database';
+import { flushPromises } from '../../helpers/flush-promises';
+import type { PendingFetch } from '../../helpers/pending-fetch';
 
-interface PendingFetch {
+interface PendingQueryFetch extends PendingFetch<SharedQueryFetchResult<string>> {
   readonly signal: AbortSignal;
-  resolve(fetchResult: SharedQueryFetchResult<string>): void;
-  reject(error: Error): void;
 }
 
 const fetched = (
@@ -18,7 +17,7 @@ const fetched = (
 ): SharedQueryFetchResult<string> => ({ queryResult, dependencyKeys });
 
 const createSharedQuery = () => {
-  const pendingFetches: PendingFetch[] = [];
+  const pendingFetches: PendingQueryFetch[] = [];
   const onDisposed = vi.fn();
   const updateDependencyKeys = vi.fn().mockReturnValue(false);
   const state = { isQueryFetchAllowed: true, changeNotificationCount: 0 };

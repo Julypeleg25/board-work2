@@ -2,19 +2,21 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Knex } from 'knex';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createTestKnex, ID, loadHerdFixture } from './fixtures/herd-fixture';
-
-const LAB = join(__dirname, '../../..');
-const EXPECTED_TRIGGERS_SQL = readFileSync(join(LAB, 'db/checks/board-expected-triggers.sql'), 'utf8');
-const ENTITY_DATA_COMPLETION_KEY = 'entities:*';
-
-let db: Knex;
+import { createTestKnex, ID, loadHerdFixture, REPOSITORY_ROOT } from './fixtures/herd-fixture';
 
 interface FixtureConnection {
   query<Row>(sql: string): Promise<{ rows: Row[] }>;
 }
 
-async function queryRaw<Row>(sql: string): Promise<Row[]> {
+const EXPECTED_TRIGGERS_SQL = readFileSync(
+  join(REPOSITORY_ROOT, 'db/checks/board-expected-triggers.sql'),
+  'utf8',
+);
+const ENTITY_DATA_COMPLETION_KEY = 'entities:*';
+
+let db: Knex;
+
+const queryRaw = async <Row>(sql: string): Promise<Row[]> => {
   const connection: FixtureConnection = await db.client.acquireConnection();
 
   try {
@@ -22,24 +24,24 @@ async function queryRaw<Row>(sql: string): Promise<Row[]> {
   } finally {
     await db.client.releaseConnection(connection);
   }
-}
+};
 
-async function countOf(table: string, where = 'true'): Promise<number> {
+const countOf = async (table: string, where = 'true'): Promise<number> => {
   const { rows } = await db.raw<{ rows: { count: number }[] }>(
     `SELECT count(*)::int AS count FROM ${table} WHERE ${where}`,
   );
 
   return rows[0].count;
-}
+};
 
-async function remarkOf(eagleId: string): Promise<string | null> {
+const remarkOf = async (eagleId: string): Promise<string | null> => {
   const { rows } = await db.raw<{ rows: { remark: string | null }[] }>(
     'SELECT remark FROM board.eagle_row WHERE eagle_id = ?',
     [eagleId],
   );
 
   return rows[0].remark;
-}
+};
 
 beforeAll(async () => {
   db = createTestKnex();
@@ -169,8 +171,8 @@ describe('board.rebuild', () => {
   });
 });
 
-describe('change-log cleanup', () => {
-  it('deletes expired rows', async () => {
+describe('board.delete_expired_change_log_rows', () => {
+  it('deletes the change-log rows that are older than the retention period', async () => {
     await db.raw(`UPDATE herd.eagle SET remark = 'to be cleaned up' WHERE id = ?`, [ID.e1]);
     await db.raw(`UPDATE board.change_log SET changed_at = now() - interval '2 days'`);
 

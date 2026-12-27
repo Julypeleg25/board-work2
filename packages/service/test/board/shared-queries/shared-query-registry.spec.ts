@@ -9,18 +9,14 @@ import {
 } from '../../../src/board/shared-queries/shared-query-registry.utils';
 import { CHANGE_KIND, QUERY_IMPACT } from '../../../src/database/change-log/change-event.constants';
 import type { DatabaseChangeMonitor } from '../../../src/database/change-log/database-change-monitor';
-import { flushPromises } from '../../helpers/mock-database';
-import { createBoardQuery, createChange, createCountQuery } from '../../helpers/test-data';
+import { flushPromises } from '../../helpers/flush-promises';
+import {
+  createBoardQuery,
+  createChange,
+  createCountQuery,
+  EMPTY_FILTER_OPTIONS,
+} from '../../helpers/test-data';
 
-const EMPTY_FILTER_OPTIONS = {
-  otters: [],
-  fangs: [],
-  tangles: [],
-  tangleReasons: [],
-  wolves: [],
-  hawks: [],
-  boars: [],
-};
 const EMPTY_BOARD_RESULT = {
   total: 0,
   limit: 10_000,

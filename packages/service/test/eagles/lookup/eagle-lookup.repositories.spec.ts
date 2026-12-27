@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_EXPANDED_PRESET_SELECTION } from '../../../src/board/query/board-query.constants';
+import { FETCH_EAGLE_PLANNING_NAMES_SQL } from '../../../src/eagles/lookup/eagle-planning-names.queries';
 import { EaglePlanningNamesRepository } from '../../../src/eagles/lookup/eagle-planning-names.repository';
 import { buildEagleIdsBySelectionStatement } from '../../../src/eagles/lookup/eagle-search.queries';
 import { EagleSearchRepository } from '../../../src/eagles/lookup/eagle-search.repository';
@@ -26,17 +27,18 @@ describe('EagleSearchRepository', () => {
     await expect(
       new EagleSearchRepository().fetchEagleIdsBySelection({ foxIds: ['f1'] }, transaction),
     ).resolves.toEqual(['101', '102']);
-    expect(raw).toHaveBeenCalledTimes(1);
+    expect(raw).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('eagle_id'), [['f1']]);
   });
 });
 
 describe('EaglePlanningNamesRepository', () => {
-  it('queries the planning names of the given eagle', async () => {
-    const { raw, transaction } = createMockTransaction([{}]);
+  it('returns the planning names of the given eagle', async () => {
+    const planningNames = { wolfNames: ['Pack A'], hawkNames: ['Hawk One'], campaignNames: [] };
+    const { raw, transaction } = createMockTransaction([planningNames]);
 
-    await new EaglePlanningNamesRepository().fetchEaglePlanningNames('101', transaction);
-
-    expect(raw).toHaveBeenCalledTimes(1);
-    expect(raw.mock.calls[0][1]).toEqual(['101']);
+    await expect(
+      new EaglePlanningNamesRepository().fetchEaglePlanningNames('101', transaction),
+    ).resolves.toBe(planningNames);
+    expect(raw).toHaveBeenCalledExactlyOnceWith(FETCH_EAGLE_PLANNING_NAMES_SQL, ['101']);
   });
 });

@@ -6,10 +6,10 @@ import { FETCH_EAGLE_PLANNING_NAMES_SQL } from './eagle-planning-names.queries';
 @Injectable()
 export class EaglePlanningNamesRepository {
   async fetchEaglePlanningNames(eagleId: string, transaction: Knex.Transaction): Promise<EaglePlanningNames> {
-    const { rows } = await transaction.raw<{ rows: [EaglePlanningNames] }>(FETCH_EAGLE_PLANNING_NAMES_SQL, [
-      eagleId,
-    ]);
+    const {
+      rows: [planningNames],
+    } = await transaction.raw<{ rows: [EaglePlanningNames] }>(FETCH_EAGLE_PLANNING_NAMES_SQL, [eagleId]);
 
-    return rows[0];
+    return planningNames;
   }
 }

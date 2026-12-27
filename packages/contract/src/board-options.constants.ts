@@ -1,4 +1,3 @@
-
 export const GroupOption = {
   TRAIL_STEP: 'TRAIL_STEP',
   GROVE_RANK_FILTER: 'GROVE_RANK_FILTER',
@@ -35,7 +34,12 @@ export type SortOption = (typeof SortOption)[keyof typeof SortOption];
 export const SortDirection = { ASC: 'ASC', DESC: 'DESC' } as const;
 export type SortDirection = (typeof SortDirection)[keyof typeof SortDirection];
 
-export const HerdEnvironment = { LIVE: 'LIVE', PRACTICE: 'PRACTICE', SANDBOX: 'SANDBOX', LOCAL: 'LOCAL' } as const;
+export const HerdEnvironment = {
+  LIVE: 'LIVE',
+  PRACTICE: 'PRACTICE',
+  SANDBOX: 'SANDBOX',
+  LOCAL: 'LOCAL',
+} as const;
 export const HerdMode = {
   ACTIVE: 'ACTIVE',
   FLIGHT_PRACTICE: 'FLIGHT_PRACTICE',

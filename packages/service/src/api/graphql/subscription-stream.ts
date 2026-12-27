@@ -16,9 +16,12 @@ export abstract class SubscriptionStream<TUpdate extends object> implements Asyn
     const resolveNextUpdate = this.resolveNextUpdate;
     if (!resolveNextUpdate) return;
 
+    const update = this.getNextUpdate();
+    if (update === undefined) return;
+
     this.resolveNextUpdate = undefined;
     subscriptionUpdateSentCountMetric.inc({ kind: this.updateKind });
-    resolveNextUpdate({ value: this.getNextUpdate()!, done: false });
+    resolveNextUpdate({ value: update, done: false });
   }
 
   async next(): Promise<IteratorResult<TUpdate, undefined>> {
@@ -28,7 +31,7 @@ export abstract class SubscriptionStream<TUpdate extends object> implements Asyn
 
     const update = this.getNextUpdate();
 
-    if (update) {
+    if (update !== undefined) {
       subscriptionUpdateSentCountMetric.inc({ kind: this.updateKind });
 
       return { value: update, done: false };
