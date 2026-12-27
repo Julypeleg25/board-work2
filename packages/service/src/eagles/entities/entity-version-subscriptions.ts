@@ -1,7 +1,6 @@
 import type { EntityVersionSubscriptionRequest } from '@herd/contract';
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { GraphQLError } from 'graphql';
-import { SERVICE_SHUTDOWN_SIGNAL } from '../../common/shutdown.tokens';
 import { DatabaseChangeMonitor } from '../../database/change-log/database-change-monitor';
 import { DatabaseQueryFetcher } from '../../database/database-query-fetcher/database-query-fetcher';
 import { EagleEntityRepository } from './eagle-entity.repository';
@@ -27,10 +26,9 @@ export class EntityVersionSubscriptions {
     databaseQueryFetcher: DatabaseQueryFetcher,
     eagleEntityRepository: EagleEntityRepository,
     databaseChangeMonitor: DatabaseChangeMonitor,
-    @Inject(SERVICE_SHUTDOWN_SIGNAL) shutdownSignal: AbortSignal,
   ) {
     this.versionFetcher = new EntityVersionFetcher(
-      { databaseQueryFetcher, eagleEntityRepository, databaseChangeMonitor, shutdownSignal },
+      { databaseQueryFetcher, eagleEntityRepository, databaseChangeMonitor },
       (versionByEntityId, entityIds) => this.notifyChangedVersions(versionByEntityId, entityIds),
     );
   }
@@ -71,7 +69,7 @@ export class EntityVersionSubscriptions {
     entitiesToWatch: readonly EntityVersionSubscriptionRequest[],
     entityIdsToUnwatch: readonly string[],
   ): number {
-    const subscriber = !socket ? undefined : this.subscribersBySocket.get(socket);
+    const subscriber = socket && this.subscribersBySocket.get(socket);
 
     if (!subscriber) {
       throw new GraphQLError(

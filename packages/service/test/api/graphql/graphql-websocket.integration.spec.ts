@@ -2,23 +2,24 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
+import type { BoardCountEvent, EntityVersionChange, EntityVersionSubscriptionResponse } from '@herd/contract';
 import { createClient, type ExecutionResult } from 'graphql-ws';
 import WebSocket from 'ws';
 import { EagleEntityRepository } from '../../../src/eagles/entities/eagle-entity.repository';
 import { createTestKnex, ID, loadHerdFixture, TEST_DATABASE_URL } from '../../fixtures/herd-fixture';
 
-type OperationResult<Data> = ExecutionResult<Data, unknown>;
+type OperationResult<TData> = ExecutionResult<TData, unknown>;
 
 interface BoardCountData {
-  readonly boardCount: { readonly kind: string; readonly boardId: string; readonly total: number };
+  readonly boardCount: BoardCountEvent;
 }
 
 interface EntityVersionChangesData {
-  readonly entityVersionChanges: readonly { readonly id: string; readonly version: string | null }[];
+  readonly entityVersionChanges: readonly EntityVersionChange[];
 }
 
 interface UpdateEntityVersionSubscriptionsData {
-  readonly updateEntityVersionSubscriptions: { readonly subscribedEntityCount: number };
+  readonly updateEntityVersionSubscriptions: EntityVersionSubscriptionResponse;
 }
 
 const BOARD_COUNT_SUBSCRIPTION = `subscription BoardCount($boardId: ID!, $query: BoardCountQueryInput!) {
@@ -116,9 +117,9 @@ const stopService = (child: ChildProcess): Promise<void> =>
     child.kill();
   });
 
-const readFirstResult = async <Data>(
-  results: AsyncIterableIterator<OperationResult<Data>>,
-): Promise<OperationResult<Data>> => {
+const readFirstResult = async <TData>(
+  results: AsyncIterableIterator<OperationResult<TData>>,
+): Promise<OperationResult<TData>> => {
   for await (const result of results) return result;
 
   throw new Error('operation completed without a result');

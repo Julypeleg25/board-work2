@@ -11,6 +11,7 @@ import { createChange } from '../../helpers/test-data';
 const createSubscriptions = (initialVersions: Record<string, string> = {}) => {
   const versions = new Map(Object.entries(initialVersions));
   const fetches: (readonly string[])[] = [];
+  const state = { isChangePollingAvailable: true };
   const dependencies = {
     databaseQueryFetcher: {
       fetchQueryResult: (_queryName: string, queryCallback: DatabaseQueryCallback<Map<string, string>>) =>
@@ -23,14 +24,12 @@ const createSubscriptions = (initialVersions: Record<string, string> = {}) => {
         return new Map(entityIds.filter((id) => versions.has(id)).map((id) => [id, versions.get(id)!]));
       },
     },
-    databaseChangeMonitor: { getIsChangePollingAvailable: () => true },
-    shutdownSignal: new AbortController().signal,
+    databaseChangeMonitor: { getIsChangePollingAvailable: () => state.isChangePollingAvailable },
   } as unknown as EntityVersionFetchDependencies;
   const subscriptions = new EntityVersionSubscriptions(
     dependencies.databaseQueryFetcher,
     dependencies.eagleEntityRepository,
     dependencies.databaseChangeMonitor,
-    dependencies.shutdownSignal,
   );
   const openStream = () => {
     const socket = {};
@@ -45,7 +44,7 @@ const createSubscriptions = (initialVersions: Record<string, string> = {}) => {
     return { socket, versionChangeListener };
   };
 
-  return { subscriptions, versions, fetches, openStream };
+  return { subscriptions, versions, fetches, openStream, state };
 };
 
 const eagleChanged = (entityId: string, queryImpact: number = QUERY_IMPACT.ENTITY_DATA) =>
@@ -143,6 +142,35 @@ describe('EntityVersionSubscriptions', () => {
       expect(versionChangeListener.removePendingEntityVersions).toHaveBeenCalledWith(['101']);
       expect(fetches).toEqual([]);
       expect(subscriptions.getEntitySubscriptionCount()).toBe(1);
+    });
+
+    it('checks an already watched entity again against the version the client now reports', async () => {
+      const { subscriptions, openStream } = createSubscriptions({ '101': 'v2' });
+      const { socket, versionChangeListener } = openStream();
+      subscriptions.updateSubscribedEntities(socket, [{ id: '101', version: 'v2' }], []);
+      await flushPromises();
+
+      expect(subscriptions.updateSubscribedEntities(socket, [{ id: '101', version: 'v1' }], [])).toBe(1);
+      await flushPromises();
+
+      expect(versionChangeListener.removePendingEntityVersions).toHaveBeenCalledWith(['101']);
+      expect(versionChangeListener.setPendingEntityVersion).toHaveBeenCalledExactlyOnceWith('101', 'v2');
+    });
+
+    it('holds the version fetch while change polling is unavailable and runs it when resumed', async () => {
+      const { subscriptions, fetches, openStream, state } = createSubscriptions({ '101': 'v1' });
+      const { socket, versionChangeListener } = openStream();
+      state.isChangePollingAvailable = false;
+
+      subscriptions.updateSubscribedEntities(socket, [{ id: '101' }], []);
+      await flushPromises();
+      expect(fetches).toEqual([]);
+
+      state.isChangePollingAvailable = true;
+      subscriptions.resumePendingFetch();
+      await flushPromises();
+
+      expect(versionChangeListener.setPendingEntityVersion).toHaveBeenCalledExactlyOnceWith('101', 'v1');
     });
   });
 

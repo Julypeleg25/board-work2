@@ -27,3 +27,9 @@ export type Sort = z.output<typeof sortSchema>;
 export type BoardQuery = QueryWithReadonlyLists<z.output<typeof boardQuerySchema>>;
 
 export type BoardCountQuery = Pick<BoardQuery, 'herdEnvironment' | 'selection' | 'filters'>;
+
+export interface FiltersWithTimeCritical extends Filters {
+  readonly isTimeCritical: boolean;
+}
+
+export type PresentFields<Value> = { [Field in keyof Value]?: NonNullable<Value[Field]> };

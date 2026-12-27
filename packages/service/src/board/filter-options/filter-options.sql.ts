@@ -3,9 +3,10 @@ import { buildSelectionConditions, getSelectedIdsWithPresets } from '../query/bo
 import type { ExpandedPresetSelection } from '../query/board-query.types';
 import { SqlParameterBinder } from '../../database/sql-parameters';
 import type { SqlStatement } from '../../database/sql.types';
+import type { SourceOptionsTable } from './filter-options.types';
 
 const buildSourceOptionsSql = (
-  sourceTable: 'herd.wolf' | 'herd.hawk' | 'herd.boar',
+  sourceTable: SourceOptionsTable,
   selectionConditions: readonly string[],
 ): string => {
   if (!selectionConditions.length) return `'[]'::json`;

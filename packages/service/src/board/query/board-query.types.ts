@@ -14,8 +14,8 @@ export interface BoardQueryFetchResult<TQueryResult> {
   readonly expandedPresetSelection?: ExpandedPresetSelection;
 }
 
-export interface BoardCountQueryResult {
-  readonly rows: readonly [{ readonly total: number }];
+export interface BoardCountRow {
+  readonly total: number;
 }
 
 export type GroupKeyColumnName = `${typeof GROUP_KEY_COLUMN_PREFIX}${number}`;
@@ -32,11 +32,14 @@ export interface BoardRowsResult {
   readonly rows: readonly BoardSqlRow[];
 }
 
-export interface BoardRowsQueryResult {
-  readonly rows: readonly [BoardRowsResult];
-}
-
 export interface BoardGroupBuildState extends Omit<BoardGroup, 'childIds' | 'eagleIds'> {
   childIds: string[];
   eagleIds: string[];
 }
+
+export type BoardGroupLevel = Pick<
+  BoardGroupBuildState,
+  'parentId' | 'depth' | 'option' | 'key' | 'fullEagleCount'
+>;
+
+export type BoardGroupsById = Record<string, BoardGroupBuildState>;

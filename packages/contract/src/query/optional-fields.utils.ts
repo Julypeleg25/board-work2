@@ -1,5 +1,7 @@
-export const omitAbsentFields = <Value extends object>(value: Value) => {
-  const presentFields: { [Field in keyof Value]?: NonNullable<Value[Field]> } = {};
+import type { PresentFields } from '../models/board-query';
+
+export const omitAbsentFields = <Value extends object>(value: Value): PresentFields<Value> => {
+  const presentFields: PresentFields<Value> = {};
 
   for (const field in value) {
     const fieldValue = value[field];

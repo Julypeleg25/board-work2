@@ -21,8 +21,8 @@ vi.mock('node:timers/promises', () => ({
 }));
 vi.mock('../../../src/database/change-log/read-change-log', () => ({ readChangeLog: mocks.readChangeLog }));
 
-const cursor = (fromTransactionId: string): ChangeLogCursor => ({
-  fromTransactionId,
+const cursor = (oldestOpenTransactionId: string): ChangeLogCursor => ({
+  oldestOpenTransactionId,
   previousSequences: new Set(),
 });
 

@@ -8,7 +8,7 @@ import { HttpAdapterHost } from '@nestjs/core';
 import { GraphQLSchemaHost } from '@nestjs/graphql';
 import type { Disposable } from 'graphql-ws';
 import { useServer } from 'graphql-ws/lib/use/ws';
-import WebSocket, { WebSocketServer } from 'ws';
+import { WebSocketServer } from 'ws';
 import type { Server } from 'node:http';
 import { MAX_REQUEST_SIZE_BYTES } from '../../config/service-config.constants';
 import {
@@ -19,6 +19,10 @@ import { registerGaugeWithCollector } from '../../common/metrics/metrics.utils';
 import { getErrorInfo } from '../../common/logging/error-info.utils';
 import { GRAPHQL_PATH, WEBSOCKET_CLOSE_TIMEOUT_MS } from './graphql.constants';
 import { formatWebSocketGraphQLError } from './graphql-errors.utils';
+import type {
+  GraphQLWebSocketContext,
+  GraphQLWebSocketServerOptions,
+} from './graphql-websocket-server.types';
 
 const logger = new Logger('GraphQLWebSocketServer');
 
@@ -41,7 +45,7 @@ export class GraphQLWebSocketServer implements OnApplicationBootstrap, BeforeApp
 
   onApplicationBootstrap(): void {
     const httpServer: Server = this.httpAdapterHost.httpAdapter.getHttpServer();
-    const options: WebSocket.ServerOptions & { closeTimeout: number } = {
+    const options: GraphQLWebSocketServerOptions = {
       server: httpServer,
       path: GRAPHQL_PATH,
       maxPayload: MAX_REQUEST_SIZE_BYTES,
@@ -63,7 +67,7 @@ export class GraphQLWebSocketServer implements OnApplicationBootstrap, BeforeApp
     this.graphqlWsServerHandle = useServer(
       {
         schema: this.schemaHost.schema,
-        context: (connection): { webSocket: WebSocket } => ({ webSocket: connection.extra.socket }),
+        context: (connection): GraphQLWebSocketContext => ({ webSocket: connection.extra.socket }),
         onNext: (_context, _message, _operationArgs, executionResult) =>
           executionResult.errors
             ? { ...executionResult, errors: executionResult.errors.map(formatWebSocketGraphQLError) }

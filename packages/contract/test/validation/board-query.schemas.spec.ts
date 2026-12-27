@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ZodType } from 'zod';
 import { BlockedState, DEFAULT_SORT } from '../../src/board-query.constants';
 import { GroupOption, HerdEnvironment, HerdMode } from '../../src/board-options.constants';
 import {
@@ -13,11 +14,8 @@ import {
 } from '../../src/validation/board-query.schemas';
 import { LIMITS, MAX_SOURCE_ID_CHARACTERS } from '../../src/validation/validation.constants';
 
-const getIssues = (schema: { safeParse(input: unknown): unknown }, input: unknown) => {
-  const parseResult = schema.safeParse(input) as {
-    success: boolean;
-    error?: { issues: { path: PropertyKey[]; message: string }[] };
-  };
+const getIssues = (schema: ZodType, input: unknown) => {
+  const parseResult = schema.safeParse(input);
 
   return (parseResult.error?.issues ?? []).map(({ path, message }) => `${path.join('.')}: ${message}`);
 };

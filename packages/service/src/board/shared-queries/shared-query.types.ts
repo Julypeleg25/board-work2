@@ -18,10 +18,12 @@ export interface SharedQueryOptions<TQueryResult> {
   onDisposed(): void;
 }
 
+export type SharedQueryChangeNotifier = Pick<
+  QueryChangeNotifier,
+  'updateDependencyKeys' | 'getChangeNotificationCount'
+>;
+
 export interface SharedQueryContext {
-  readonly queryChangeNotifier: Pick<
-    QueryChangeNotifier,
-    'updateDependencyKeys' | 'getChangeNotificationCount'
-  >;
+  readonly queryChangeNotifier: SharedQueryChangeNotifier;
   isQueryFetchAllowed(): boolean;
 }

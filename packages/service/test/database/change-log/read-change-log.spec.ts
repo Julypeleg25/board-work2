@@ -17,7 +17,7 @@ const changeLogRow = (sequence: string, eagleId: string) => ({
   source_table: null,
 });
 const cursor = (transactionId: string, ...previousSequences: string[]): ChangeLogCursor => ({
-  fromTransactionId: transactionId,
+  oldestOpenTransactionId: transactionId,
   previousSequences: new Set(previousSequences),
 });
 

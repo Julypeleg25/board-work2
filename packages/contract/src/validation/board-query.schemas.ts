@@ -1,4 +1,4 @@
-import { z as zod } from 'zod';
+import { z } from 'zod';
 import { LIMITS, MAX_SOURCE_ID_CHARACTERS } from './validation.constants';
 import { omitAbsentFields } from '../query/optional-fields.utils';
 import { BlockedState } from '../board-query.constants';
@@ -10,41 +10,39 @@ import {
   SortOption,
 } from '../board-options.constants';
 
-const herdEnvironmentSchema = zod.union([zod.enum(HerdEnvironment), zod.enum(HerdMode)]);
+const herdEnvironmentSchema = z.union([z.enum(HerdEnvironment), z.enum(HerdMode)]);
 
 const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
 
-const isoTimeWithOffset = zod.string().regex(ISO_WITH_OFFSET);
+const isoTimeWithOffset = z.string().regex(ISO_WITH_OFFSET);
 
-const latestEventAtSchema = zod.union(
+const latestEventAtSchema = z.union(
   [
-    zod.tuple([]).transform(() => undefined),
-    zod
-      .tuple([zod.enum(['true', 'false'])])
-      .transform(([isPresent]) => ({ isPresent: isPresent === 'true' })),
-    zod.tuple([isoTimeWithOffset, isoTimeWithOffset]).transform(([from, to]) => ({ from, to })),
+    z.tuple([]).transform(() => undefined),
+    z.tuple([z.enum(['true', 'false'])]).transform(([isPresent]) => ({ isPresent: isPresent === 'true' })),
+    z.tuple([isoTimeWithOffset, isoTimeWithOffset]).transform(([from, to]) => ({ from, to })),
   ],
   "filters.latestEventAt must be ['true'], ['false'] or two ISO times with an offset",
 );
 
-const postgresInteger = zod.number().int().min(-2_147_483_648).max(2_147_483_647);
+const postgresInteger = z.number().int().min(-2_147_483_648).max(2_147_483_647);
 
-const groupOptionSchema = zod.enum(GroupOption);
+const groupOptionSchema = z.enum(GroupOption);
 
-const groupBySchema = zod
+const groupBySchema = z
   .array(groupOptionSchema)
   .refine(
     (options) => new Set(options).size === options.length,
     'groupBy must not repeat a grouping dimension',
   );
 
-export const idSchema = zod
+export const idSchema = z
   .string()
   .min(1, 'source identifiers must not be empty')
   .max(MAX_SOURCE_ID_CHARACTERS, `source identifiers are longer than ${MAX_SOURCE_ID_CHARACTERS} characters`);
 const text = (name: string) =>
-  zod.string().max(LIMITS.maxTextLength, `${name} is longer than ${LIMITS.maxTextLength} characters`);
-const valueList = <ItemSchema extends zod.ZodType>(itemSchema: ItemSchema) => zod.array(itemSchema).nullish();
+  z.string().max(LIMITS.maxTextLength, `${name} is longer than ${LIMITS.maxTextLength} characters`);
+const valueList = <ItemSchema extends z.ZodType>(itemSchema: ItemSchema) => z.array(itemSchema).nullish();
 const textList = (name: string) => valueList(text(`filters.${name} has a value that`));
 const nullableTextList = (name: string) => valueList(text(`filters.${name} has a value that`).nullable());
 const searchText = (name: string) =>
@@ -63,7 +61,7 @@ const bankSelectionFields = {
   hawkIds: valueList(idSchema),
 };
 
-export const selectionSchema = zod
+export const selectionSchema = z
   .object({
     ...bankSelectionFields,
     eagleIds: valueList(idSchema),
@@ -72,17 +70,17 @@ export const selectionSchema = zod
   })
   .transform(omitAbsentFields);
 
-export const eagleBankInputSchema = zod
+export const eagleBankInputSchema = z
   .object({
-    herdMode: zod.enum(HerdMode),
+    herdMode: z.enum(HerdMode),
     ...bankSelectionFields,
   })
   .transform(({ herdMode: _herdMode, ...selection }) => omitAbsentFields(selection));
 
-export const polygonPointSchema = zod.object({
-  x: zod.number().finite().min(-180).max(180),
-  y: zod.number().finite().min(-90).max(90),
-  serialNumber: zod
+export const polygonPointSchema = z.object({
+  x: z.number().finite().min(-180).max(180),
+  y: z.number().finite().min(-90).max(90),
+  serialNumber: z
     .number()
     .int()
     .nullable()
@@ -90,11 +88,11 @@ export const polygonPointSchema = zod.object({
     .optional(),
 });
 
-export const filtersSchema = zod
+export const filtersSchema = z
   .object({
     roleAndStep: textList('roleAndStep'),
     groveRankOptions: valueList(postgresInteger),
-    isGrazingOptions: valueList(zod.boolean()),
+    isGrazingOptions: valueList(z.boolean()),
     tetherStatus: textList('tetherStatus'),
     chosenWolvesStatus: textList('chosenWolvesStatus'),
     otterId: valueList(idSchema),
@@ -102,12 +100,12 @@ export const filtersSchema = zod
     fang: textList('fang'),
     tangle: textList('tangle'),
     tangleReason: textList('tangleReason'),
-    isAlternative: zod.boolean().nullish(),
-    isTimeCritical: zod.boolean().nullish(),
+    isAlternative: z.boolean().nullish(),
+    isTimeCritical: z.boolean().nullish(),
     latestEventAt: latestEventAtSchema.nullish(),
     remark: searchText('remark'),
     clan: searchText('clan'),
-    policy: zod.boolean().nullish(),
+    policy: z.boolean().nullish(),
     hornet: valueList(idSchema),
     approvalA: nullableTextList('approvalA'),
     approvalB: nullableTextList('approvalB'),
@@ -115,8 +113,8 @@ export const filtersSchema = zod
     method: nullableTextList('method'),
     coordinationStatus: nullableTextList('coordinationStatus'),
     huntStatus: nullableTextList('huntStatus'),
-    polygons: zod
-      .array(zod.array(polygonPointSchema).min(3, 'every polygon needs at least 3 corners'))
+    polygons: z
+      .array(z.array(polygonPointSchema).min(3, 'every polygon needs at least 3 corners'))
       .max(LIMITS.maxPolygons, `filters.polygons has more than ${LIMITS.maxPolygons} polygons`)
       .nullish()
       .refine(
@@ -124,22 +122,22 @@ export const filtersSchema = zod
           (polygons ?? []).reduce((total, polygon) => total + polygon.length, 0) <= LIMITS.maxPolygonCorners,
         `filters.polygons has more than ${LIMITS.maxPolygonCorners} corners`,
       ),
-    onlyExistingSites: zod.boolean().nullish(),
+    onlyExistingSites: z.boolean().nullish(),
     mooseCodes: searchTextList('mooseCodes'),
-    hasPartner: zod.boolean().nullish(),
-    isPrevented: valueList(zod.enum(BlockedState)),
+    hasPartner: z.boolean().nullish(),
+    isPrevented: valueList(z.enum(BlockedState)),
     wolfFilter: valueList(idSchema),
     hawkFilter: valueList(idSchema),
     boarFilter: valueList(idSchema),
   })
   .transform(omitAbsentFields);
 
-export const sortSchema = zod.object({
-  field: zod.enum(SortOption),
-  direction: zod.enum(SortDirection),
+export const sortSchema = z.object({
+  field: z.enum(SortOption),
+  direction: z.enum(SortDirection),
 });
 
-export const selectionQuerySchema = zod.object({
+export const selectionQuerySchema = z.object({
   herdEnvironment: herdEnvironmentSchema,
   selection: selectionSchema,
 });
@@ -150,5 +148,5 @@ export const boardQuerySchema = selectionQuerySchema.extend({
   sort: sortSchema,
 });
 
-export type EagleBankInput = zod.input<typeof eagleBankInputSchema>;
-export type EagleBankQuery = zod.output<typeof eagleBankInputSchema>;
+export type EagleBankInput = z.input<typeof eagleBankInputSchema>;
+export type EagleBankQuery = z.output<typeof eagleBankInputSchema>;

@@ -1,7 +1,7 @@
 import type { ChangeEvent } from './change-event.types';
 
 export interface ChangeLogCursor {
-  readonly fromTransactionId: string;
+  readonly oldestOpenTransactionId: string;
   readonly previousSequences: ReadonlySet<string>;
 }
 

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EntityVersionUpdatesStream } from '../../../src/api/graphql/entity-version-updates-stream';
 import { subscribeToQueryUpdates } from '../../../src/api/graphql/query-subscription.utils';
 import { QueryUpdatesStream } from '../../../src/api/graphql/query-updates-stream';
+import type { BoardCountRow } from '../../../src/board/query/board-query.types';
 import { subscriptionUpdateSentCountMetric } from '../../../src/common/metrics/metrics';
 
 const getSentUpdateCount = async (kind: string): Promise<number> => {
@@ -20,7 +21,7 @@ describe('QueryUpdatesStream', () => {
   beforeEach(() => subscriptionUpdateSentCountMetric.reset());
 
   it('delivers a result that arrived before the client asked for it', async () => {
-    const stream = new QueryUpdatesStream<{ total: number }>('count', vi.fn());
+    const stream = new QueryUpdatesStream<BoardCountRow>('count', vi.fn());
 
     stream.onQueryResult({ total: 1 });
 
@@ -28,7 +29,7 @@ describe('QueryUpdatesStream', () => {
   });
 
   it('keeps the client waiting until a result arrives', async () => {
-    const stream = new QueryUpdatesStream<{ total: number }>('count', vi.fn());
+    const stream = new QueryUpdatesStream<BoardCountRow>('count', vi.fn());
 
     const nextUpdate = stream.next();
     expect(await isSettled(nextUpdate)).toBe(false);
@@ -39,7 +40,7 @@ describe('QueryUpdatesStream', () => {
   });
 
   it('delivers only the latest result to a slow client, and each result once', async () => {
-    const stream = new QueryUpdatesStream<{ total: number }>('count', vi.fn());
+    const stream = new QueryUpdatesStream<BoardCountRow>('count', vi.fn());
 
     stream.onQueryResult({ total: 1 });
     stream.onQueryResult({ total: 2 });
@@ -50,7 +51,7 @@ describe('QueryUpdatesStream', () => {
   });
 
   it('counts every update handed to the client, by kind', async () => {
-    const stream = new QueryUpdatesStream<{ total: number }>('count', vi.fn());
+    const stream = new QueryUpdatesStream<BoardCountRow>('count', vi.fn());
 
     stream.onQueryResult({ total: 1 });
     await stream.next();
@@ -64,7 +65,7 @@ describe('QueryUpdatesStream', () => {
 
   it('ends a waiting client and runs the close callback once when closed', async () => {
     const onClose = vi.fn();
-    const stream = new QueryUpdatesStream<{ total: number }>('count', onClose);
+    const stream = new QueryUpdatesStream<BoardCountRow>('count', onClose);
     const nextUpdate = stream.next();
 
     stream.close();
@@ -77,7 +78,7 @@ describe('QueryUpdatesStream', () => {
 
   it('closes when the client stops iterating', async () => {
     const onClose = vi.fn();
-    const stream = new QueryUpdatesStream<{ total: number }>('count', onClose);
+    const stream = new QueryUpdatesStream<BoardCountRow>('count', onClose);
     stream.onQueryResult({ total: 1 });
 
     for await (const update of stream) {
@@ -92,8 +93,8 @@ describe('QueryUpdatesStream', () => {
 describe('subscribeToQueryUpdates', () => {
   it('streams the results of the subscribed query and unsubscribes when the stream closes', async () => {
     const unsubscribe = vi.fn();
-    let sendResult: (result: { total: number }) => void = () => undefined;
-    const stream = subscribeToQueryUpdates<{ total: number }>('count', (listener) => {
+    let sendResult: (result: BoardCountRow) => void = () => undefined;
+    const stream = subscribeToQueryUpdates<BoardCountRow>('count', (listener) => {
       sendResult = listener;
 
       return unsubscribe;
@@ -109,7 +110,7 @@ describe('subscribeToQueryUpdates', () => {
   });
 
   it('delivers a result the query already had when the client subscribed', async () => {
-    const stream = subscribeToQueryUpdates<{ total: number }>('count', (listener) => {
+    const stream = subscribeToQueryUpdates<BoardCountRow>('count', (listener) => {
       listener({ total: 7 });
 
       return vi.fn();

@@ -32,7 +32,7 @@ import type { SharedQueryContext, SharedQueryResultListener } from './shared-que
 
 @Injectable()
 export class SharedQueryRegistry {
-  private readonly queryChangeNotifier: QueryChangeNotifier;
+  private readonly queryChangeNotifier = new QueryChangeNotifier();
   private readonly queriesByKind = {
     board: new Map<string, SharedQuery<BoardResult>>(),
     count: new Map<string, SharedQuery<number>>(),
@@ -44,7 +44,6 @@ export class SharedQueryRegistry {
     private readonly boardQueryFetcher: BoardQueryFetcher,
     databaseChangeMonitor: DatabaseChangeMonitor,
   ) {
-    this.queryChangeNotifier = new QueryChangeNotifier();
     this.sharedQueryContext = {
       queryChangeNotifier: this.queryChangeNotifier,
       isQueryFetchAllowed: () => databaseChangeMonitor.getIsChangePollingAvailable(),

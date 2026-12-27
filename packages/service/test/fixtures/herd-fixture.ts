@@ -2,9 +2,15 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Knex } from 'knex';
 import { createDatabasePool } from '../../src/database/database-pool.factory';
+import type { QueryRows } from '../../src/database/sql.types';
 
 interface FixtureConnection {
-  query(sql: string): Promise<{ rows: Record<string, unknown>[] }>;
+  query(sql: string): Promise<QueryRows<Record<string, unknown>>>;
+}
+
+interface InstallSequence {
+  source: string[];
+  board: string[];
 }
 
 const findRepositoryRoot = (start: string): string => {
@@ -39,10 +45,9 @@ export const ID = {
   e5: '105',
 } as const;
 
-const sequence = JSON.parse(readFileSync(join(REPOSITORY_ROOT, 'db/install-sequence.json'), 'utf8')) as {
-  source: string[];
-  board: string[];
-};
+const sequence = JSON.parse(
+  readFileSync(join(REPOSITORY_ROOT, 'db/install-sequence.json'), 'utf8'),
+) as InstallSequence;
 const SCHEMA_FILES = [...sequence.source, ...sequence.board];
 const SOURCE_INDEX_FILE = 'db/board/14-board-source-indexes.sql';
 const SEED = readFileSync(join(REPOSITORY_ROOT, 'db/seed/herd-fixture.sql'), 'utf8');

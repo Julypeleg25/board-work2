@@ -6,7 +6,6 @@ export interface EntityVersionFetchDependencies {
   readonly databaseQueryFetcher: DatabaseQueryFetcher;
   readonly eagleEntityRepository: EagleEntityRepository;
   readonly databaseChangeMonitor: DatabaseChangeMonitor;
-  readonly shutdownSignal: AbortSignal;
 }
 
 export type EntityVersionsListener = (

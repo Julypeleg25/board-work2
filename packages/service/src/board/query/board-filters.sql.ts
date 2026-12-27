@@ -1,7 +1,7 @@
 import { BlockedState, isTimeCriticalFilterActive, type Filters, type PolygonPoint } from '@herd/contract';
 import type { SqlParameterBinder } from '../../database/sql-parameters';
 import { FLAT_FIELD } from './query-dependencies.constants';
-import type { FlatField } from './query-dependencies.types';
+import type { NullableFilterColumn, ValueFilterColumn } from './board-filters.sql.types';
 
 export const polygonCoordinatesToWkt = (corners: readonly PolygonPoint[]): string => {
   const orderedCorners =
@@ -28,7 +28,7 @@ const VALUE_FILTER_COLUMNS = [
   ['tangle', FLAT_FIELD.TANGLE, 'text'],
   ['tangleReason', FLAT_FIELD.TANGLE_REASON, 'text'],
   ['otterId', FLAT_FIELD.OTTER_ID, 'text'],
-] as const satisfies ReadonlyArray<readonly [keyof Filters, FlatField, 'text' | 'int' | 'boolean']>;
+] as const satisfies readonly ValueFilterColumn[];
 
 const NULLABLE_FILTER_COLUMNS = [
   ['approvalA', FLAT_FIELD.APPROVAL_A],
@@ -37,7 +37,7 @@ const NULLABLE_FILTER_COLUMNS = [
   ['method', FLAT_FIELD.METHOD],
   ['coordinationStatus', FLAT_FIELD.COORDINATION_STATUS],
   ['huntStatus', FLAT_FIELD.HUNT_STATUS],
-] as const satisfies ReadonlyArray<readonly [keyof Filters, FlatField]>;
+] as const satisfies readonly NullableFilterColumn[];
 
 const BLOCKED_STATE_CONDITIONS: Readonly<Record<BlockedState, string>> = {
   [BlockedState.NOT_BLOCKED]: "eagle_row.moose_is_prevented = 'false'",

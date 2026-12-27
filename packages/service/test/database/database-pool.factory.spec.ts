@@ -5,6 +5,17 @@ import { createDatabasePool } from '../../src/database/database-pool.factory';
 
 type AfterCreate = (connection: unknown, done: (error: Error | null, connection: unknown) => void) => void;
 
+interface PoolSizeAndSetup {
+  min: number;
+  max: number;
+  afterCreate: AfterCreate;
+}
+
+interface DatabaseClientConfig {
+  connection: Record<string, unknown>;
+  pool: PoolSizeAndSetup;
+}
+
 const createConnection = (initializationError?: Error) => ({
   query: vi.fn((_sql: string, _bindings: unknown[], callback: (error?: Error) => void) =>
     callback(initializationError),
@@ -23,10 +34,7 @@ describe('createDatabasePool', () => {
       applicationName: 'herd-board-test',
     });
     pools.push(pool);
-    const { connection, pool: poolConfig } = pool.client.config as {
-      connection: Record<string, unknown>;
-      pool: { min: number; max: number; afterCreate: AfterCreate };
-    };
+    const { connection, pool: poolConfig } = pool.client.config as DatabaseClientConfig;
 
     return { pool, connectionConfig: connection, poolConfig };
   };

@@ -14,16 +14,36 @@ interface NamedNumber {
   readonly number: string | null;
 }
 
+interface EagleMoose extends JsonObject {
+  readonly hasPartner: boolean | null;
+  readonly isRestricted: boolean | null;
+}
+
+interface EaglePriorityFields {
+  readonly trailStep: string | null;
+  readonly trailStepNumber: string | null;
+  readonly tetherStatus: string | null;
+  readonly groveRank: number | null;
+  readonly huntStatus: string | null;
+  readonly linkStatus: string | null;
+  readonly chosenWolvesStatus: string | null;
+  readonly isTimeCritical: boolean;
+  readonly latestEventAt: string | null;
+  readonly mooseCode: string | null;
+}
+
+interface EagleMooseLocation {
+  readonly longitude: number | null;
+  readonly latitude: number | null;
+}
+
 export interface EagleEntity {
   readonly id: string;
   readonly version: string;
   readonly updatedAt: string;
   readonly pelt: JsonObject;
   readonly connectedPlans: JsonValue;
-  readonly moose: JsonObject & {
-    readonly hasPartner: boolean | null;
-    readonly isRestricted: boolean | null;
-  };
+  readonly moose: EagleMoose;
   readonly mooseEssence: string | null;
   readonly otterName: string | null;
   readonly fox: NamedNumber;
@@ -31,22 +51,8 @@ export interface EagleEntity {
   readonly boar: NamedNumber;
   readonly badgers: readonly JsonValue[];
   readonly reducedEntity: JsonValue;
-  readonly priorityFields: {
-    readonly trailStep: string | null;
-    readonly trailStepNumber: string | null;
-    readonly tetherStatus: string | null;
-    readonly groveRank: number | null;
-    readonly huntStatus: string | null;
-    readonly linkStatus: string | null;
-    readonly chosenWolvesStatus: string | null;
-    readonly isTimeCritical: boolean;
-    readonly latestEventAt: string | null;
-    readonly mooseCode: string | null;
-  };
-  readonly mooseLocation: {
-    readonly longitude: number | null;
-    readonly latitude: number | null;
-  };
+  readonly priorityFields: EaglePriorityFields;
+  readonly mooseLocation: EagleMooseLocation;
 }
 
 export interface EntityVersionChange {

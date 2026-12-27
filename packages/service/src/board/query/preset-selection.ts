@@ -2,6 +2,7 @@ import type { Knex } from 'knex';
 import { asKnexBinding } from '../../database/sql-parameters';
 import { EMPTY_EXPANDED_PRESET_SELECTION } from './board-query.constants';
 import type { ExpandedPresetSelection } from './board-query.types';
+import type { SingleQueryRow } from '../../database/sql.types';
 
 const FETCH_PRESET_SELECTION_SQL = `WITH selected_presets AS MATERIALIZED (
   SELECT "foxIds", "owlIds", "boarIds" FROM herd.preset WHERE id = ANY(?::text[])
@@ -21,7 +22,7 @@ export const fetchPresetSelection = async (
 
   const {
     rows: [presetSelection],
-  } = await transaction.raw<{ rows: [ExpandedPresetSelection] }>(FETCH_PRESET_SELECTION_SQL, [
+  } = await transaction.raw<SingleQueryRow<ExpandedPresetSelection>>(FETCH_PRESET_SELECTION_SQL, [
     asKnexBinding(presetIds),
   ]);
 

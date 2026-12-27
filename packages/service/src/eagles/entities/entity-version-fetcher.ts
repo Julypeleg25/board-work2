@@ -67,10 +67,9 @@ export class EntityVersionFetcher {
 
       this.onEntityVersionsFetched(versionByEntityId, this.activeEntityIds);
     } catch (error) {
-      if (this.dependencies.shutdownSignal.aborted) return;
-
       for (const entityId of this.activeEntityIds) this.pendingEntityIds.add(entityId);
 
+      if (!this.dependencies.databaseChangeMonitor.getIsChangePollingAvailable()) return;
       if (this.pendingEntityIds.size) this.retryFailedFetchAfterDelay();
 
       logger.warn({

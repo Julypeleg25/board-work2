@@ -2,10 +2,44 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Knex } from 'knex';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { QueryRows } from '../src/database/sql.types';
 import { createTestKnex, ID, loadHerdFixture, REPOSITORY_ROOT } from './fixtures/herd-fixture';
 
 interface FixtureConnection {
-  query<Row>(sql: string): Promise<{ rows: Row[] }>;
+  query<TRow>(sql: string): Promise<QueryRows<TRow>>;
+}
+
+interface CountRow {
+  count: number;
+}
+
+interface RemarkRow {
+  remark: string | null;
+}
+
+interface IndexCommentRow {
+  index_comment: string | null;
+}
+
+interface MissingAndLeftoverRowCounts {
+  missing: string;
+  extra: string;
+}
+
+interface ChangedFieldsLogRow {
+  eagle_id: string;
+  operation: string;
+  changed_fields: string[];
+}
+
+interface CompletionLogRow {
+  kind: number;
+  keys: string[];
+  impact: number;
+}
+
+interface DeletedLogRowCount {
+  deleted: string;
 }
 
 const EXPECTED_TRIGGERS_SQL = readFileSync(
@@ -16,18 +50,18 @@ const ENTITY_DATA_COMPLETION_KEY = 'entities:*';
 
 let db: Knex;
 
-const queryRaw = async <Row>(sql: string): Promise<Row[]> => {
+const queryRaw = async <TRow>(sql: string): Promise<TRow[]> => {
   const connection: FixtureConnection = await db.client.acquireConnection();
 
   try {
-    return (await connection.query<Row>(sql)).rows;
+    return (await connection.query<TRow>(sql)).rows;
   } finally {
     await db.client.releaseConnection(connection);
   }
 };
 
 const countOf = async (table: string, where = 'true'): Promise<number> => {
-  const { rows } = await db.raw<{ rows: { count: number }[] }>(
+  const { rows } = await db.raw<QueryRows<CountRow>>(
     `SELECT count(*)::int AS count FROM ${table} WHERE ${where}`,
   );
 
@@ -35,7 +69,7 @@ const countOf = async (table: string, where = 'true'): Promise<number> => {
 };
 
 const remarkOf = async (eagleId: string): Promise<string | null> => {
-  const { rows } = await db.raw<{ rows: { remark: string | null }[] }>(
+  const { rows } = await db.raw<QueryRows<RemarkRow>>(
     'SELECT remark FROM board.eagle_row WHERE eagle_id = ?',
     [eagleId],
   );
@@ -60,7 +94,7 @@ describe('board install', () => {
   it('has every expected source trigger and the source index created before them', async () => {
     expect(await queryRaw(EXPECTED_TRIGGERS_SQL)).toEqual([]);
 
-    const { rows } = await db.raw<{ rows: { index_comment: string | null }[] }>(
+    const { rows } = await db.raw<QueryRows<IndexCommentRow>>(
       `SELECT obj_description(to_regclass('herd.eagle_elephant_ids_gin'), 'pg_class') AS index_comment`,
     );
 
@@ -88,7 +122,7 @@ describe('board install', () => {
   });
 
   it('has a flat row for every source eagle after the fixture build', async () => {
-    const { rows } = await db.raw<{ rows: { missing: string; extra: string }[] }>(
+    const { rows } = await db.raw<QueryRows<MissingAndLeftoverRowCounts>>(
       'SELECT missing, extra FROM board.missing_and_leftover_rows()',
     );
 
@@ -102,9 +136,9 @@ describe('source write to flat row and change log', () => {
 
     expect(await remarkOf(ID.e1)).toBe('first change');
 
-    const { rows } = await db.raw<{
-      rows: { eagle_id: string; operation: string; changed_fields: string[] }[];
-    }>('SELECT eagle_id, operation, changed_fields FROM board.change_log ORDER BY sequence');
+    const { rows } = await db.raw<QueryRows<ChangedFieldsLogRow>>(
+      'SELECT eagle_id, operation, changed_fields FROM board.change_log ORDER BY sequence',
+    );
 
     expect(rows).toEqual([{ eagle_id: ID.e1, operation: 'U', changed_fields: ['remark'] }]);
   });
@@ -146,7 +180,7 @@ describe('board.rebuild', () => {
   it('writes only the completion row when every flat row is already current', async () => {
     await db.raw('CALL board.rebuild(2)');
 
-    const { rows } = await db.raw<{ rows: { kind: number; keys: string[]; impact: number }[] }>(
+    const { rows } = await db.raw<QueryRows<CompletionLogRow>>(
       'SELECT kind, keys, impact FROM board.change_log ORDER BY sequence',
     );
 
@@ -176,7 +210,7 @@ describe('board.delete_expired_change_log_rows', () => {
     await db.raw(`UPDATE herd.eagle SET remark = 'to be cleaned up' WHERE id = ?`, [ID.e1]);
     await db.raw(`UPDATE board.change_log SET changed_at = now() - interval '2 days'`);
 
-    const { rows } = await db.raw<{ rows: { deleted: string }[] }>(
+    const { rows } = await db.raw<QueryRows<DeletedLogRowCount>>(
       'SELECT board.delete_expired_change_log_rows(100) AS deleted',
     );
 

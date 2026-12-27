@@ -1,4 +1,10 @@
-import type { BoardCountQuery, BoardQuery, Filters, Selection } from '../models/board-query';
+import type {
+  BoardCountQuery,
+  BoardQuery,
+  Filters,
+  FiltersWithTimeCritical,
+  Selection,
+} from '../models/board-query';
 
 export const hasSelectionFields = (selection: Selection): boolean => {
   return Boolean(
@@ -13,9 +19,7 @@ export const hasSelectionFields = (selection: Selection): boolean => {
   );
 };
 
-export const isTimeCriticalFilterActive = (
-  filters: Filters,
-): filters is Filters & { readonly isTimeCritical: boolean } =>
+export const isTimeCriticalFilterActive = (filters: Filters): filters is FiltersWithTimeCritical =>
   filters.isTimeCritical !== undefined &&
   Boolean(
     filters.roleAndStep?.length ||

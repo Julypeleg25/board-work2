@@ -7,6 +7,7 @@ import type {
 } from '../../../src/database/change-log/read-change-log.types';
 import { FETCH_SYNC_QUEUE_STATS_SQL } from '../../../src/database/eagle-sync-queue/eagle-sync-queue.queries';
 import type { EagleSyncQueueStats } from '../../../src/database/eagle-sync-queue/eagle-sync-queue.types';
+import type { QueryRows } from '../../../src/database/sql.types';
 import { createTestKnex, ID, loadHerdFixture } from '../../fixtures/herd-fixture';
 
 const db = createTestKnex();
@@ -34,7 +35,7 @@ describe('readChangeLog against the board change log', () => {
     const { changes, nextCursor } = await readChangeLogInSnapshot();
 
     expect(changes).toEqual([]);
-    expect(nextCursor.fromTransactionId).toMatch(/^\d+$/);
+    expect(nextCursor.oldestOpenTransactionId).toMatch(/^\d+$/);
     expect(nextCursor.previousSequences.size).toBe(0);
   });
 
@@ -84,7 +85,7 @@ describe('eagle sync queue stats query against the board sync queue', () => {
 
     const {
       rows: [syncQueueStats],
-    } = await db.raw<{ rows: EagleSyncQueueStats[] }>(FETCH_SYNC_QUEUE_STATS_SQL);
+    } = await db.raw<QueryRows<EagleSyncQueueStats>>(FETCH_SYNC_QUEUE_STATS_SQL);
 
     expect(syncQueueStats).toEqual({
       queuedRowCount: 2,

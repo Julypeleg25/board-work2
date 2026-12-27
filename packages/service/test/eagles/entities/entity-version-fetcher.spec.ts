@@ -11,11 +11,15 @@ interface PendingVersionFetch extends PendingFetch<Record<string, string>> {
   readonly entityIds: readonly string[];
 }
 
+interface FetchedEntityVersions {
+  versions: Record<string, string>;
+  entityIds: string[];
+}
+
 const createFetcher = () => {
   const pendingFetches: PendingVersionFetch[] = [];
-  const shutdownController = new AbortController();
   const state = { isChangePollingAvailable: true };
-  const fetchedVersions: { versions: Record<string, string>; entityIds: string[] }[] = [];
+  const fetchedVersions: FetchedEntityVersions[] = [];
   const onEntityVersionsFetched = vi.fn(
     (versionByEntityId: ReadonlyMap<string, string>, entityIds: ReadonlySet<string>) => {
       fetchedVersions.push({ versions: Object.fromEntries(versionByEntityId), entityIds: [...entityIds] });
@@ -39,11 +43,10 @@ const createFetcher = () => {
     },
     eagleEntityRepository: { fetchEagleVersions },
     databaseChangeMonitor: { getIsChangePollingAvailable: () => state.isChangePollingAvailable },
-    shutdownSignal: shutdownController.signal,
   } as unknown as EntityVersionFetchDependencies;
   const versionFetcher = new EntityVersionFetcher(dependencies, onEntityVersionsFetched);
 
-  return { versionFetcher, pendingFetches, fetchedVersions, state, shutdownController };
+  return { versionFetcher, pendingFetches, fetchedVersions, state };
 };
 
 describe('EntityVersionFetcher', () => {
@@ -138,17 +141,48 @@ describe('EntityVersionFetcher', () => {
     expect(pendingFetches[1].entityIds).toEqual(['103']);
   });
 
-  it('does not retry a fetch that failed because the service is shutting down', async () => {
-    const { versionFetcher, pendingFetches, shutdownController } = createFetcher();
+  it('holds a fetch that failed while change polling is unavailable and fetches it again when resumed', async () => {
+    const { versionFetcher, pendingFetches, state } = createFetcher();
     const warn = vi.spyOn(Logger.prototype, 'warn');
     versionFetcher.requestEntityVersions(['101']);
 
-    shutdownController.abort();
-    pendingFetches[0].reject(new Error('cancelled'));
+    state.isChangePollingAvailable = false;
+    pendingFetches[0].reject(new Error('connection lost'));
     await flushPromises();
     vi.advanceTimersByTime(FAILED_FETCH_RETRY_DELAY_MS);
 
     expect(warn).not.toHaveBeenCalled();
+    expect(pendingFetches).toHaveLength(1);
+
+    state.isChangePollingAvailable = true;
+    versionFetcher.resumePendingFetch();
+
+    expect(pendingFetches[1].entityIds).toEqual(['101']);
+  });
+
+  it('stops by waiting for the running fetch to end', async () => {
+    const { versionFetcher, pendingFetches } = createFetcher();
+    const onStopped = vi.fn();
+    versionFetcher.requestEntityVersions(['101']);
+
+    void versionFetcher.stop().then(onStopped);
+    await flushPromises();
+    expect(onStopped).not.toHaveBeenCalled();
+
+    pendingFetches[0].resolve({});
+    await flushPromises();
+    expect(onStopped).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops a pending retry', async () => {
+    const { versionFetcher, pendingFetches } = createFetcher();
+    versionFetcher.requestEntityVersions(['101']);
+    pendingFetches[0].reject(new Error('connection lost'));
+    await flushPromises();
+
+    await versionFetcher.stop();
+    vi.advanceTimersByTime(FAILED_FETCH_RETRY_DELAY_MS);
+
     expect(pendingFetches).toHaveLength(1);
   });
 });

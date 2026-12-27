@@ -2,12 +2,8 @@ import type { BoardCountQuery, BoardQuery } from '@herd/contract';
 import { Injectable } from '@nestjs/common';
 import type { Knex } from 'knex';
 import { buildBoardStatement, buildCountStatement } from './board-query.sql';
-import type {
-  BoardCountQueryResult,
-  BoardRowsQueryResult,
-  BoardRowsResult,
-  ExpandedPresetSelection,
-} from './board-query.types';
+import type { BoardCountRow, BoardRowsResult, ExpandedPresetSelection } from './board-query.types';
+import type { SingleQueryRow } from '../../database/sql.types';
 
 @Injectable()
 export class BoardQueryRepository {
@@ -19,7 +15,7 @@ export class BoardQueryRepository {
     const statement = buildBoardStatement(query, expandedPresetSelection);
     const {
       rows: [boardRows],
-    } = await transaction.raw<BoardRowsQueryResult>(statement.sql, statement.bindings);
+    } = await transaction.raw<SingleQueryRow<BoardRowsResult>>(statement.sql, statement.bindings);
 
     return boardRows;
   }
@@ -32,7 +28,7 @@ export class BoardQueryRepository {
     const statement = buildCountStatement(query, expandedPresetSelection);
     const {
       rows: [boardCount],
-    } = await transaction.raw<BoardCountQueryResult>(statement.sql, statement.bindings);
+    } = await transaction.raw<SingleQueryRow<BoardCountRow>>(statement.sql, statement.bindings);
 
     return boardCount.total;
   }

@@ -10,14 +10,14 @@ export const readChangeLog = async (
   const oldestOpenTransactionId = await readOldestOpenTransactionId(transaction);
   const changeLogRows = await readChangeLogRows(
     transaction,
-    previousCursor?.fromTransactionId ?? oldestOpenTransactionId,
+    previousCursor?.oldestOpenTransactionId ?? oldestOpenTransactionId,
   );
   const newRows = changeLogRows.filter((row) => !previousCursor?.previousSequences.has(row.sequence));
 
   return {
     changes: newRows.map(toChangeEvent),
     nextCursor: {
-      fromTransactionId: oldestOpenTransactionId,
+      oldestOpenTransactionId,
       previousSequences: new Set(changeLogRows.map((row) => row.sequence)),
     },
   };

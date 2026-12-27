@@ -1,9 +1,12 @@
 import { ROOT_GROUP_ID, type BoardResult, type GroupOption } from '@herd/contract';
 import { MAX_BOARD_RESULT_ITEMS } from './board-query.constants';
-import type { BoardGroupBuildState, BoardRowsResult } from './board-query.types';
+import type {
+  BoardGroupBuildState,
+  BoardGroupLevel,
+  BoardGroupsById,
+  BoardRowsResult,
+} from './board-query.types';
 import { getFullGroupCountColumnName, getGroupKeyColumnName } from './board-query.utils';
-
-type GroupsById = Record<string, BoardGroupBuildState>;
 
 const NULL_GROUP_VALUE = '~';
 const ENCODED_TILDE = '%7E';
@@ -21,9 +24,9 @@ export const buildChildGroupId = (
 };
 
 const addGroup = (
-  groups: GroupsById,
+  groups: BoardGroupsById,
   siblingGroupIds: string[],
-  groupLevel: Pick<BoardGroupBuildState, 'parentId' | 'depth' | 'option' | 'key' | 'fullEagleCount'>,
+  groupLevel: BoardGroupLevel,
 ): BoardGroupBuildState => {
   const groupId = buildChildGroupId(groupLevel.parentId, groupLevel.option, groupLevel.key);
   const newGroup: BoardGroupBuildState = {
@@ -49,7 +52,7 @@ export const buildBoardTree = (
     keyColumn: getGroupKeyColumnName(depth),
     fullEagleCountColumn: getFullGroupCountColumnName(depth),
   }));
-  const groups: GroupsById = {};
+  const groups: BoardGroupsById = {};
   const rootGroupIds: string[] = [];
   const ungroupedEagleIds: string[] = [];
   const previousGroupPath: BoardGroupBuildState[] = [];

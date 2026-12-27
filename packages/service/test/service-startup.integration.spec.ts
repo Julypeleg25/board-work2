@@ -4,9 +4,14 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestKnex, loadHerdFixture, TEST_DATABASE_URL } from './fixtures/herd-fixture';
 
+interface ServiceExit {
+  code: number | null;
+  output: string;
+}
+
 const db = createTestKnex();
 
-const failedStart = (port: string): Promise<{ code: number | null; output: string }> =>
+const failedStart = (port: string): Promise<ServiceExit> =>
   new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [join(__dirname, '../dist/main.js')], {
       env: {

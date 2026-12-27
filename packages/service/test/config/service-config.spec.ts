@@ -63,12 +63,12 @@ describe('loadServiceConfig', () => {
     expect(() => loadConfigFrom({})).toThrow(/- HERD_PG_URL: /);
   });
 
-  it('rejects a database URL that is not a PostgreSQL URL', () => {
-    expect(() => loadConfigFrom({ HERD_PG_URL: 'https://database.test/herd' })).toThrow(/- HERD_PG_URL: /);
+  it('rejects a database URL that is not a URL', () => {
+    expect(() => loadConfigFrom({ HERD_PG_URL: 'database.test/herd' })).toThrow(/- HERD_PG_URL: /);
   });
 
   it('does not put a database URL, which holds a password, into the error', () => {
-    const secretUrl = 'mysql://reader:secret@database.test/herd';
+    const secretUrl = '//reader:secret@database.test/herd';
 
     expect(() => loadConfigFrom({ HERD_PG_URL: secretUrl })).toThrow(
       expect.not.objectContaining({ message: expect.stringContaining('secret') }),
