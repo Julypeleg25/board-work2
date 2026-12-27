@@ -30,13 +30,13 @@ const createLifecycle = () => {
     start: vi.fn((_listeners: DatabaseChangeMonitorListeners) => stopped.polling.promise),
   };
   const sharedQueryRegistry = {
-    notifyAffectedQueries: vi.fn(),
-    resumePendingQueryFetches: vi.fn(),
+    onDatabaseChanges: vi.fn(),
+    resumePendingFetches: vi.fn(),
   };
   const entityVersionSubscriptions = {
     onDatabaseChanges: vi.fn(),
-    resumePendingFetch: vi.fn(),
-    shutdown: vi.fn(() => stopped.entitySubscriptions.promise),
+    resumePendingFetches: vi.fn(),
+    stop: vi.fn(() => stopped.entitySubscriptions.promise),
   };
   const eagleSyncQueueMonitor = { start: vi.fn(() => stopped.syncQueueStats.promise) };
   const readDatabasePool = {} as Knex;
@@ -82,7 +82,7 @@ describe('EaglesLifecycle', () => {
 
     databaseChangeMonitor.start.mock.calls[0][0].onDatabaseChanges(changes);
 
-    expect(sharedQueryRegistry.notifyAffectedQueries).toHaveBeenCalledExactlyOnceWith(changes);
+    expect(sharedQueryRegistry.onDatabaseChanges).toHaveBeenCalledExactlyOnceWith(changes);
     expect(entityVersionSubscriptions.onDatabaseChanges).toHaveBeenCalledExactlyOnceWith(changes);
   });
 
@@ -93,8 +93,8 @@ describe('EaglesLifecycle', () => {
 
     databaseChangeMonitor.start.mock.calls[0][0].onResumeFetches();
 
-    expect(sharedQueryRegistry.resumePendingQueryFetches).toHaveBeenCalledTimes(1);
-    expect(entityVersionSubscriptions.resumePendingFetch).toHaveBeenCalledTimes(1);
+    expect(sharedQueryRegistry.resumePendingFetches).toHaveBeenCalledTimes(1);
+    expect(entityVersionSubscriptions.resumePendingFetches).toHaveBeenCalledTimes(1);
   });
 
   it('signals shutdown to the whole service as soon as the modules are being destroyed', () => {

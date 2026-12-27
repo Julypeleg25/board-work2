@@ -13,7 +13,7 @@ export interface SharedQueryOptions<TQueryResult> {
   readonly queryKind: BoardQueryKind;
   readonly queryKey: string;
   readonly queryDependencies: QueryDependencies;
-  fetchQueryResult(signal: AbortSignal): Promise<SharedQueryFetchResult<TQueryResult>>;
+  fetchQueryResult(cancellationSignal: AbortSignal): Promise<SharedQueryFetchResult<TQueryResult>>;
   getResultItemCount?(queryResult: TQueryResult): number;
   onDisposed(): void;
 }

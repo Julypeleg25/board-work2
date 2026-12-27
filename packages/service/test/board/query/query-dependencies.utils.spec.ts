@@ -6,7 +6,7 @@ import {
   getCountDependencies,
   getFilterOptionsDependencies,
   getGroupFields,
-  isQueryAffectedByChange,
+  isQueryImpactedByChange,
 } from '../../../src/board/query/query-dependencies.utils';
 import { CHANGE_KIND, QUERY_IMPACT } from '../../../src/database/change-log/change-event.constants';
 import type { ChangeKind } from '../../../src/database/change-log/change-event.types';
@@ -161,11 +161,11 @@ describe('getBoardDependencies', () => {
   });
 });
 
-describe('isQueryAffectedByChange', () => {
-  it('is not affected by a change of a kind the service does not know', () => {
+describe('isQueryImpactedByChange', () => {
+  it('is not impacted by a change of a kind the service does not know', () => {
     const change = createChange({ kind: 9 as ChangeKind });
 
-    expect(isQueryAffectedByChange(change, getCountDependencies(createCountQuery()))).toBe(false);
+    expect(isQueryImpactedByChange(change, getCountDependencies(createCountQuery()))).toBe(false);
   });
 
   const countDependencies = getCountDependencies(createCountQuery({ filters: { fang: ['bite'] } }));
@@ -175,23 +175,23 @@ describe('isQueryAffectedByChange', () => {
     it('affects a query that reads one of the changed columns', () => {
       const change = createChange({ changedFields: [FLAT_FIELD.REMARK, FLAT_FIELD.FANG] });
 
-      expect(isQueryAffectedByChange(change, countDependencies)).toBe(true);
+      expect(isQueryImpactedByChange(change, countDependencies)).toBe(true);
     });
 
     it('does not affect a query that reads none of the changed columns', () => {
       const change = createChange({ changedFields: [FLAT_FIELD.REMARK] });
 
-      expect(isQueryAffectedByChange(change, countDependencies)).toBe(false);
+      expect(isQueryImpactedByChange(change, countDependencies)).toBe(false);
     });
 
     it('affects every query when the changed columns are unknown, as for a deleted eagle', () => {
-      expect(isQueryAffectedByChange(createChange({ changedFields: null }), countDependencies)).toBe(true);
+      expect(isQueryImpactedByChange(createChange({ changedFields: null }), countDependencies)).toBe(true);
     });
 
     it('does not affect board queries when it only changes entity data', () => {
       const change = createChange({ queryImpact: QUERY_IMPACT.ENTITY_DATA, changedFields: null });
 
-      expect(isQueryAffectedByChange(change, countDependencies)).toBe(false);
+      expect(isQueryImpactedByChange(change, countDependencies)).toBe(false);
     });
   });
 
@@ -202,7 +202,7 @@ describe('isQueryAffectedByChange', () => {
         queryImpact: QUERY_IMPACT.BOARD | QUERY_IMPACT.ENTITY_DATA,
       });
 
-      expect(isQueryAffectedByChange(change, countDependencies)).toBe(true);
+      expect(isQueryImpactedByChange(change, countDependencies)).toBe(true);
     });
   });
 
@@ -213,8 +213,8 @@ describe('isQueryAffectedByChange', () => {
     it('affects only filter-options queries when it changes option lists', () => {
       const change = sourceRowChange({ queryImpact: QUERY_IMPACT.FILTER_OPTIONS, sourceTable: 'otter' });
 
-      expect(isQueryAffectedByChange(change, filterOptionsDependencies)).toBe(true);
-      expect(isQueryAffectedByChange(change, countDependencies)).toBe(false);
+      expect(isQueryImpactedByChange(change, filterOptionsDependencies)).toBe(true);
+      expect(isQueryImpactedByChange(change, countDependencies)).toBe(false);
     });
 
     it('affects a board grouped by selected wolves only when one of those wolves changed', () => {
@@ -228,8 +228,8 @@ describe('isQueryAffectedByChange', () => {
           changeKeys: [`wolf:${wolfId}`],
         });
 
-      expect(isQueryAffectedByChange(renamed('w1'), boardDependencies)).toBe(true);
-      expect(isQueryAffectedByChange(renamed('w2'), boardDependencies)).toBe(false);
+      expect(isQueryImpactedByChange(renamed('w1'), boardDependencies)).toBe(true);
+      expect(isQueryImpactedByChange(renamed('w2'), boardDependencies)).toBe(false);
     });
 
     it('does not affect a board that shows no selected wolf names', () => {
@@ -240,7 +240,7 @@ describe('isQueryAffectedByChange', () => {
         changeKeys: ['wolf:w1'],
       });
 
-      expect(isQueryAffectedByChange(change, boardDependencies)).toBe(false);
+      expect(isQueryImpactedByChange(change, boardDependencies)).toBe(false);
     });
 
     it('affects a hawk change both as a board label and as a filter option', () => {
@@ -253,15 +253,15 @@ describe('isQueryAffectedByChange', () => {
         createBoardQuery({ selection: { hawkIds: ['h1'] }, groupBy: [GroupOption.HAWK] }),
       );
 
-      expect(isQueryAffectedByChange(change, boardDependencies)).toBe(true);
-      expect(isQueryAffectedByChange(change, filterOptionsDependencies)).toBe(true);
-      expect(isQueryAffectedByChange(change, countDependencies)).toBe(false);
+      expect(isQueryImpactedByChange(change, boardDependencies)).toBe(true);
+      expect(isQueryImpactedByChange(change, filterOptionsDependencies)).toBe(true);
+      expect(isQueryImpactedByChange(change, countDependencies)).toBe(false);
     });
 
     it('affects board queries for a board-impact change from a table that is not a label table', () => {
       const change = sourceRowChange({ queryImpact: QUERY_IMPACT.BOARD, sourceTable: null });
 
-      expect(isQueryAffectedByChange(change, countDependencies)).toBe(true);
+      expect(isQueryImpactedByChange(change, countDependencies)).toBe(true);
     });
   });
 });

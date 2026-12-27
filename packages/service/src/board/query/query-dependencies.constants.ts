@@ -1,5 +1,5 @@
 import type { Filters, GroupOption, SortOption } from '@herd/contract';
-import type { FlatField } from './query-dependencies.types';
+import type { FlatField, GroupFields } from './query-dependencies.types';
 
 export const LABEL_SOURCE_TABLE = { WOLF: 'wolf', HAWK: 'hawk' } as const;
 
@@ -88,6 +88,7 @@ export const FILTER_FIELDS: Readonly<Record<keyof Filters, readonly FlatField[]>
   hawkFilter: [FLAT_FIELD.HAWK_IDS],
   boarFilter: [FLAT_FIELD.FOX_BOAR_ID],
 };
+
 export const SORT_FIELDS: Readonly<Record<SortOption, FlatField>> = {
   EAGLE_ID: FLAT_FIELD.EAGLE_ID,
   TRAIL_STEP: FLAT_FIELD.TRAIL_STEP_NUMBER,
@@ -96,6 +97,7 @@ export const SORT_FIELDS: Readonly<Record<SortOption, FlatField>> = {
   RESERVE_RANK: FLAT_FIELD.RESERVE_RANK,
   LATEST_EVENT_AT: FLAT_FIELD.LATEST_EVENT_AT,
 };
+
 export const GROUP_FIELDS = {
   TRAIL_STEP: [FLAT_FIELD.TRAIL_STEP],
   GROVE_RANK_FILTER: [FLAT_FIELD.GROVE_RANK],
@@ -116,4 +118,4 @@ export const GROUP_FIELDS = {
   BOAR: [FLAT_FIELD.FOX_BOAR_ID, FLAT_FIELD.BOAR_NAME],
   HORNET: [FLAT_FIELD.HORNET_TRUMPETS],
   ELEPHANT_IDS: [FLAT_FIELD.ELEPHANT_CALL_SIGNS],
-} as const satisfies Readonly<Record<GroupOption, readonly [FlatField, ...FlatField[]]>>;
+} as const satisfies Readonly<Record<GroupOption, GroupFields>>;

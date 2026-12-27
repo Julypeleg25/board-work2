@@ -45,12 +45,12 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
 
     const changePollingLoop = this.databaseChangeMonitor.start({
       onDatabaseChanges: (changes) => {
-        this.sharedQueryRegistry.notifyAffectedQueries(changes);
+        this.sharedQueryRegistry.onDatabaseChanges(changes);
         this.entityVersionSubscriptions.onDatabaseChanges(changes);
       },
       onResumeFetches: () => {
-        this.sharedQueryRegistry.resumePendingQueryFetches();
-        this.entityVersionSubscriptions.resumePendingFetch();
+        this.sharedQueryRegistry.resumePendingFetches();
+        this.entityVersionSubscriptions.resumePendingFetches();
       },
     });
     this.backgroundLoops = [changePollingLoop, this.eagleSyncQueueMonitor.start()];
@@ -64,7 +64,7 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
   async onApplicationShutdown(): Promise<void> {
     const shutdownStartedAt = performance.now();
 
-    await Promise.all([...this.backgroundLoops, this.entityVersionSubscriptions.shutdown()]);
+    await Promise.all([...this.backgroundLoops, this.entityVersionSubscriptions.stop()]);
 
     logger.log({
       message: 'Service components stopped',

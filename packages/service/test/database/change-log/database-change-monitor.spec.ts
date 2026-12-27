@@ -6,27 +6,29 @@ import { FAILED_FETCH_RETRY_DELAY_MS } from '../../../src/common/fetch-retry.con
 import { POLL_INTERVAL_MS } from '../../../src/database/change-log/database-change-monitor.constants';
 import type {
   ChangeLogCursor,
-  ChangeLogReadResult,
-} from '../../../src/database/change-log/read-change-log.types';
+  ChangeLogFetchResult,
+} from '../../../src/database/change-log/fetch-change-log.types';
 import { createMockDelay, type MockDelay } from '../../helpers/mock-delay';
 import { createChange } from '../../helpers/test-data';
 
 const mocks = vi.hoisted(() => ({
   delay: undefined as unknown as MockDelay,
-  readChangeLog: vi.fn(),
+  fetchChangeLog: vi.fn(),
 }));
 
 vi.mock('node:timers/promises', () => ({
   setTimeout: (...delayArguments: Parameters<MockDelay>) => mocks.delay(...delayArguments),
 }));
-vi.mock('../../../src/database/change-log/read-change-log', () => ({ readChangeLog: mocks.readChangeLog }));
+vi.mock('../../../src/database/change-log/fetch-change-log', () => ({
+  fetchChangeLog: mocks.fetchChangeLog,
+}));
 
 const cursor = (oldestOpenTransactionId: string): ChangeLogCursor => ({
   oldestOpenTransactionId,
   previousSequences: new Set(),
 });
 
-const pollResult = (overrides: Partial<ChangeLogReadResult> = {}): ChangeLogReadResult => ({
+const pollResult = (overrides: Partial<ChangeLogFetchResult> = {}): ChangeLogFetchResult => ({
   changes: [],
   nextCursor: cursor('10'),
   ...overrides,
@@ -42,7 +44,7 @@ const createPool = (transaction: unknown): Knex =>
 describe('DatabaseChangeMonitor', () => {
   let delaysMs: number[];
 
-  const runPolls = async (pollOutcomes: (ChangeLogReadResult | Error)[]) => {
+  const runPolls = async (pollOutcomes: (ChangeLogFetchResult | Error)[]) => {
     const shutdownController = new AbortController();
     const transaction = vi.fn((callback: (transaction: Knex.Transaction) => unknown) =>
       callback({} as Knex.Transaction),
@@ -58,7 +60,7 @@ describe('DatabaseChangeMonitor', () => {
       events.push('resume');
       availabilityAtResume.push(monitor.getIsChangePollingAvailable());
     });
-    mocks.readChangeLog.mockImplementation(async () => {
+    mocks.fetchChangeLog.mockImplementation(async () => {
       const pollOutcome = pollOutcomes[pollIndex++];
       if (pollOutcome instanceof Error) throw pollOutcome;
 
@@ -80,7 +82,7 @@ describe('DatabaseChangeMonitor', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    mocks.readChangeLog.mockReset();
+    mocks.fetchChangeLog.mockReset();
   });
 
   it('is neither ready nor available before the first poll', () => {
@@ -111,7 +113,7 @@ describe('DatabaseChangeMonitor', () => {
       pollResult({ nextCursor: cursor('15') }),
     ]);
 
-    expect(mocks.readChangeLog.mock.calls.map(([, previousCursor]) => previousCursor)).toEqual([
+    expect(mocks.fetchChangeLog.mock.calls.map(([, previousCursor]) => previousCursor)).toEqual([
       undefined,
       cursor('10'),
       cursor('12'),
@@ -155,7 +157,7 @@ describe('DatabaseChangeMonitor', () => {
     expect(error).toHaveBeenCalledTimes(2);
     expect(listeners.onResumeFetches).toHaveBeenCalledTimes(2);
     expect(availabilityAtResume).toEqual([true, true]);
-    expect(mocks.readChangeLog.mock.calls[3][1]).toEqual(cursor('10'));
+    expect(mocks.fetchChangeLog.mock.calls[3][1]).toEqual(cursor('10'));
   });
 
   it('is unavailable once shutdown has begun, so no new fetch starts', async () => {

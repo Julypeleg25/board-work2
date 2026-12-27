@@ -1,14 +1,14 @@
 import type { Knex } from 'knex';
 import { toChangeEvent } from './change-event.utils';
-import { readChangeLogRows, readOldestOpenTransactionId } from './change-log.queries';
-import type { ChangeLogCursor, ChangeLogReadResult } from './read-change-log.types';
+import { fetchChangeLogRows, fetchOldestOpenTransactionId } from './change-log.queries';
+import type { ChangeLogCursor, ChangeLogFetchResult } from './fetch-change-log.types';
 
-export const readChangeLog = async (
+export const fetchChangeLog = async (
   transaction: Knex.Transaction,
   previousCursor?: ChangeLogCursor,
-): Promise<ChangeLogReadResult> => {
-  const oldestOpenTransactionId = await readOldestOpenTransactionId(transaction);
-  const changeLogRows = await readChangeLogRows(
+): Promise<ChangeLogFetchResult> => {
+  const oldestOpenTransactionId = await fetchOldestOpenTransactionId(transaction);
+  const changeLogRows = await fetchChangeLogRows(
     transaction,
     previousCursor?.oldestOpenTransactionId ?? oldestOpenTransactionId,
   );

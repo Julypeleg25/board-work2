@@ -13,5 +13,5 @@ export interface SharedQueryDefinition<TQueryResult> extends Pick<
 > {
   readonly normalizedQuery: SelectionQuery;
   getDependencyKeys(expandedPresetSelection?: ExpandedPresetSelection): readonly string[];
-  fetchQueryResult(signal: AbortSignal): Promise<BoardQueryFetchResult<TQueryResult>>;
+  fetchQueryResult(cancellationSignal: AbortSignal): Promise<BoardQueryFetchResult<TQueryResult>>;
 }

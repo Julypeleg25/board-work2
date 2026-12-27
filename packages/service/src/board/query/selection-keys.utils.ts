@@ -6,7 +6,7 @@ import type { SelectionKeyPrefix } from './selection-keys.types';
 
 export const toSelectionKey = (prefix: SelectionKeyPrefix, id: string): string => `${prefix}:${id}`;
 
-const toSelectionKeys = (prefix: SelectionKeyPrefix, ids: readonly string[] = []): string[] =>
+export const toSelectionKeys = (prefix: SelectionKeyPrefix, ids: readonly string[] = []): string[] =>
   ids.map((id) => toSelectionKey(prefix, id));
 
 export const getSelectionDependencyKeys = (

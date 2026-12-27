@@ -167,7 +167,7 @@ describe('EntityVersionSubscriptions', () => {
       expect(fetches).toEqual([]);
 
       state.isChangePollingAvailable = true;
-      subscriptions.resumePendingFetch();
+      subscriptions.resumePendingFetches();
       await flushPromises();
 
       expect(versionChangeListener.setPendingEntityVersion).toHaveBeenCalledExactlyOnceWith('101', 'v1');
@@ -314,7 +314,7 @@ describe('EntityVersionSubscriptions', () => {
       const first = openStream();
       const second = openStream();
 
-      await subscriptions.shutdown();
+      await subscriptions.stop();
 
       expect(first.versionChangeListener.close).toHaveBeenCalledTimes(1);
       expect(second.versionChangeListener.close).toHaveBeenCalledTimes(1);

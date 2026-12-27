@@ -54,11 +54,11 @@ export class SharedQueryRegistry {
     };
   }
 
-  notifyAffectedQueries(changes: readonly ChangeEvent[]): void {
-    this.queryChangeNotifier.notifyAffectedQueries(changes);
+  onDatabaseChanges(changes: readonly ChangeEvent[]): void {
+    this.queryChangeNotifier.notifyImpactedQueries(changes);
   }
 
-  resumePendingQueryFetches(): void {
+  resumePendingFetches(): void {
     for (const query of this.getAllQueries()) query.resumePendingFetch();
   }
 
@@ -82,7 +82,8 @@ export class SharedQueryRegistry {
       getDependencyKeys: (expandedPresetSelection) =>
         getSelectionDependencyKeys(normalizedQuery.selection, expandedPresetSelection),
       getResultItemCount: (boardResult) => Math.min(boardResult.total, boardResult.limit),
-      fetchQueryResult: (signal) => this.boardQueryFetcher.fetchBoardResult(normalizedQuery, signal),
+      fetchQueryResult: (cancellationSignal) =>
+        this.boardQueryFetcher.fetchBoardResult(normalizedQuery, cancellationSignal),
     });
   }
 
@@ -95,7 +96,8 @@ export class SharedQueryRegistry {
       queryDependencies: getCountDependencies(normalizedQuery),
       getDependencyKeys: (expandedPresetSelection) =>
         getSelectionDependencyKeys(normalizedQuery.selection, expandedPresetSelection),
-      fetchQueryResult: (signal) => this.boardQueryFetcher.fetchBoardCount(normalizedQuery, signal),
+      fetchQueryResult: (cancellationSignal) =>
+        this.boardQueryFetcher.fetchBoardCount(normalizedQuery, cancellationSignal),
     });
   }
 
@@ -117,7 +119,8 @@ export class SharedQueryRegistry {
           : selectionKeys;
       },
       getResultItemCount: countFilterOptions,
-      fetchQueryResult: (signal) => this.boardQueryFetcher.fetchFilterOptions(normalizedQuery, signal),
+      fetchQueryResult: (cancellationSignal) =>
+        this.boardQueryFetcher.fetchFilterOptions(normalizedQuery, cancellationSignal),
     });
   }
 
@@ -151,8 +154,8 @@ export class SharedQueryRegistry {
         queryKey,
         queryDependencies,
         getResultItemCount,
-        fetchQueryResult: async (signal) => {
-          const { queryResult, expandedPresetSelection } = await fetchQueryResult(signal);
+        fetchQueryResult: async (cancellationSignal) => {
+          const { queryResult, expandedPresetSelection } = await fetchQueryResult(cancellationSignal);
 
           return expandedPresetSelection
             ? { queryResult, dependencyKeys: getDependencyKeys(expandedPresetSelection) }

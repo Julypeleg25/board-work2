@@ -16,7 +16,7 @@ describe('QueryChangeNotifier', () => {
     const query = createQuery();
     notifier.registerQuery(query, ['fox:f1']);
 
-    notifier.notifyAffectedQueries([createChange({ changeKeys: ['fox:f1'] })]);
+    notifier.notifyImpactedQueries([createChange({ changeKeys: ['fox:f1'] })]);
 
     expect(query.invalidate).toHaveBeenCalledExactlyOnceWith();
   });
@@ -25,8 +25,8 @@ describe('QueryChangeNotifier', () => {
     const notifier = new QueryChangeNotifier();
     expect(notifier.getChangeNotificationCount()).toBe(0);
 
-    notifier.notifyAffectedQueries([createChange({ changeKeys: ['fox:f1'] })]);
-    notifier.notifyAffectedQueries([createChange({ changeKeys: ['fox:f2'] })]);
+    notifier.notifyImpactedQueries([createChange({ changeKeys: ['fox:f1'] })]);
+    notifier.notifyImpactedQueries([createChange({ changeKeys: ['fox:f2'] })]);
 
     expect(notifier.getChangeNotificationCount()).toBe(2);
   });
@@ -36,7 +36,7 @@ describe('QueryChangeNotifier', () => {
     const query = createQuery();
     notifier.registerQuery(query, ['fox:f1']);
 
-    notifier.notifyAffectedQueries([createChange({ changeKeys: ['fox:f2'] })]);
+    notifier.notifyImpactedQueries([createChange({ changeKeys: ['fox:f2'] })]);
 
     expect(query.invalidate).not.toHaveBeenCalled();
   });
@@ -46,7 +46,7 @@ describe('QueryChangeNotifier', () => {
     const query = createQuery([FLAT_FIELD.FANG]);
     notifier.registerQuery(query, ['fox:f1']);
 
-    notifier.notifyAffectedQueries([
+    notifier.notifyImpactedQueries([
       createChange({ changeKeys: ['fox:f1'], changedFields: [FLAT_FIELD.REMARK] }),
     ]);
 
@@ -58,7 +58,7 @@ describe('QueryChangeNotifier', () => {
     const query = createQuery();
     notifier.registerQuery(query, ['fox:f1', 'eagle:101']);
 
-    notifier.notifyAffectedQueries([
+    notifier.notifyImpactedQueries([
       createChange({ changeKeys: ['fox:f1', 'eagle:101'] }),
       createChange({ changeKeys: ['fox:f1'] }),
     ]);
@@ -71,7 +71,7 @@ describe('QueryChangeNotifier', () => {
     const query = createQuery();
     notifier.registerQuery(query, ['eagle:101']);
 
-    notifier.notifyAffectedQueries([
+    notifier.notifyImpactedQueries([
       createChange({ changeKeys: ['eagle:101'], queryImpact: QUERY_IMPACT.ENTITY_DATA }),
     ]);
 
@@ -86,7 +86,7 @@ describe('QueryChangeNotifier', () => {
     notifier.registerQuery(remainingQuery, ['fox:f1']);
 
     notifier.unregisterQuery(removedQuery);
-    notifier.notifyAffectedQueries([createChange({ changeKeys: ['fox:f1'] })]);
+    notifier.notifyImpactedQueries([createChange({ changeKeys: ['fox:f1'] })]);
 
     expect(removedQuery.invalidate).not.toHaveBeenCalled();
     expect(remainingQuery.invalidate).toHaveBeenCalledTimes(1);
@@ -100,7 +100,7 @@ describe('QueryChangeNotifier', () => {
 
       expect(notifier.updateDependencyKeys(query, ['preset:p1', 'fox:f9'])).toBe(true);
 
-      notifier.notifyAffectedQueries([createChange({ changeKeys: ['fox:f9'] })]);
+      notifier.notifyImpactedQueries([createChange({ changeKeys: ['fox:f9'] })]);
       expect(query.invalidate).toHaveBeenCalledTimes(1);
     });
 
@@ -119,7 +119,7 @@ describe('QueryChangeNotifier', () => {
 
       expect(notifier.updateDependencyKeys(query, ['preset:p1'])).toBe(false);
 
-      notifier.notifyAffectedQueries([createChange({ changeKeys: ['fox:f1'] })]);
+      notifier.notifyImpactedQueries([createChange({ changeKeys: ['fox:f1'] })]);
       expect(query.invalidate).not.toHaveBeenCalled();
     });
   });

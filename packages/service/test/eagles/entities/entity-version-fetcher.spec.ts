@@ -132,8 +132,8 @@ describe('EntityVersionFetcher', () => {
     versionFetcher.requestEntityVersions(['101', '102']);
     versionFetcher.requestEntityVersions(['103', '104']);
 
-    versionFetcher.removePendingEntity('102');
-    versionFetcher.removePendingEntity('104');
+    versionFetcher.removeRequestedEntity('102');
+    versionFetcher.removeRequestedEntity('104');
     pendingFetches[0].resolve({ '101': 'v1', '102': 'v1' });
     await flushPromises();
 

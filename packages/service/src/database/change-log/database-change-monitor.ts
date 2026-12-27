@@ -13,8 +13,8 @@ import {
 } from '../../common/metrics/metrics';
 import { CHANGE_POLL_STATUS, POLL_INTERVAL_MS } from './database-change-monitor.constants';
 import type { DatabaseChangeMonitorListeners } from './database-change-monitor.types';
-import { readChangeLog } from './read-change-log';
-import type { ChangeLogCursor } from './read-change-log.types';
+import { fetchChangeLog } from './fetch-change-log';
+import type { ChangeLogCursor } from './fetch-change-log.types';
 
 const logger = new Logger('DatabaseChangeMonitor');
 
@@ -76,11 +76,14 @@ export class DatabaseChangeMonitor {
       this.changeMonitorDatabasePool,
       this.shutdownSignal,
       (connection) =>
-        this.changeMonitorDatabasePool.transaction((transaction) => readChangeLog(transaction, this.cursor), {
-          isolationLevel: 'repeatable read',
-          readOnly: true,
-          connection,
-        }),
+        this.changeMonitorDatabasePool.transaction(
+          (transaction) => fetchChangeLog(transaction, this.cursor),
+          {
+            isolationLevel: 'repeatable read',
+            readOnly: true,
+            connection,
+          },
+        ),
     );
 
     if (changes.length > 0) {

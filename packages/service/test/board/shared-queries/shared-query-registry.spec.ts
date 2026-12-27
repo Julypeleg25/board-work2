@@ -148,7 +148,7 @@ describe('SharedQueryRegistry', () => {
       await flushPromises();
       state.boardCount = 3;
 
-      registry.notifyAffectedQueries([createChange({ changeKeys: ['eagle:101', 'fox:f1'] })]);
+      registry.onDatabaseChanges([createChange({ changeKeys: ['eagle:101', 'fox:f1'] })]);
       await flushPromises();
 
       expect(boardQueryFetcher.fetchBoardCount).toHaveBeenCalledTimes(3);
@@ -162,7 +162,7 @@ describe('SharedQueryRegistry', () => {
       registry.subscribeToBoardCount(createCountQuery(), vi.fn());
       await flushPromises();
 
-      registry.notifyAffectedQueries([
+      registry.onDatabaseChanges([
         createChange({
           kind: CHANGE_KIND.SOURCE_ROW,
           changeKeys: ['options:*'],
@@ -183,7 +183,7 @@ describe('SharedQueryRegistry', () => {
       await flushPromises();
       const fetchCountAfterSetup = boardQueryFetcher.fetchBoardCount.mock.calls.length;
 
-      registry.notifyAffectedQueries([createChange({ changeKeys: ['fox:f9'] })]);
+      registry.onDatabaseChanges([createChange({ changeKeys: ['fox:f9'] })]);
       await flushPromises();
 
       expect(boardQueryFetcher.fetchBoardCount.mock.calls.length).toBe(fetchCountAfterSetup + 1);
@@ -195,7 +195,7 @@ describe('SharedQueryRegistry', () => {
       await flushPromises();
 
       unsubscribe();
-      registry.notifyAffectedQueries([createChange({ changeKeys: ['fox:fox-1'] })]);
+      registry.onDatabaseChanges([createChange({ changeKeys: ['fox:fox-1'] })]);
       await flushPromises();
 
       expect(boardQueryFetcher.fetchBoardCount).toHaveBeenCalledTimes(1);
@@ -213,7 +213,7 @@ describe('SharedQueryRegistry', () => {
       expect(boardQueryFetcher.fetchBoardCount).not.toHaveBeenCalled();
 
       state.isChangePollingAvailable = true;
-      registry.resumePendingQueryFetches();
+      registry.resumePendingFetches();
       await flushPromises();
 
       expect(boardQueryFetcher.fetchBoardCount).toHaveBeenCalledTimes(1);

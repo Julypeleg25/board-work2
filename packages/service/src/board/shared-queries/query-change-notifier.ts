@@ -1,6 +1,6 @@
-import { isQueryAffectedByChange } from '../query/query-dependencies.utils';
+import { isQueryImpactedByChange } from '../query/query-dependencies.utils';
 import { QUERY_IMPACT } from '../../database/change-log/change-event.constants';
-import { isImpactedByChange } from '../../database/change-log/change-event.utils';
+import { hasQueryImpact } from '../../database/change-log/change-event.utils';
 import type { ChangeEvent } from '../../database/change-log/change-event.types';
 import type { ChangeNotifiedQuery } from './query-change-notifier.types';
 
@@ -53,23 +53,23 @@ export class QueryChangeNotifier {
     return hasNewDependencyKeys;
   }
 
-  notifyAffectedQueries(changes: readonly ChangeEvent[]): void {
+  notifyImpactedQueries(changes: readonly ChangeEvent[]): void {
     this.changeNotificationCount += 1;
 
-    const affectedQueries = new Set<ChangeNotifiedQuery>();
+    const impactedQueries = new Set<ChangeNotifiedQuery>();
 
     for (const change of changes) {
-      if (!isImpactedByChange(QUERY_IMPACT.BOARD | QUERY_IMPACT.FILTER_OPTIONS, change)) continue;
+      if (!hasQueryImpact(change, QUERY_IMPACT.BOARD | QUERY_IMPACT.FILTER_OPTIONS)) continue;
 
       for (const changeKey of change.changeKeys) {
         for (const query of this.queriesByDependencyKey.get(changeKey) ?? []) {
-          if (!affectedQueries.has(query) && isQueryAffectedByChange(change, query.queryDependencies)) {
-            affectedQueries.add(query);
+          if (!impactedQueries.has(query) && isQueryImpactedByChange(change, query.queryDependencies)) {
+            impactedQueries.add(query);
           }
         }
       }
     }
 
-    for (const query of affectedQueries) query.invalidate();
+    for (const query of impactedQueries) query.invalidate();
   }
 }

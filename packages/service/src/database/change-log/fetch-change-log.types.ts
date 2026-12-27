@@ -5,7 +5,7 @@ export interface ChangeLogCursor {
   readonly previousSequences: ReadonlySet<string>;
 }
 
-export interface ChangeLogReadResult {
+export interface ChangeLogFetchResult {
   readonly changes: readonly ChangeEvent[];
   readonly nextCursor: ChangeLogCursor;
 }

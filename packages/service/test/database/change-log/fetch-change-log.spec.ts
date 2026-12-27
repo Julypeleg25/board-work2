@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHANGE_KIND } from '../../../src/database/change-log/change-event.constants';
-import { readChangeLog } from '../../../src/database/change-log/read-change-log';
-import type { ChangeLogCursor } from '../../../src/database/change-log/read-change-log.types';
+import { fetchChangeLog } from '../../../src/database/change-log/fetch-change-log';
+import type { ChangeLogCursor } from '../../../src/database/change-log/fetch-change-log.types';
 import { createMockTransaction } from '../../helpers/mock-database';
 
 const oldestOpenTransaction = (transactionId: string) => ({
@@ -21,14 +21,14 @@ const cursor = (transactionId: string, ...previousSequences: string[]): ChangeLo
   previousSequences: new Set(previousSequences),
 });
 
-describe('readChangeLog', () => {
+describe('fetchChangeLog', () => {
   it('returns on the first poll the rows of the transactions that are still open or newer', async () => {
     const { raw, transaction } = createMockTransaction(
       [oldestOpenTransaction('10')],
       [changeLogRow('1', '101'), changeLogRow('2', '102')],
     );
 
-    const result = await readChangeLog(transaction);
+    const result = await fetchChangeLog(transaction);
 
     expect(result.changes.map((change) => change.changedId)).toEqual(['101', '102']);
     expect(result.nextCursor).toEqual(cursor('10', '1', '2'));
@@ -41,7 +41,7 @@ describe('readChangeLog', () => {
       [changeLogRow('1', '101'), changeLogRow('2', '102'), changeLogRow('3', '103')],
     );
 
-    const result = await readChangeLog(transaction, cursor('10'));
+    const result = await fetchChangeLog(transaction, cursor('10'));
 
     expect(raw.mock.calls[1][1]).toEqual(['10']);
     expect(result.changes.map((change) => change.changedId)).toEqual(['101', '102', '103']);
@@ -54,7 +54,7 @@ describe('readChangeLog', () => {
       [changeLogRow('1', '101'), changeLogRow('2', '102')],
     );
 
-    const result = await readChangeLog(transaction, cursor('10', '1'));
+    const result = await fetchChangeLog(transaction, cursor('10', '1'));
 
     expect(result.changes.map((change) => change.changedId)).toEqual(['102']);
     expect(result.nextCursor).toEqual(cursor('10', '1', '2'));
@@ -63,7 +63,7 @@ describe('readChangeLog', () => {
   it('forgets the rows that are no longer read again', async () => {
     const { transaction } = createMockTransaction([oldestOpenTransaction('20')], [changeLogRow('3', '103')]);
 
-    const result = await readChangeLog(transaction, cursor('15', '1', '2'));
+    const result = await fetchChangeLog(transaction, cursor('15', '1', '2'));
 
     expect(result.nextCursor).toEqual(cursor('20', '3'));
   });

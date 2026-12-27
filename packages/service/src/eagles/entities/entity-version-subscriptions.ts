@@ -5,7 +5,7 @@ import { DatabaseChangeMonitor } from '../../database/change-log/database-change
 import { DatabaseQueryFetcher } from '../../database/database-query-fetcher/database-query-fetcher';
 import { EagleEntityRepository } from './eagle-entity.repository';
 import { CHANGE_KIND, QUERY_IMPACT } from '../../database/change-log/change-event.constants';
-import { isImpactedByChange } from '../../database/change-log/change-event.utils';
+import { hasQueryImpact } from '../../database/change-log/change-event.utils';
 import type { ChangeEvent } from '../../database/change-log/change-event.types';
 import { ALL_ENTITIES_KEY } from './entity-version-subscriptions.constants';
 import { EntityVersionFetcher } from './entity-version-fetcher';
@@ -99,7 +99,7 @@ export class EntityVersionSubscriptions {
     const changedEntityIds = new Set<string>();
 
     for (const change of changes) {
-      if (!isImpactedByChange(QUERY_IMPACT.ENTITY_DATA, change)) continue;
+      if (!hasQueryImpact(change, QUERY_IMPACT.ENTITY_DATA)) continue;
 
       if (change.kind === CHANGE_KIND.SOURCE_ROW && change.changeKeys.includes(ALL_ENTITIES_KEY)) {
         this.versionFetcher.requestEntityVersions(this.subscribersByEntityId.keys());
@@ -115,11 +115,11 @@ export class EntityVersionSubscriptions {
     this.versionFetcher.requestEntityVersions(changedEntityIds);
   }
 
-  resumePendingFetch(): void {
+  resumePendingFetches(): void {
     this.versionFetcher.resumePendingFetch();
   }
 
-  shutdown(): Promise<void> {
+  stop(): Promise<void> {
     const fetcherStopped = this.versionFetcher.stop();
 
     for (const { versionChangeListener } of this.subscribersBySocket.values()) versionChangeListener.close();
@@ -147,7 +147,7 @@ export class EntityVersionSubscriptions {
     if (!subscribers?.delete(subscriber) || subscribers.size) return;
 
     this.subscribersByEntityId.delete(entityId);
-    this.versionFetcher.removePendingEntity(entityId);
+    this.versionFetcher.removeRequestedEntity(entityId);
   }
 
   private notifyChangedVersions(

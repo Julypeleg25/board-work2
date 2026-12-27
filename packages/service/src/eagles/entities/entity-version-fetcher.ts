@@ -6,10 +6,10 @@ import type { EntityVersionFetchDependencies, EntityVersionsListener } from './e
 const logger = new Logger('EntityVersionFetcher');
 
 export class EntityVersionFetcher {
-  private readonly pendingEntityIds = new Set<string>();
-  private readonly activeEntityIds = new Set<string>();
+  private readonly queuedEntityIds = new Set<string>();
+  private readonly fetchingEntityIds = new Set<string>();
   private activeFetch?: Promise<void>;
-  private retryTimer?: NodeJS.Timeout;
+  private fetchRetryTimer?: NodeJS.Timeout;
 
   constructor(
     private readonly dependencies: EntityVersionFetchDependencies,
@@ -17,14 +17,14 @@ export class EntityVersionFetcher {
   ) {}
 
   requestEntityVersions(entityIds: Iterable<string>): void {
-    for (const entityId of entityIds) this.pendingEntityIds.add(entityId);
+    for (const entityId of entityIds) this.queuedEntityIds.add(entityId);
 
     this.fetchIfRequired();
   }
 
-  removePendingEntity(entityId: string): void {
-    this.pendingEntityIds.delete(entityId);
-    this.activeEntityIds.delete(entityId);
+  removeRequestedEntity(entityId: string): void {
+    this.queuedEntityIds.delete(entityId);
+    this.fetchingEntityIds.delete(entityId);
   }
 
   resumePendingFetch(): void {
@@ -32,31 +32,30 @@ export class EntityVersionFetcher {
   }
 
   stop(): Promise<void> {
-    clearTimeout(this.retryTimer);
-    this.retryTimer = undefined;
+    clearTimeout(this.fetchRetryTimer);
+    this.fetchRetryTimer = undefined;
 
     return this.activeFetch ?? Promise.resolve();
   }
 
   private fetchIfRequired(): void {
-    if (this.activeFetch || this.retryTimer || !this.pendingEntityIds.size) return;
+    if (this.activeFetch || this.fetchRetryTimer || !this.queuedEntityIds.size) return;
     if (!this.dependencies.databaseChangeMonitor.getIsChangePollingAvailable()) return;
 
-    this.activeFetch = this.fetchAndProcessEntityVersions().finally(() => {
+    this.activeFetch = this.fetchAndNotifyEntityVersions().finally(() => {
       this.activeFetch = undefined;
-      this.activeEntityIds.clear();
       this.fetchIfRequired();
     });
   }
 
   private retryFailedFetchAfterDelay(): void {
-    this.retryTimer = setTimeout(() => {
-      this.retryTimer = undefined;
+    this.fetchRetryTimer = setTimeout(() => {
+      this.fetchRetryTimer = undefined;
       this.fetchIfRequired();
     }, FAILED_FETCH_RETRY_DELAY_MS);
   }
 
-  private async fetchAndProcessEntityVersions(): Promise<void> {
+  private async fetchAndNotifyEntityVersions(): Promise<void> {
     const entityIds = this.selectEntityIdsForFetch();
 
     try {
@@ -65,28 +64,34 @@ export class EntityVersionFetcher {
         (transaction) => this.dependencies.eagleEntityRepository.fetchEagleVersions(entityIds, transaction),
       );
 
-      this.onEntityVersionsFetched(versionByEntityId, this.activeEntityIds);
+      this.onEntityVersionsFetched(versionByEntityId, this.fetchingEntityIds);
     } catch (error) {
-      for (const entityId of this.activeEntityIds) this.pendingEntityIds.add(entityId);
-
-      if (!this.dependencies.databaseChangeMonitor.getIsChangePollingAvailable()) return;
-      if (this.pendingEntityIds.size) this.retryFailedFetchAfterDelay();
-
-      logger.warn({
-        message: 'Entity version fetch failed',
-        entityCount: entityIds.length,
-        pendingEntityCount: this.pendingEntityIds.size,
-        retryDelayMs: FAILED_FETCH_RETRY_DELAY_MS,
-        error: getErrorInfo(error),
-      });
+      this.onEntityVersionFetchFailed(error, entityIds.length);
+    } finally {
+      this.fetchingEntityIds.clear();
     }
   }
 
-  private selectEntityIdsForFetch(): string[] {
-    const entityIds = [...this.pendingEntityIds];
+  private onEntityVersionFetchFailed(error: unknown, entityCount: number): void {
+    for (const entityId of this.fetchingEntityIds) this.queuedEntityIds.add(entityId);
 
-    for (const entityId of entityIds) this.activeEntityIds.add(entityId);
-    this.pendingEntityIds.clear();
+    if (!this.dependencies.databaseChangeMonitor.getIsChangePollingAvailable()) return;
+    if (this.queuedEntityIds.size) this.retryFailedFetchAfterDelay();
+
+    logger.warn({
+      message: 'Entity version fetch failed',
+      entityCount,
+      queuedEntityCount: this.queuedEntityIds.size,
+      retryDelayMs: FAILED_FETCH_RETRY_DELAY_MS,
+      error: getErrorInfo(error),
+    });
+  }
+
+  private selectEntityIdsForFetch(): string[] {
+    const entityIds = [...this.queuedEntityIds];
+
+    for (const entityId of entityIds) this.fetchingEntityIds.add(entityId);
+    this.queuedEntityIds.clear();
 
     return entityIds;
   }

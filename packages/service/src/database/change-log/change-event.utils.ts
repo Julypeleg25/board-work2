@@ -10,5 +10,5 @@ export const toChangeEvent = (row: ChangeLogRow): ChangeEvent => ({
   sourceTable: row.source_table,
 });
 
-export const isImpactedByChange = (queryImpact: number, change: ChangeEvent): boolean =>
+export const hasQueryImpact = (change: ChangeEvent, queryImpact: number): boolean =>
   (change.queryImpact & queryImpact) !== 0;

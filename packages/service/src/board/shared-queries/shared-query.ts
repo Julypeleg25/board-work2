@@ -22,8 +22,7 @@ const logger = new Logger('SharedQuery');
 export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements ChangeNotifiedQuery {
   private readonly resultListeners = new Set<SharedQueryResultListener<TQueryResult>>();
   private latestResult?: TQueryResult;
-  private invalidationCount = 0;
-  private fetchedInvalidationCount = 0;
+  private isInvalidated = false;
   private fetchAbortController?: AbortController;
   private fetchRetryTimer?: NodeJS.Timeout;
   private invalidatedAt?: number;
@@ -71,7 +70,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
 
   private markInvalidated(): void {
     this.invalidatedAt ??= performance.now();
-    this.invalidationCount += 1;
+    this.isInvalidated = true;
   }
 
   private removeResultListener(listener: SharedQueryResultListener<TQueryResult>): void {
@@ -79,7 +78,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
   }
 
   private getIsFetchRequired(): boolean {
-    return this.latestResult === undefined || this.invalidationCount !== this.fetchedInvalidationCount;
+    return this.latestResult === undefined || this.isInvalidated;
   }
 
   private fetchIfRequired(): void {
@@ -88,7 +87,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
     if (!this.getIsFetchRequired()) return;
     if (!this.context.getIsQueryFetchAllowed()) return;
 
-    void this.fetchAndProcessResult();
+    void this.fetchResultAndNotifyListeners();
   }
 
   private retryFailedFetchAfterDelay(): void {
@@ -98,35 +97,40 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
     }, FAILED_FETCH_RETRY_DELAY_MS);
   }
 
-  private async fetchAndProcessResult(): Promise<void> {
-    const invalidationCountAtFetchStart = this.invalidationCount;
+  private async fetchResultAndNotifyListeners(): Promise<void> {
     const changeNotificationCountAtFetchStart = this.context.queryChangeNotifier.getChangeNotificationCount();
-    const abortController = new AbortController();
-    this.fetchAbortController = abortController;
     const fetchStartedAt = performance.now();
+    this.fetchAbortController = new AbortController();
+    this.isInvalidated = false;
 
     try {
-      const fetchResult = await this.options.fetchQueryResult(abortController.signal);
+      const fetchResult = await this.options.fetchQueryResult(this.fetchAbortController.signal);
 
-      this.fetchedInvalidationCount = invalidationCountAtFetchStart;
       this.onQueryResultFetched(fetchResult, changeNotificationCountAtFetchStart);
     } catch (error) {
-      if (abortController.signal.aborted || !this.context.getIsQueryFetchAllowed()) return;
-
-      this.retryFailedFetchAfterDelay();
-      logger.warn({
-        message: 'Shared query fetch failed',
-        queryKind: this.options.queryKind,
-        queryKey: this.options.queryKey,
-        listenerCount: this.resultListeners.size,
-        durationMs: Math.round(performance.now() - fetchStartedAt),
-        retryDelayMs: FAILED_FETCH_RETRY_DELAY_MS,
-        error: getErrorInfo(error),
-      });
+      this.onQueryFetchFailed(error, fetchStartedAt);
     } finally {
       this.fetchAbortController = undefined;
       this.fetchIfRequired();
     }
+  }
+
+  private onQueryFetchFailed(error: unknown, fetchStartedAt: number): void {
+    this.isInvalidated = true;
+
+    if (this.isDisposed) return;
+    if (!this.context.getIsQueryFetchAllowed()) return;
+
+    this.retryFailedFetchAfterDelay();
+    logger.warn({
+      message: 'Shared query fetch failed',
+      queryKind: this.options.queryKind,
+      queryKey: this.options.queryKey,
+      listenerCount: this.resultListeners.size,
+      durationMs: Math.round(performance.now() - fetchStartedAt),
+      retryDelayMs: FAILED_FETCH_RETRY_DELAY_MS,
+      error: getErrorInfo(error),
+    });
   }
 
   private onQueryResultFetched(
@@ -166,7 +170,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
     sharedQueryFetchCountMetric.inc({ kind, outcome: hasResultChanged ? 'changed' : 'unchanged' });
     if (itemCount !== undefined) sharedQueryResultItemCountMetric.observe({ kind }, itemCount);
 
-    if (this.invalidatedAt === undefined || this.invalidationCount !== this.fetchedInvalidationCount) return;
+    if (this.invalidatedAt === undefined || this.isInvalidated) return;
 
     sharedQueryRefreshDurationMetric.observe(
       { kind },

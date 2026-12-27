@@ -26,12 +26,12 @@ export class BoardQueryFetcher {
 
   async fetchBoardResult(
     query: BoardQuery,
-    signal: AbortSignal,
+    cancellationSignal: AbortSignal,
   ): Promise<BoardQueryFetchResult<BoardResult>> {
     const fetchResult = await this.fetchSelectionResult(
       BOARD_QUERY_KIND.BOARD,
       query.selection,
-      signal,
+      cancellationSignal,
       (transaction, expandedPresetSelection) =>
         this.boardQueryRepository.fetchBoardRows(query, transaction, expandedPresetSelection),
     );
@@ -42,11 +42,14 @@ export class BoardQueryFetcher {
     };
   }
 
-  fetchBoardCount(query: BoardCountQuery, signal: AbortSignal): Promise<BoardQueryFetchResult<number>> {
+  fetchBoardCount(
+    query: BoardCountQuery,
+    cancellationSignal: AbortSignal,
+  ): Promise<BoardQueryFetchResult<number>> {
     return this.fetchSelectionResult(
       BOARD_QUERY_KIND.COUNT,
       query.selection,
-      signal,
+      cancellationSignal,
       (transaction, expandedPresetSelection) =>
         this.boardQueryRepository.fetchBoardCount(query, transaction, expandedPresetSelection),
     );
@@ -54,12 +57,12 @@ export class BoardQueryFetcher {
 
   fetchFilterOptions(
     query: SelectionQuery,
-    signal: AbortSignal,
+    cancellationSignal: AbortSignal,
   ): Promise<BoardQueryFetchResult<FilterOptions>> {
     return this.fetchSelectionResult(
       BOARD_QUERY_KIND.FILTER_OPTIONS,
       query.selection,
-      signal,
+      cancellationSignal,
       (transaction, expandedPresetSelection) =>
         this.filterOptionsRepository.fetchFilterOptions(
           query.selection,
@@ -72,7 +75,7 @@ export class BoardQueryFetcher {
   private async fetchSelectionResult<TQueryResult>(
     queryKind: BoardQueryKind,
     selection: Selection,
-    signal: AbortSignal,
+    cancellationSignal: AbortSignal,
     fetchQueryResult: (
       transaction: Knex.Transaction,
       expandedPresetSelection: ExpandedPresetSelection,
@@ -88,7 +91,7 @@ export class BoardQueryFetcher {
           expandedPresetSelection,
         };
       },
-      signal,
+      cancellationSignal,
     );
 
     return {
