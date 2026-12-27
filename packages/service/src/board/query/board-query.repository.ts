@@ -16,8 +16,8 @@ export class BoardQueryRepository {
     transaction: Knex.Transaction,
     expandedPresetSelection: ExpandedPresetSelection,
   ): Promise<BoardRowsResult> {
-    const boardStatement = buildBoardStatement(query, expandedPresetSelection);
-    const { rows } = await transaction.raw<BoardRowsQueryResult>(boardStatement.sql, boardStatement.bindings);
+    const statement = buildBoardStatement(query, expandedPresetSelection);
+    const { rows } = await transaction.raw<BoardRowsQueryResult>(statement.sql, statement.bindings);
 
     return rows[0];
   }
@@ -27,11 +27,8 @@ export class BoardQueryRepository {
     transaction: Knex.Transaction,
     expandedPresetSelection: ExpandedPresetSelection,
   ): Promise<number> {
-    const countStatement = buildCountStatement(query, expandedPresetSelection);
-    const { rows } = await transaction.raw<BoardCountQueryResult>(
-      countStatement.sql,
-      countStatement.bindings,
-    );
+    const statement = buildCountStatement(query, expandedPresetSelection);
+    const { rows } = await transaction.raw<BoardCountQueryResult>(statement.sql, statement.bindings);
 
     return rows[0].total;
   }

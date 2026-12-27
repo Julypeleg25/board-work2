@@ -1,12 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Knex } from 'knex';
-import { DATABASE_CHANGE_MONITOR_POOL } from '../../app/database.tokens';
-import { SERVICE_SHUTDOWN_SIGNAL } from '../../app/eagles.tokens';
+import { DATABASE_CHANGE_MONITOR_POOL } from '../database.tokens';
+import { SERVICE_SHUTDOWN_SIGNAL } from '../../common/shutdown.tokens';
 import { getErrorInfo } from '../../common/logging/error-info.utils';
 import {
   databaseChangeCountMetric,
-  databaseChangeDetectionDelayMetric,
   databaseChangePollCountMetric,
   databaseChangePollDurationMetric,
 } from '../../common/metrics/metrics';
@@ -17,17 +16,15 @@ import {
 } from './database-change-monitor.constants';
 import type { DatabaseChangeMonitorListeners } from './database-change-monitor.types';
 import { readChangeLog } from './read-change-log';
-import type { ChangeLogReadPosition } from './read-change-log.types';
+import type { ChangeLogCursor } from './read-change-log.types';
 
 const logger = new Logger('DatabaseChangeMonitor');
 
 @Injectable()
 export class DatabaseChangeMonitor {
   private listeners!: DatabaseChangeMonitorListeners;
-  private pollingLoopPromise?: Promise<void>;
 
-  private readPosition?: ChangeLogReadPosition;
-  private latestChangeLsn?: string;
+  private cursor?: ChangeLogCursor;
   private isPollingAvailable = false;
 
   constructor(
@@ -35,25 +32,18 @@ export class DatabaseChangeMonitor {
     @Inject(SERVICE_SHUTDOWN_SIGNAL) private readonly shutdownSignal: AbortSignal,
   ) {}
 
-  start(listeners: DatabaseChangeMonitorListeners): void {
+  start(listeners: DatabaseChangeMonitorListeners): Promise<void> {
     this.listeners = listeners;
-    this.pollingLoopPromise = this.runPollingLoop();
+
+    return this.runPollingLoop();
   }
 
-  async waitForPollingToStop(): Promise<void> {
-    await this.pollingLoopPromise;
-  }
-
-  isChangePollingAvailable(): boolean {
+  getIsChangePollingAvailable(): boolean {
     return this.isPollingAvailable;
   }
 
-  isReady(): boolean {
-    return this.readPosition !== undefined;
-  }
-
-  getLatestChangeLsn(): string | undefined {
-    return this.latestChangeLsn;
+  getIsReady(): boolean {
+    return this.cursor !== undefined;
   }
 
   private async runPollingLoop(): Promise<void> {
@@ -84,27 +74,25 @@ export class DatabaseChangeMonitor {
   }
 
   private async pollChanges(): Promise<void> {
-    const { changes, changeDetectionDelaySeconds, nextReadPosition, replayedLsn } =
-      await this.changeMonitorDatabasePool.transaction(
-        (transaction) => readChangeLog(transaction, this.readPosition),
-        { isolationLevel: 'repeatable read', readOnly: true },
-      );
+    const { changes, nextCursor } = await this.changeMonitorDatabasePool.transaction(
+      (transaction) => readChangeLog(transaction, this.cursor),
+      { isolationLevel: 'repeatable read', readOnly: true },
+    );
 
     if (changes.length > 0) {
-      this.latestChangeLsn = replayedLsn;
       this.listeners.onDatabaseChanges({ changes });
 
       databaseChangeCountMetric.inc(changes.length);
-      databaseChangeDetectionDelayMetric.observe(changeDetectionDelaySeconds);
     }
 
-    this.latestChangeLsn ??= replayedLsn;
-
-    if (this.readPosition === undefined) {
-      logger.log({ message: 'Database change polling started', lsn: replayedLsn, pollIntervalMs: POLL_INTERVAL_MS });
+    if (this.cursor === undefined) {
+      logger.log({
+        message: 'Database change polling started',
+        pollIntervalMs: POLL_INTERVAL_MS,
+      });
     }
 
-    this.readPosition = nextReadPosition;
+    this.cursor = nextCursor;
     this.updatePollingAvailability(true);
   }
 

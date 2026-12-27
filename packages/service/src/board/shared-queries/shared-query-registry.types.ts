@@ -1,3 +1,4 @@
+import type { SelectionQuery } from '@herd/contract';
 import type { BoardQueryFetchResult, ExpandedPresetSelection } from '../query/board-query.types';
 import type { SharedQueryOptions } from './shared-query.types';
 
@@ -10,7 +11,7 @@ export interface SharedQueryDefinition<TQueryResult> extends Pick<
   SharedQueryOptions<TQueryResult>,
   'queryKind' | 'queryDependencies' | 'getResultItemCount'
 > {
-  readonly serializedQuery: string;
+  readonly normalizedQuery: SelectionQuery;
   getDependencyKeys(expandedPresetSelection?: ExpandedPresetSelection): readonly string[];
   fetchQueryResult(signal: AbortSignal): Promise<BoardQueryFetchResult<TQueryResult>>;
 }

@@ -6,49 +6,58 @@ import {
   type OnApplicationShutdown,
   type OnModuleDestroy,
 } from '@nestjs/common';
+import type { Knex } from 'knex';
 import { SharedQueryRegistry } from '../board/shared-queries/shared-query-registry';
-import { EagleRowSync } from '../database/eagle-row-sync/eagle-row-sync';
-import { ChangeLogCleanup } from '../database/change-log/change-log-cleanup';
 import { DatabaseChangeMonitor } from '../database/change-log/database-change-monitor';
-import { DatabaseQueryFetcher } from '../database/database-query-fetcher/database-query-fetcher';
-import { EntityDataVersionSubscriptions } from '../eagles/entities/entity-data-version-subscriptions';
-import { SERVICE_SHUTDOWN_CONTROLLER } from './eagles.tokens';
+import { EagleSyncQueueMonitor } from '../database/eagle-sync-queue/eagle-sync-queue-monitor';
+import { EntityVersionSubscriptions } from '../eagles/entities/entity-version-subscriptions';
+import { SERVICE_SHUTDOWN_CONTROLLER } from '../common/shutdown.tokens';
+import { DATABASE_READ_POOL } from '../database/database.tokens';
+import { registerEaglesMetrics } from './eagles.metrics';
+
+const logger = new Logger('EaglesLifecycle');
 
 @Injectable()
 export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy, OnApplicationShutdown {
-  private readonly logger = new Logger(EaglesLifecycle.name);
-  private readDatabaseAvailability?: Promise<void>;
+  private backgroundLoops: Promise<void>[] = [];
 
   constructor(
     private readonly databaseChangeMonitor: DatabaseChangeMonitor,
-    private readonly databaseQueryFetcher: DatabaseQueryFetcher,
     private readonly sharedQueryRegistry: SharedQueryRegistry,
-    private readonly entityDataVersionSubscriptions: EntityDataVersionSubscriptions,
-    private readonly eagleRowSync: EagleRowSync,
-    private readonly changeLogCleanup: ChangeLogCleanup,
+    private readonly entityVersionSubscriptions: EntityVersionSubscriptions,
+    private readonly eagleSyncQueueMonitor: EagleSyncQueueMonitor,
+
+    @Inject(DATABASE_READ_POOL)
+    private readonly readDatabasePool: Knex,
 
     @Inject(SERVICE_SHUTDOWN_CONTROLLER)
     private readonly serviceShutdownController: AbortController,
   ) {}
 
   onApplicationBootstrap(): void {
-    this.readDatabaseAvailability = this.databaseQueryFetcher.updateIsReadDatabaseAvailable();
-    this.databaseChangeMonitor.start({
+    registerEaglesMetrics(
+      this.databaseChangeMonitor,
+      this.sharedQueryRegistry,
+      this.entityVersionSubscriptions,
+      this.readDatabasePool,
+      this.eagleSyncQueueMonitor,
+    );
+
+    const changePollingLoop = this.databaseChangeMonitor.start({
       onDatabaseChanges: (notification) => {
         this.sharedQueryRegistry.notifyAffectedQueries(notification);
-        this.entityDataVersionSubscriptions.onDatabaseChanges(notification);
+        this.entityVersionSubscriptions.onDatabaseChanges(notification);
       },
       onResumeFetches: () => {
         this.sharedQueryRegistry.resumePendingQueryFetches();
-        this.entityDataVersionSubscriptions.resumePendingFetch();
+        this.entityVersionSubscriptions.resumePendingFetch();
       },
     });
-    this.changeLogCleanup.start();
-    this.eagleRowSync.start();
+    this.backgroundLoops = [changePollingLoop, this.eagleSyncQueueMonitor.start()];
   }
 
   onModuleDestroy(): void {
-    this.logger.log({ message: 'Service shutdown started' });
+    logger.log({ message: 'Service shutdown started' });
     this.serviceShutdownController.abort();
   }
 
@@ -56,15 +65,9 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
     const shutdownStartedAt = performance.now();
     this.sharedQueryRegistry.disposeAllQueries();
 
-    await Promise.all([
-      this.readDatabaseAvailability,
-      this.databaseChangeMonitor.waitForPollingToStop(),
-      this.eagleRowSync.waitForSyncToStop(),
-      this.changeLogCleanup.waitForCleanupToStop(),
-      this.entityDataVersionSubscriptions.shutdown(),
-    ]);
+    await Promise.all([...this.backgroundLoops, this.entityVersionSubscriptions.shutdown()]);
 
-    this.logger.log({
+    logger.log({
       message: 'Service components stopped',
       durationMs: Math.round(performance.now() - shutdownStartedAt),
     });

@@ -7,6 +7,11 @@ import type { ChangeNotifiedQuery } from './query-change-notifier.types';
 export class QueryChangeNotifier {
   private readonly queriesByDependencyKey = new Map<string, Set<ChangeNotifiedQuery>>();
   private readonly dependencyKeysByQuery = new Map<ChangeNotifiedQuery, readonly string[]>();
+  private changeNotificationCount = 0;
+
+  getChangeNotificationCount(): number {
+    return this.changeNotificationCount;
+  }
 
   registerQuery(query: ChangeNotifiedQuery, dependencyKeys: readonly string[]): void {
     for (const dependencyKey of dependencyKeys) {
@@ -49,6 +54,8 @@ export class QueryChangeNotifier {
   }
 
   notifyAffectedQueries(notification: DatabaseChangeNotification): void {
+    this.changeNotificationCount += 1;
+
     const affectedQueries = new Set<ChangeNotifiedQuery>();
 
     for (const change of notification.changes) {

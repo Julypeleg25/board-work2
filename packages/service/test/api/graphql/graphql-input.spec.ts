@@ -1,11 +1,10 @@
-import { DEFAULT_SORT, HerdEnvironment, LIMITS } from '@herd/contract';
+import { DEFAULT_SORT, HerdEnvironment } from '@herd/contract';
 import { GraphQLError } from 'graphql';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   boardCountQueryInputSchema,
   boardQueryInputSchema,
-  mooseCodeMatchInputSchema,
   entityIdsInputSchema,
   entitySubscriptionChangesInputSchema,
 } from '../../../src/api/graphql/graphql-input.schemas';
@@ -106,18 +105,6 @@ describe('GraphQL input schemas', () => {
     expect(() => parseGraphQLInput(entityIdsInputSchema, ['101', ''])).toThrow(GraphQLError);
     expect(() =>
       parseGraphQLInput(entitySubscriptionChangesInputSchema, { entitiesToWatch: [{ id: '' }] }),
-    ).toThrow(GraphQLError);
-  });
-
-  it('limits the length of the moose code text', () => {
-    const longestText = 'a'.repeat(LIMITS.maxTextLength);
-
-    expect(
-      parseGraphQLInput(mooseCodeMatchInputSchema, { eagleIds: ['101'], mooseCodeText: longestText })
-        .mooseCodeText,
-    ).toBe(longestText);
-    expect(() =>
-      parseGraphQLInput(mooseCodeMatchInputSchema, { eagleIds: ['101'], mooseCodeText: `${longestText}a` }),
     ).toThrow(GraphQLError);
   });
 });

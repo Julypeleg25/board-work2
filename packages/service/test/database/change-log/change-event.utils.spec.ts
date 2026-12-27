@@ -11,7 +11,6 @@ const createRow = (overrides: Partial<ChangeLogRow> = {}): ChangeLogRow => ({
   impact: 3,
   changed_fields: ['fox_id'],
   source_table: null,
-  detection_delay_seconds: 0.1,
   ...overrides,
 });
 

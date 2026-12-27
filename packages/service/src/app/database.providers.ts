@@ -6,11 +6,9 @@ import {
   CHANGE_MONITOR_STATEMENT_TIMEOUT_MS,
   DATABASE_POOL_NAMES,
   MAX_CHANGE_MONITOR_CONNECTIONS,
-  MAX_WRITE_CONNECTIONS,
 } from '../database/database-pool.constants';
-import { SYNC_STATEMENT_TIMEOUT_MS } from '../database/eagle-row-sync/eagle-row-sync.constants';
-import { DATABASE_CHANGE_MONITOR_POOL, DATABASE_READ_POOL, DATABASE_WRITE_POOL } from './database.tokens';
-import { SERVICE_SHUTDOWN_CONTROLLER, SERVICE_SHUTDOWN_SIGNAL } from './eagles.tokens';
+import { DATABASE_CHANGE_MONITOR_POOL, DATABASE_READ_POOL } from '../database/database.tokens';
+import { SERVICE_SHUTDOWN_CONTROLLER, SERVICE_SHUTDOWN_SIGNAL } from '../common/shutdown.tokens';
 
 export const DATABASE_PROVIDERS: Provider[] = [
   {
@@ -27,10 +25,10 @@ export const DATABASE_PROVIDERS: Provider[] = [
     inject: [SERVICE_CONFIG],
     useFactory: ({ database }: ServiceConfig) =>
       createDatabasePool({
-        url: database.readUrl,
-        maxConnections: database.readPoolMax,
+        url: database.url,
+        maxConnections: database.poolMax,
         acquireTimeoutMs: database.acquireTimeoutMs,
-        statementTimeoutMs: database.readStatementTimeoutMs,
+        statementTimeoutMs: database.statementTimeoutMs,
         applicationName: DATABASE_POOL_NAMES.READ,
       }),
   },
@@ -39,24 +37,11 @@ export const DATABASE_PROVIDERS: Provider[] = [
     inject: [SERVICE_CONFIG, SERVICE_SHUTDOWN_SIGNAL],
     useFactory: ({ database }: ServiceConfig, shutdownSignal: AbortSignal) =>
       createDatabasePool({
-        url: database.readUrl,
+        url: database.url,
         maxConnections: MAX_CHANGE_MONITOR_CONNECTIONS,
         acquireTimeoutMs: database.acquireTimeoutMs,
         statementTimeoutMs: CHANGE_MONITOR_STATEMENT_TIMEOUT_MS,
         applicationName: DATABASE_POOL_NAMES.CHANGE_MONITOR,
-        shutdownSignal,
-      }),
-  },
-  {
-    provide: DATABASE_WRITE_POOL,
-    inject: [SERVICE_CONFIG, SERVICE_SHUTDOWN_SIGNAL],
-    useFactory: ({ database }: ServiceConfig, shutdownSignal: AbortSignal) =>
-      createDatabasePool({
-        url: database.primaryUrl,
-        maxConnections: MAX_WRITE_CONNECTIONS,
-        acquireTimeoutMs: database.acquireTimeoutMs,
-        statementTimeoutMs: SYNC_STATEMENT_TIMEOUT_MS,
-        applicationName: DATABASE_POOL_NAMES.WRITE,
         shutdownSignal,
       }),
   },

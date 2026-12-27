@@ -1,15 +1,17 @@
 import { Logger } from '@nestjs/common';
+import type { Knex } from 'knex';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EaglesLifecycle } from '../../src/app/eagles.lifecycle';
+import { registerEaglesMetrics } from '../../src/app/eagles.metrics';
 import type { SharedQueryRegistry } from '../../src/board/shared-queries/shared-query-registry';
-import type { ChangeLogCleanup } from '../../src/database/change-log/change-log-cleanup';
 import type { DatabaseChangeMonitor } from '../../src/database/change-log/database-change-monitor';
 import type { DatabaseChangeMonitorListeners } from '../../src/database/change-log/database-change-monitor.types';
-import type { DatabaseQueryFetcher } from '../../src/database/database-query-fetcher/database-query-fetcher';
-import type { EagleRowSync } from '../../src/database/eagle-row-sync/eagle-row-sync';
-import type { EntityDataVersionSubscriptions } from '../../src/eagles/entities/entity-data-version-subscriptions';
+import type { EagleSyncQueueMonitor } from '../../src/database/eagle-sync-queue/eagle-sync-queue-monitor';
+import type { EntityVersionSubscriptions } from '../../src/eagles/entities/entity-version-subscriptions';
 import { flushPromises } from '../helpers/mock-database';
 import { createChange, createNotification } from '../helpers/test-data';
+
+vi.mock('../../src/app/eagles.metrics', () => ({ registerEaglesMetrics: vi.fn() }));
 
 const createDeferred = () => {
   let resolve: () => void = () => undefined;
@@ -20,39 +22,32 @@ const createDeferred = () => {
 
 const createLifecycle = () => {
   const stopped = {
-    readDatabaseAvailability: createDeferred(),
     polling: createDeferred(),
-    rowSync: createDeferred(),
-    cleanup: createDeferred(),
+    syncQueueStats: createDeferred(),
     entitySubscriptions: createDeferred(),
   };
   const databaseChangeMonitor = {
-    start: vi.fn<(listeners: DatabaseChangeMonitorListeners) => void>(),
-    waitForPollingToStop: vi.fn(() => stopped.polling.promise),
-  };
-  const databaseQueryFetcher = {
-    updateIsReadDatabaseAvailable: vi.fn(() => stopped.readDatabaseAvailability.promise),
+    start: vi.fn((_listeners: DatabaseChangeMonitorListeners) => stopped.polling.promise),
   };
   const sharedQueryRegistry = {
     notifyAffectedQueries: vi.fn(),
     resumePendingQueryFetches: vi.fn(),
     disposeAllQueries: vi.fn(),
   };
-  const entityDataVersionSubscriptions = {
+  const entityVersionSubscriptions = {
     onDatabaseChanges: vi.fn(),
     resumePendingFetch: vi.fn(),
     shutdown: vi.fn(() => stopped.entitySubscriptions.promise),
   };
-  const eagleRowSync = { start: vi.fn(), waitForSyncToStop: vi.fn(() => stopped.rowSync.promise) };
-  const changeLogCleanup = { start: vi.fn(), waitForCleanupToStop: vi.fn(() => stopped.cleanup.promise) };
+  const eagleSyncQueueMonitor = { start: vi.fn(() => stopped.syncQueueStats.promise) };
+  const readDatabasePool = {} as Knex;
   const serviceShutdownController = new AbortController();
   const lifecycle = new EaglesLifecycle(
     databaseChangeMonitor as unknown as DatabaseChangeMonitor,
-    databaseQueryFetcher as unknown as DatabaseQueryFetcher,
     sharedQueryRegistry as unknown as SharedQueryRegistry,
-    entityDataVersionSubscriptions as unknown as EntityDataVersionSubscriptions,
-    eagleRowSync as unknown as EagleRowSync,
-    changeLogCleanup as unknown as ChangeLogCleanup,
+    entityVersionSubscriptions as unknown as EntityVersionSubscriptions,
+    eagleSyncQueueMonitor as unknown as EagleSyncQueueMonitor,
+    readDatabasePool,
     serviceShutdownController,
   );
 
@@ -60,11 +55,9 @@ const createLifecycle = () => {
     lifecycle,
     stopped,
     databaseChangeMonitor,
-    databaseQueryFetcher,
     sharedQueryRegistry,
-    entityDataVersionSubscriptions,
-    eagleRowSync,
-    changeLogCleanup,
+    entityVersionSubscriptions,
+    eagleSyncQueueMonitor,
     serviceShutdownController,
   };
 };
@@ -73,19 +66,17 @@ describe('EaglesLifecycle', () => {
   beforeEach(() => Logger.overrideLogger(false));
 
   it('starts every background component on bootstrap', () => {
-    const { lifecycle, databaseChangeMonitor, databaseQueryFetcher, eagleRowSync, changeLogCleanup } =
-      createLifecycle();
+    const { lifecycle, databaseChangeMonitor, eagleSyncQueueMonitor } = createLifecycle();
 
     lifecycle.onApplicationBootstrap();
 
-    expect(databaseQueryFetcher.updateIsReadDatabaseAvailable).toHaveBeenCalledTimes(1);
     expect(databaseChangeMonitor.start).toHaveBeenCalledTimes(1);
-    expect(eagleRowSync.start).toHaveBeenCalledTimes(1);
-    expect(changeLogCleanup.start).toHaveBeenCalledTimes(1);
+    expect(eagleSyncQueueMonitor.start).toHaveBeenCalledTimes(1);
+    expect(registerEaglesMetrics).toHaveBeenCalledTimes(1);
   });
 
   it('passes database changes to the shared queries and to the entity subscriptions', () => {
-    const { lifecycle, databaseChangeMonitor, sharedQueryRegistry, entityDataVersionSubscriptions } =
+    const { lifecycle, databaseChangeMonitor, sharedQueryRegistry, entityVersionSubscriptions } =
       createLifecycle();
     const notification = createNotification([createChange()]);
     lifecycle.onApplicationBootstrap();
@@ -93,18 +84,18 @@ describe('EaglesLifecycle', () => {
     databaseChangeMonitor.start.mock.calls[0][0].onDatabaseChanges(notification);
 
     expect(sharedQueryRegistry.notifyAffectedQueries).toHaveBeenCalledExactlyOnceWith(notification);
-    expect(entityDataVersionSubscriptions.onDatabaseChanges).toHaveBeenCalledExactlyOnceWith(notification);
+    expect(entityVersionSubscriptions.onDatabaseChanges).toHaveBeenCalledExactlyOnceWith(notification);
   });
 
   it('resumes the waiting fetches of the shared queries and of the entity subscriptions', () => {
-    const { lifecycle, databaseChangeMonitor, sharedQueryRegistry, entityDataVersionSubscriptions } =
+    const { lifecycle, databaseChangeMonitor, sharedQueryRegistry, entityVersionSubscriptions } =
       createLifecycle();
     lifecycle.onApplicationBootstrap();
 
     databaseChangeMonitor.start.mock.calls[0][0].onResumeFetches();
 
     expect(sharedQueryRegistry.resumePendingQueryFetches).toHaveBeenCalledTimes(1);
-    expect(entityDataVersionSubscriptions.resumePendingFetch).toHaveBeenCalledTimes(1);
+    expect(entityVersionSubscriptions.resumePendingFetch).toHaveBeenCalledTimes(1);
   });
 
   it('signals shutdown to the whole service as soon as the modules are being destroyed', () => {

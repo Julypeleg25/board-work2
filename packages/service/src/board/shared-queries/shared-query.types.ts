@@ -19,7 +19,9 @@ export interface SharedQueryOptions<TQueryResult> {
 }
 
 export interface SharedQueryContext {
-  readonly queryChangeNotifier: Pick<QueryChangeNotifier, 'updateDependencyKeys'>;
+  readonly queryChangeNotifier: Pick<
+    QueryChangeNotifier,
+    'updateDependencyKeys' | 'getChangeNotificationCount'
+  >;
   isQueryFetchAllowed(): boolean;
-  getLatestChangeLsn(): string | undefined;
 }

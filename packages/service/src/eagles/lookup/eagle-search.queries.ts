@@ -8,11 +8,11 @@ export const buildEagleIdsBySelectionStatement = (
   selection: Selection,
   expandedPresetSelection: ExpandedPresetSelection,
 ): SqlStatement => {
-  const sqlParameters = new SqlParameterBinder();
-  const selectionConditions = buildSelectionConditions(selection, expandedPresetSelection, sqlParameters);
+  const sql = new SqlParameterBinder();
+  const selectionConditions = buildSelectionConditions(selection, expandedPresetSelection, sql);
 
   return {
     sql: `SELECT eagle_row.eagle_id AS id FROM board.eagle_row eagle_row WHERE ${selectionConditions.join(' AND ')}`,
-    bindings: sqlParameters.bindings,
+    bindings: sql.bindings,
   };
 };

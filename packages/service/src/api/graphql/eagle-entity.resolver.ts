@@ -8,7 +8,7 @@ import type {
 import type WebSocket from 'ws';
 import { DatabaseQueryFetcher } from '../../database/database-query-fetcher/database-query-fetcher';
 import { EagleEntityRepository } from '../../eagles/entities/eagle-entity.repository';
-import { EntityDataVersionSubscriptions } from '../../eagles/entities/entity-data-version-subscriptions';
+import { EntityVersionSubscriptions } from '../../eagles/entities/entity-version-subscriptions';
 import { entityIdsInputSchema, entitySubscriptionChangesInputSchema } from './graphql-input.schemas';
 import { parseGraphQLInput } from './graphql-input.utils';
 import { EntityVersionUpdatesStream } from './entity-version-updates-stream';
@@ -17,7 +17,7 @@ import { EntityVersionUpdatesStream } from './entity-version-updates-stream';
 export class EagleEntityResolver {
   constructor(
     private readonly entityRepository: EagleEntityRepository,
-    private readonly entityVersionSubscriptions: EntityDataVersionSubscriptions,
+    private readonly entityVersionSubscriptions: EntityVersionSubscriptions,
     private readonly databaseQueryFetcher: DatabaseQueryFetcher,
   ) {}
 
@@ -27,7 +27,7 @@ export class EagleEntityResolver {
 
     if (!eagleIds.length) return [];
 
-    return this.databaseQueryFetcher.fetchQueryResult('eaglesByIds', (transaction) =>
+    return this.databaseQueryFetcher.fetchQueryResult('eagles_by_ids', (transaction) =>
       this.entityRepository.fetchEaglesByIds(eagleIds, transaction),
     );
   }
@@ -39,10 +39,10 @@ export class EagleEntityResolver {
     @Context('webSocket') webSocket: WebSocket,
   ): AsyncIterableIterator<EntityVersionChange[]> {
     const stream = new EntityVersionUpdatesStream(() =>
-      this.entityVersionSubscriptions.closeUpdateStream(webSocket),
+      this.entityVersionSubscriptions.removeUpdateStream(webSocket),
     );
 
-    this.entityVersionSubscriptions.openUpdateStream(webSocket, stream);
+    this.entityVersionSubscriptions.addUpdateStream(webSocket, stream);
 
     return stream;
   }

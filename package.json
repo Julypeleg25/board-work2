@@ -31,6 +31,7 @@
     "board:build": "node scripts/database.mjs build",
     "board:check": "node scripts/database.mjs check",
     "board:uninstall": "node scripts/database.mjs uninstall",
+    "board:maintain:local": "node --env-file=.env.local scripts/local-board-maintenance.mjs",
     "db:reset": "node scripts/database.mjs reset --reset-local",
     "schema:check": "node scripts/database.mjs schema-check",
     "schema:fidelity": "node scripts/database.mjs source-fidelity",

@@ -131,7 +131,7 @@ for (const profile of ['floor', 'burst'])
       for (const pod of run.beforePods ?? []) {
         const podName = pod.name.replace(/^\//, '');
         const samples = await ndjson(`${out}.${podName}.metrics.ndjson`);
-        const rss = peak(samples, 'eagles_bff_process_peak_rss_bytes');
+        const rss = peak(samples, 'process_resident_memory_bytes');
         const cpu = statRows.filter((row) => row[1] === podName).map((row) => Number(row[2]));
         const dockerMemory = statRows.filter((row) => row[1] === podName).map((row) => Number(row[3]));
         const troughs = heapTroughs(samples);

@@ -674,12 +674,12 @@ Test empty, small, normal and worst credible fan-out including combinations of m
 
 Reference metric names (verify actual names and labels on target branch):
 
-- `eagles_bff_process_peak_rss_bytes`
+- `process_resident_memory_bytes`
 - `eagles_bff_query_fetch_duration_seconds`
 - `eagles_bff_database_change_poll_duration_seconds`
 - `eagles_bff_database_change_polls_total`
 
-Inspect existing logs and dashboards. Add narrowly scoped measurements if a critical stage cannot be observed; don't create redundant metric systems. Record worker backlog, retries and failure reason separately. Monitor RSS plus CPU, pod OOM/restarts and throttling; process peak RSS is not current memory.
+Inspect existing logs and dashboards. Add narrowly scoped measurements if a critical stage cannot be observed; don't create redundant metric systems. Record worker backlog, retries and failure reason separately. Monitor RSS plus CPU, pod OOM/restarts and throttling.
 
 Reference workload `loadtest/k6/board-load.js` provides first-paint, board errors, options, details/map, WS bytes and message count, probe missed/write errors and board/feed latency. Use existing campaign scripts/catalog generator and injector, not a made-up production address.
 

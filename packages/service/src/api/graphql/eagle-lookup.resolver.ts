@@ -26,7 +26,7 @@ export class EagleLookupResolver {
 
     if (!hasSelectionFields(selection)) return [];
 
-    return this.databaseQueryFetcher.fetchQueryResult('bankEagleIds', (transaction) =>
+    return this.databaseQueryFetcher.fetchQueryResult('bank_eagle_ids', (transaction) =>
       this.eagleSearchRepository.findEagleIdsBySelection(selection, transaction),
     );
   }
@@ -35,7 +35,7 @@ export class EagleLookupResolver {
   fetchEaglePlanningNames(@Args('eagleId') eagleId: string): Promise<EaglePlanningNames> {
     const parsedEagleId = parseGraphQLInput(idSchema, eagleId);
 
-    return this.databaseQueryFetcher.fetchQueryResult('eaglePlanningNames', (transaction) =>
+    return this.databaseQueryFetcher.fetchQueryResult('eagle_planning_names', (transaction) =>
       this.planningNamesRepository.fetchEaglePlanningNames(parsedEagleId, transaction),
     );
   }

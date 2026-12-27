@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { getErrorInfo } from '../../src/common/logging/error-info.utils';
-import { DATABASE_READ_ERROR_REASON, DatabaseReadError } from '../../src/database/database-read.errors';
 
 describe('getErrorInfo', () => {
   it('describes a plain error by its name, message and stack', () => {
@@ -9,29 +8,20 @@ describe('getErrorInfo', () => {
     expect(getErrorInfo(error)).toEqual({
       name: 'TypeError',
       message: 'not a function',
-      reason: undefined,
       code: undefined,
-      details: undefined,
       cause: undefined,
       stack: error.stack,
     });
   });
 
-  it('includes the reason, details and cause of a database read error', () => {
-    const error = new DatabaseReadError(
-      DATABASE_READ_ERROR_REASON.READ_DATABASE_LAGGING,
-      'Read database is lagging',
-      {
-        details: { requiredLsn: '0/64' },
-        cause: new Error('timeout'),
-      },
-    );
+  it('includes the cause of an error', () => {
+    const error = new Error('Database read cancelled', {
+      cause: new Error('timeout'),
+    });
 
     expect(getErrorInfo(error)).toMatchObject({
-      name: 'DatabaseReadError',
-      message: 'Read database is lagging',
-      reason: 'read_database_lagging',
-      details: { requiredLsn: '0/64' },
+      name: 'Error',
+      message: 'Database read cancelled',
       cause: 'Error: timeout',
     });
   });
@@ -42,14 +32,12 @@ describe('getErrorInfo', () => {
     expect(getErrorInfo(error).code).toBe('57014');
   });
 
-  it('leaves out a code, reason or details of an unexpected type', () => {
+  it('leaves out a code of an unexpected type', () => {
     const error = Object.assign(new Error('failed'), {
       code: 500,
-      reason: { nested: true },
-      details: 'text',
     });
 
-    expect(getErrorInfo(error)).toMatchObject({ code: undefined, reason: undefined, details: undefined });
+    expect(getErrorInfo(error)).toMatchObject({ code: undefined });
   });
 
   it('leaves out a cause that is not an error', () => {

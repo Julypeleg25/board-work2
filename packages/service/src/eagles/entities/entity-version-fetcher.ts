@@ -1,25 +1,22 @@
 import { Logger } from '@nestjs/common';
 import { getErrorInfo } from '../../common/logging/error-info.utils';
-import { FAILED_FETCH_RETRY_DELAY_MS } from '../../database/database-query-fetcher/database-query-fetcher.constants';
-import type {
-  EntityDataVersionFetchDependencies,
-  EntityDataVersionsListener,
-} from './entity-data-version-fetcher.types';
+import { FAILED_FETCH_RETRY_DELAY_MS } from '../../common/fetch-retry.constants';
+import type { EntityVersionFetchDependencies, EntityVersionsListener } from './entity-version-fetcher.types';
 
-const logger = new Logger('EntityDataVersionFetcher');
+const logger = new Logger('EntityVersionFetcher');
 
-export class EntityDataVersionFetcher {
+export class EntityVersionFetcher {
   private readonly pendingEntityIds = new Set<string>();
   private readonly activeEntityIds = new Set<string>();
   private activeFetch?: Promise<void>;
   private retryTimer?: NodeJS.Timeout;
 
   constructor(
-    private readonly dependencies: EntityDataVersionFetchDependencies,
-    private readonly onEntityDataVersionsFetched: EntityDataVersionsListener,
+    private readonly dependencies: EntityVersionFetchDependencies,
+    private readonly onEntityVersionsFetched: EntityVersionsListener,
   ) {}
 
-  requestEntityDataVersions(entityIds: Iterable<string>): void {
+  requestEntityVersions(entityIds: Iterable<string>): void {
     for (const entityId of entityIds) this.pendingEntityIds.add(entityId);
 
     this.fetchIfRequired();
@@ -43,9 +40,9 @@ export class EntityDataVersionFetcher {
 
   private fetchIfRequired(): void {
     if (this.activeFetch || this.retryTimer || !this.pendingEntityIds.size) return;
-    if (!this.dependencies.databaseChangeMonitor.isChangePollingAvailable()) return;
+    if (!this.dependencies.databaseChangeMonitor.getIsChangePollingAvailable()) return;
 
-    this.activeFetch = this.fetchAndProcessEntityDataVersions().finally(() => {
+    this.activeFetch = this.fetchAndProcessEntityVersions().finally(() => {
       this.activeFetch = undefined;
       this.activeEntityIds.clear();
       this.fetchIfRequired();
@@ -59,7 +56,7 @@ export class EntityDataVersionFetcher {
     }, FAILED_FETCH_RETRY_DELAY_MS);
   }
 
-  private async fetchAndProcessEntityDataVersions(): Promise<void> {
+  private async fetchAndProcessEntityVersions(): Promise<void> {
     const entityIds = this.selectEntityIdsForFetch();
 
     try {
@@ -68,7 +65,7 @@ export class EntityDataVersionFetcher {
         (transaction) => this.dependencies.eagleEntityRepository.fetchEagleVersions(entityIds, transaction),
       );
 
-      this.onEntityDataVersionsFetched(versionByEntityId, this.activeEntityIds);
+      this.onEntityVersionsFetched(versionByEntityId, this.activeEntityIds);
     } catch (error) {
       if (this.dependencies.shutdownSignal.aborted) return;
 
@@ -77,7 +74,7 @@ export class EntityDataVersionFetcher {
       if (this.pendingEntityIds.size) this.retryFailedFetchAfterDelay();
 
       logger.warn({
-        message: 'Entity data version fetch failed',
+        message: 'Entity version fetch failed',
         entityCount: entityIds.length,
         pendingEntityCount: this.pendingEntityIds.size,
         retryDelayMs: FAILED_FETCH_RETRY_DELAY_MS,

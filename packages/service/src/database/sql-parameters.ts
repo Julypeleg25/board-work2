@@ -1,16 +1,9 @@
 import type { Knex } from 'knex';
 
 type SqlParameterValue =
-  | string
-  | number
-  | boolean
-  | null
-  | readonly (string | null)[]
-  | readonly number[]
-  | readonly boolean[];
+  string | number | boolean | null | readonly (string | null)[] | readonly number[] | readonly boolean[];
 
-export const asKnexBinding = (value: SqlParameterValue): Knex.RawBinding =>
-  value as Knex.RawBinding;
+export const asKnexBinding = (value: SqlParameterValue): Knex.RawBinding => value as Knex.RawBinding;
 
 export class SqlParameterBinder {
   readonly bindings: Knex.RawBinding[] = [];

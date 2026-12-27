@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QueryDependencies } from '../../../src/board/query/query-dependencies.types';
 import { SharedQuery } from '../../../src/board/shared-queries/shared-query';
 import type { SharedQueryFetchResult } from '../../../src/board/shared-queries/shared-query.types';
-import { FAILED_FETCH_RETRY_DELAY_MS } from '../../../src/database/database-query-fetcher/database-query-fetcher.constants';
+import { FAILED_FETCH_RETRY_DELAY_MS } from '../../../src/common/fetch-retry.constants';
 import { flushPromises } from '../../helpers/mock-database';
 
 interface PendingFetch {
@@ -21,7 +21,7 @@ const createSharedQuery = () => {
   const pendingFetches: PendingFetch[] = [];
   const onDisposed = vi.fn();
   const updateDependencyKeys = vi.fn().mockReturnValue(false);
-  const state = { isQueryFetchAllowed: true, latestChangeLsn: '0/A' as string | undefined };
+  const state = { isQueryFetchAllowed: true, changeNotificationCount: 0 };
   const sharedQuery = new SharedQuery<string>(
     {
       queryKind: 'count',
@@ -32,9 +32,11 @@ const createSharedQuery = () => {
       onDisposed,
     },
     {
-      queryChangeNotifier: { updateDependencyKeys },
+      queryChangeNotifier: {
+        updateDependencyKeys,
+        getChangeNotificationCount: () => state.changeNotificationCount,
+      },
       isQueryFetchAllowed: () => state.isQueryFetchAllowed,
-      getLatestChangeLsn: () => state.latestChangeLsn,
     },
   );
 
@@ -196,7 +198,7 @@ describe('SharedQuery', () => {
       updateDependencyKeys.mockReturnValueOnce(true);
       sharedQuery.addResultListener(listener);
 
-      state.latestChangeLsn = '0/B';
+      state.changeNotificationCount += 1;
       pendingFetches[0].resolve(fetched('result', ['preset:p1', 'fox:f2']));
       await flushPromises();
 
@@ -224,7 +226,7 @@ describe('SharedQuery', () => {
       const { sharedQuery, pendingFetches, state } = createSharedQuery();
       sharedQuery.addResultListener(vi.fn());
 
-      state.latestChangeLsn = '0/B';
+      state.changeNotificationCount += 1;
       pendingFetches[0].resolve(fetched('result', ['preset:p1']));
       await flushPromises();
 

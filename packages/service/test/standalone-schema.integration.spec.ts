@@ -164,10 +164,6 @@ describe('standalone SQL consumers against authoritative local DDL', () => {
       expect(options.wolves).toContainEqual({ id: '701', name: 'Pack A' });
       const search = new EagleSearchRepository();
       expect((await search.findEagleIdsBySelection(selection, transaction)).sort()).toEqual(['103']);
-      expect((await search.findEagleIdsByMooseCode(['101', '102'], 'AB-', transaction)).sort()).toEqual([
-        '101',
-        '102',
-      ]);
       expect(await new EaglePlanningNamesRepository().fetchEaglePlanningNames('101', transaction)).toEqual({
         wolfNames: ['Pack A'],
         hawkNames: ['Hawk One'],

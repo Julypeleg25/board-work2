@@ -2,12 +2,10 @@ import { Logger } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardQueryFetcher } from '../../../src/board/query/board-query-fetcher';
 import type { ExpandedPresetSelection } from '../../../src/board/query/board-query.types';
-import { SharedBoardSelections } from '../../../src/board/shared-queries/shared-board-selections';
 import { SharedQueryRegistry } from '../../../src/board/shared-queries/shared-query-registry';
 import {
   countFilterOptions,
   countSelectionValues,
-  serializeQuery,
 } from '../../../src/board/shared-queries/shared-query-registry.utils';
 import { CHANGE_KIND, QUERY_IMPACT } from '../../../src/database/change-log/change-event.constants';
 import type { DatabaseChangeMonitor } from '../../../src/database/change-log/database-change-monitor';
@@ -56,19 +54,16 @@ const createRegistry = () => {
     })),
   };
   const databaseChangeMonitor = {
-    isChangePollingAvailable: () => state.isChangePollingAvailable,
-    getLatestChangeLsn: () => '0/A',
+    getIsChangePollingAvailable: () => state.isChangePollingAvailable,
   };
-  const sharedBoardSelections = new SharedBoardSelections();
   const shutdownController = new AbortController();
   const registry = new SharedQueryRegistry(
     boardQueryFetcher as unknown as BoardQueryFetcher,
     databaseChangeMonitor as unknown as DatabaseChangeMonitor,
-    sharedBoardSelections,
     shutdownController.signal,
   );
 
-  return { registry, boardQueryFetcher, sharedBoardSelections, shutdownController, state };
+  return { registry, boardQueryFetcher, shutdownController, state };
 };
 
 describe('shared query registry utils', () => {
@@ -82,19 +77,6 @@ describe('shared query registry utils', () => {
     expect(countFilterOptions({ ...EMPTY_FILTER_OPTIONS, fangs: ['bite', 'claw'], tangles: ['knot'] })).toBe(
       3,
     );
-  });
-
-  it('serializes a query independently of key order, with the selection replaced by its hash', () => {
-    const query = createCountQuery({ filters: { fang: ['bite'], clan: 'north' } });
-    const reordered = {
-      filters: { clan: 'north', fang: ['bite'] },
-      selection: {},
-      herdEnvironment: query.herdEnvironment,
-    };
-
-    expect(serializeQuery(query, 'hash')).toBe(serializeQuery(reordered, 'hash'));
-    expect(serializeQuery(query, 'hash')).not.toBe(serializeQuery(query, 'other-hash'));
-    expect(serializeQuery(query, 'hash')).toContain('"selection":"hash"');
   });
 });
 
@@ -154,21 +136,6 @@ describe('SharedQueryRegistry', () => {
         count: { queryCount: 2, listenerCount: 2 },
         filter_options: { queryCount: 1, listenerCount: 1 },
       });
-    });
-
-    it('retains one shared selection for all queries on it and releases it with the last query', () => {
-      const { registry, sharedBoardSelections } = createRegistry();
-
-      const unsubscribeFromCount = registry.subscribeToBoardCount(createCountQuery(), vi.fn());
-      const unsubscribeFromBoard = registry.subscribeToBoardResults(createBoardQuery(), vi.fn());
-      expect(sharedBoardSelections.selectionCount).toBe(1);
-
-      unsubscribeFromCount();
-      expect(sharedBoardSelections.selectionCount).toBe(1);
-
-      unsubscribeFromBoard();
-      expect(sharedBoardSelections.selectionCount).toBe(0);
-      expect(registry.getQueryAndListenerCounts().board.queryCount).toBe(0);
     });
 
     it('creates a fresh query, with a fresh fetch, after the previous one was released', async () => {
@@ -280,7 +247,7 @@ describe('SharedQueryRegistry', () => {
     });
 
     it('disposes every query on shutdown and cancels their in-flight fetches', () => {
-      const { registry, boardQueryFetcher, sharedBoardSelections } = createRegistry();
+      const { registry, boardQueryFetcher } = createRegistry();
       boardQueryFetcher.fetchBoardCount.mockReturnValue(new Promise(() => undefined));
       registry.subscribeToBoardCount(createCountQuery(), vi.fn());
       registry.subscribeToBoardResults(createBoardQuery(), vi.fn());
@@ -293,7 +260,6 @@ describe('SharedQueryRegistry', () => {
         count: { queryCount: 0, listenerCount: 0 },
         filter_options: { queryCount: 0, listenerCount: 0 },
       });
-      expect(sharedBoardSelections.selectionCount).toBe(0);
     });
   });
 });

@@ -1,9 +1,4 @@
-import {
-  stringifyWithSortedKeys,
-  type FilterOptions,
-  type Selection,
-  type SelectionQuery,
-} from '@herd/contract';
+import type { FilterOptions, Selection } from '@herd/contract';
 
 export const countSelectionValues = (selection: Selection): number =>
   Object.values(selection).reduce<number>(
@@ -13,6 +8,3 @@ export const countSelectionValues = (selection: Selection): number =>
 
 export const countFilterOptions = (filterOptions: FilterOptions): number =>
   Object.values(filterOptions).reduce((optionCount, options) => optionCount + options.length, 0);
-
-export const serializeQuery = (query: SelectionQuery, selectionHash: string): string =>
-  stringifyWithSortedKeys({ ...query, selection: selectionHash });

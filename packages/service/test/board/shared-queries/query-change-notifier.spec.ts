@@ -21,6 +21,16 @@ describe('QueryChangeNotifier', () => {
     expect(query.invalidate).toHaveBeenCalledExactlyOnceWith();
   });
 
+  it('counts every change notification, also one that affects no query', () => {
+    const notifier = new QueryChangeNotifier();
+    expect(notifier.getChangeNotificationCount()).toBe(0);
+
+    notifier.notifyAffectedQueries(createNotification([createChange({ changeKeys: ['fox:f1'] })]));
+    notifier.notifyAffectedQueries(createNotification([createChange({ changeKeys: ['fox:f2'] })]));
+
+    expect(notifier.getChangeNotificationCount()).toBe(2);
+  });
+
   it('leaves queries registered under other keys alone', () => {
     const notifier = new QueryChangeNotifier();
     const query = createQuery();

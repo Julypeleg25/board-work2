@@ -1,0 +1,1 @@
+export const SYNC_QUEUE_STATS_INTERVAL_MS = 5_000;

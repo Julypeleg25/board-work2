@@ -16,7 +16,10 @@ export class EagleEntityRepository {
     return rows.map(({ data, version }) => ({ ...data, version }));
   }
 
-  async fetchEagleVersions(eagleIds: readonly string[], transaction: Knex.Transaction): Promise<Map<string, string>> {
+  async fetchEagleVersions(
+    eagleIds: readonly string[],
+    transaction: Knex.Transaction,
+  ): Promise<Map<string, string>> {
     const { rows } = await transaction.raw<{ rows: EagleVersionRow[] }>(
       `SELECT id, md5(data::text) AS version FROM (${EAGLE_ENTITY_DATA_SQL}) eagle_entity`,
       [asKnexBinding(eagleIds)],

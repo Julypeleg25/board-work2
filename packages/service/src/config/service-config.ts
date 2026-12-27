@@ -17,11 +17,10 @@ export const loadServiceConfig = (): ServiceConfig => {
   return {
     port: settings.PORT,
     database: {
-      readUrl: settings.HERD_PG_URL,
-      primaryUrl: settings.HERD_PG_PRIMARY_URL,
-      readPoolMax: settings.HERD_PG_POOL_MAX,
+      url: settings.HERD_PG_URL,
+      poolMax: settings.HERD_PG_POOL_MAX,
       acquireTimeoutMs: settings.HERD_PG_ACQUIRE_TIMEOUT_MS,
-      readStatementTimeoutMs: settings.HERD_PG_STATEMENT_TIMEOUT_MS,
+      statementTimeoutMs: settings.HERD_PG_STATEMENT_TIMEOUT_MS,
     },
   };
 };

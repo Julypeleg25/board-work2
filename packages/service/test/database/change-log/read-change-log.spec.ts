@@ -1,69 +1,70 @@
 import { describe, expect, it } from 'vitest';
 import { CHANGE_KIND } from '../../../src/database/change-log/change-event.constants';
 import { readChangeLog } from '../../../src/database/change-log/read-change-log';
+import type { ChangeLogCursor } from '../../../src/database/change-log/read-change-log.types';
 import { createMockTransaction } from '../../helpers/mock-database';
 
-const PRIMARY_WAL_ROW = { lsn: '0/64' };
-const changeLogRow = (eagleId: string, detectionDelaySeconds: number) => ({
+const oldestOpenTransaction = (transactionId: string) => ({
+  oldest_open_transaction_id: transactionId,
+});
+const changeLogRow = (sequence: string, eagleId: string) => ({
+  sequence,
   kind: CHANGE_KIND.EAGLE,
   eagle_id: eagleId,
   keys: [`eagle:${eagleId}`],
   impact: 3,
   changed_fields: null,
   source_table: null,
-  detection_delay_seconds: detectionDelaySeconds,
+});
+const cursor = (transactionId: string, ...previousSequences: string[]): ChangeLogCursor => ({
+  fromTransactionId: transactionId,
+  previousSequences: new Set(previousSequences),
 });
 
 describe('readChangeLog', () => {
-  it('reads no rows on the first poll and only records where to continue from', async () => {
-    const { raw, transaction } = createMockTransaction([{ read_position: '10:10:' }], [PRIMARY_WAL_ROW]);
-
-    await expect(readChangeLog(transaction)).resolves.toEqual({
-      changes: [],
-      changeDetectionDelaySeconds: 0,
-      nextReadPosition: '10:10:',
-      walLsn: '0/64',
-    });
-    expect(raw).toHaveBeenCalledTimes(2);
-  });
-
-  it('skips the row query when the database snapshot has not moved since the previous poll', async () => {
-    const { raw, transaction } = createMockTransaction([{ read_position: '10:10:' }], [PRIMARY_WAL_ROW]);
-
-    const result = await readChangeLog(transaction, '10:10:');
-
-    expect(result.changes).toEqual([]);
-    expect(raw).toHaveBeenCalledTimes(2);
-  });
-
-  it('reads the rows written since the previous position and reports the longest detection delay', async () => {
+  it('returns on the first poll the rows of the transactions that are still open or newer', async () => {
     const { raw, transaction } = createMockTransaction(
-      [{ read_position: '12:12:' }],
-      [changeLogRow('101', 0.2), changeLogRow('102', 0.7), changeLogRow('103', 0.4)],
-      [PRIMARY_WAL_ROW],
+      [oldestOpenTransaction('10')],
+      [changeLogRow('1', '101'), changeLogRow('2', '102')],
     );
 
-    const result = await readChangeLog(transaction, '10:10:');
+    const result = await readChangeLog(transaction);
 
-    expect(raw.mock.calls[1][1]).toEqual(['10:10:', '10:10:']);
+    expect(result.changes.map((change) => change.entityId)).toEqual(['101', '102']);
+    expect(result.nextCursor).toEqual(cursor('10', '1', '2'));
+    expect(raw.mock.calls[1][1]).toEqual(['10']);
+  });
+
+  it('reads from the oldest transaction that was open at the previous poll', async () => {
+    const { raw, transaction } = createMockTransaction(
+      [oldestOpenTransaction('12')],
+      [changeLogRow('1', '101'), changeLogRow('2', '102'), changeLogRow('3', '103')],
+    );
+
+    const result = await readChangeLog(transaction, cursor('10'));
+
+    expect(raw.mock.calls[1][1]).toEqual(['10']);
     expect(result.changes.map((change) => change.entityId)).toEqual(['101', '102', '103']);
-    expect(result.changeDetectionDelaySeconds).toBe(0.7);
-    expect(result.nextReadPosition).toBe('12:12:');
+    expect(result.nextCursor).toEqual(cursor('12', '1', '2', '3'));
   });
 
-  it('reads the WAL LSN after the rows, so readers wait for everything the rows describe', async () => {
-    const { raw, transaction } = createMockTransaction(
-      [{ read_position: '12:12:' }],
-      [changeLogRow('101', 0.1)],
-      [PRIMARY_WAL_ROW],
+  it('returns a row once, although it is read again while an older transaction is still open', async () => {
+    const { transaction } = createMockTransaction(
+      [oldestOpenTransaction('10')],
+      [changeLogRow('1', '101'), changeLogRow('2', '102')],
     );
 
-    const result = await readChangeLog(transaction, '10:10:');
+    const result = await readChangeLog(transaction, cursor('10', '1'));
 
-    expect(result.walLsn).toBe('0/64');
-    const statements = raw.mock.calls.map(([statement]) => String(statement));
-    expect(statements[0]).toContain('pg_current_snapshot');
-    expect(statements[1]).toContain('board.change_log');
-    expect(statements[2]).toContain('pg_current_wal_insert_lsn');
+    expect(result.changes.map((change) => change.entityId)).toEqual(['102']);
+    expect(result.nextCursor).toEqual(cursor('10', '1', '2'));
+  });
+
+  it('forgets the rows that are no longer read again', async () => {
+    const { transaction } = createMockTransaction([oldestOpenTransaction('20')], [changeLogRow('3', '103')]);
+
+    const result = await readChangeLog(transaction, cursor('15', '1', '2'));
+
+    expect(result.nextCursor).toEqual(cursor('20', '3'));
   });
 });

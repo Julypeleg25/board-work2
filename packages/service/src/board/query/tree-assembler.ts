@@ -19,6 +19,25 @@ export const buildChildGroupId = (
   return parentGroupId === ROOT_GROUP_ID ? groupSegment : `${parentGroupId}/${groupSegment}`;
 };
 
+const addGroup = (
+  groups: GroupsById,
+  siblingGroupIds: string[],
+  groupLevel: Pick<BoardGroupBuildState, 'parentId' | 'depth' | 'option' | 'key' | 'fullEagleCount'>,
+): BoardGroupBuildState => {
+  const groupId = buildChildGroupId(groupLevel.parentId, groupLevel.option, groupLevel.key);
+  const newGroup: BoardGroupBuildState = {
+    id: groupId,
+    ...groupLevel,
+    eagleCount: 0,
+    childIds: [],
+    eagleIds: [],
+  };
+  groups[groupId] = newGroup;
+  siblingGroupIds.push(groupId);
+
+  return newGroup;
+};
+
 export const buildBoardTree = ({ total, limit, groupBy, rows }: BuildBoardTreeInput): BoardResult => {
   const groupColumns = groupBy.map((option, depth) => ({
     option,
@@ -66,23 +85,4 @@ export const buildBoardTree = ({ total, limit, groupBy, rows }: BuildBoardTreeIn
     rootGroupIds,
     groups,
   };
-};
-
-const addGroup = (
-  groups: GroupsById,
-  siblingGroupIds: string[],
-  groupLevel: Pick<BoardGroupBuildState, 'parentId' | 'depth' | 'option' | 'key' | 'fullEagleCount'>,
-): BoardGroupBuildState => {
-  const groupId = buildChildGroupId(groupLevel.parentId, groupLevel.option, groupLevel.key);
-  const newGroup: BoardGroupBuildState = {
-    id: groupId,
-    ...groupLevel,
-    eagleCount: 0,
-    childIds: [],
-    eagleIds: [],
-  };
-  groups[groupId] = newGroup;
-  siblingGroupIds.push(groupId);
-
-  return newGroup;
 };

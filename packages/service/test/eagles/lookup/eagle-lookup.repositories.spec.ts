@@ -28,16 +28,6 @@ describe('EagleSearchRepository', () => {
     ).resolves.toEqual(['101', '102']);
     expect(raw).toHaveBeenCalledTimes(1);
   });
-
-  it('searches the given eagles for a moose code, with the search text passed as a binding', async () => {
-    const { raw, transaction } = createMockTransaction([{ id: '102' }]);
-
-    await expect(
-      new EagleSearchRepository().findEagleIdsByMooseCode(['101', '102'], "A%'1", transaction),
-    ).resolves.toEqual(['102']);
-    expect(raw.mock.calls[0][0]).not.toContain("A%'1");
-    expect(raw.mock.calls[0][1]).toEqual([['101', '102'], "A%'1"]);
-  });
 });
 
 describe('EaglePlanningNamesRepository', () => {

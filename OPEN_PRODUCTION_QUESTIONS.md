@@ -821,6 +821,24 @@ two drains at once. Not decided: in which pods the switch is on. Options: one ki
 the fewest pods), or a deployment of its own with one or two pods that runs no replicators. Needed: the pod
 count of each kind, and whether a pod can start with no replicators to execute.
 
+Done in this repo's service (owner decision, 2026-12-26): the service no longer drains the queue or cleans the
+change log, and no longer connects to the primary. Removed: `EagleRowSync`, `ChangeLogCleanup`, the write pool
+and `HERD_PG_PRIMARY_URL` (with the rule that the two URLs differ). The service is read-only and has one
+database URL, `HERD_PG_URL`.
+
+- Kept: the three queue gauges (`eagles_bff_eagle_row_sync_queued_rows`, `..._failed_rows`,
+  `..._oldest_non_failed_row_age_seconds`). `EagleSyncQueueMonitor` reads `board.eagle_sync_queue` from the
+  replica every 5 seconds (`packages/service/src/database/eagle-sync-queue/`). They show whether the
+  replicator's drain keeps up; the service cannot act on them.
+- Local runs: `npm run board:maintain:local` (`scripts/local-board-maintenance.mjs`) stands in for the
+  replicator's timer on the local primary. Without it nothing drains or cleans locally.
+- Found: the local database was installed from an older Board SQL. Its `board.eagle_sync_queue` has `queued_at`
+  where `db/board/10-board-tables.sql` and the gauge query have `created_at`, so the three gauges are NaN
+  locally until the Board is reinstalled. Not a difference in production as far as known. **To check in the
+  actual repo:** the column name in the installed table.
+- Not changed: `loadtest/deploy/docker-compose.yml` still passes `HERD_PG_PRIMARY_URL` to the service, which
+  ignores it. The stale integration specs still set it as well.
+
 ## 28. Does the service keep a connection to the primary, and how many read replicas does it read from?
 
 Found (WAL review, 2026-12-24): question 27 says the service's database connection points to a read replica.
@@ -865,6 +883,45 @@ Done (owner decision, 2026-12-24): the WAL position code is removed from the ser
   returned, if it lands on a replica that is further behind but has replayed the last polled change. The next
   change corrects it.
 
+Changed (owner decision, 2026-12-24, later the same day): the change monitor polls the replica, not the
+primary, and records the replica's replay position (`pg_last_wal_replay_lsn()`) as the position the queries
+wait for. Its pool now uses `HERD_PG_URL`. This replaces the "Not changed" point above.
+
+- Found on the local standby (PostgreSQL 14.13): on a replica `pg_current_snapshot()` returns an empty list of
+  running transactions (primary `15264:15287:15264`, standby `15264:15296:` at the same moment). The old poll
+  query used that list, so on a replica it would have lost every change whose transaction was still running at
+  a poll and committed later.
+- The poll now reads every `board.change_log` row from the oldest transaction that was running at the previous
+  poll, and reports each row once by its `sequence`
+  (`packages/service/src/database/change-log/read-change-log.ts`). Checked locally: a change held in a
+  transaction for 5 s while the stream ran reached the open board 0.3 s after its commit.
+- Cost: while one transaction stays open on the primary, every poll reads again all change-log rows written
+  since it started. **To find out:** how long the replicator's longest transaction runs, and how many
+  change-log rows are written in that time.
+- Still on the primary: `ChangeLogCleanup` and `EagleRowSync` (`HERD_PG_PRIMARY_URL`). If the replicator runs
+  both (question 27), they and the primary URL can be removed from the service.
+  Removed on 2026-12-26, see question 27.
+- Not checked: several replicas behind one address. The monitor keeps one connection, so it stays on one
+  replica until it reconnects. If it reconnects to a replica that is further behind, some changes are reported
+  twice; none is lost.
+
+Removed (owner decision, 2026-12-25): the last position check is deleted. The fetcher runs each query straight
+away; the monitor records no position. Removed with it: the wait loop and its timeout, `read_database_lagging`,
+the wait-duration metric (`eagles_bff_required_position_wait_duration_seconds`), the replica position query
+file and the cluster spec that tested the wait. Nothing in the service reads a WAL position any more. This
+replaces the "Kept" point and the "records the replica's replay position" sentence above.
+
+- Assumption, accepted (owner): the replicas stay within a few milliseconds of each other, so a refetch that
+  follows a poll reads a replica that already has the polled change.
+- If the assumption does not hold: a refetch that lands on a replica behind the monitor's replica returns the
+  rows it returned before, so nothing is sent and that board shows the old data until its next change. Nothing
+  is logged. This has not been observed; it cannot be reproduced locally, where there is one replica.
+- **To find out (DBA):** the replay lag of each replica, normal and worst case (`replay_lag` in
+  `pg_stat_replication` on the primary), and whether `HERD_PG_URL` leads to one replica or to several.
+- **If the lag is a few milliseconds or there is one replica:** nothing to do.
+  **If a replica can be tens of milliseconds or more behind:** put the check back (poll records
+  `pg_last_wal_replay_lsn()`, the fetcher compares before each query), or refetch again on the next poll.
+
 ## 29. Does a client's `eaglesByIds` request reach the same service pod as its WebSocket?
 
 Found (WAL review, 2026-12-24): a card's new version is pushed on the WebSocket (`entityVersionChanges`); the
@@ -880,10 +937,30 @@ HTTP, and if by HTTP whether the route keeps a client on one pod.
 the version in the returned card with the announced one and ask again, or the check moves elsewhere.
 
 Changed (owner decision, 2026-12-24): the pod-memory position for entity versions is removed, so the pod no
-longer matters. `eaglesByIds` waits only for the last polled change, like every other query. The client does
+longer matters. `eaglesByIds` waits for nothing, like every other query (question 28, 2026-12-25). The client does
 not compare the returned version with the announced one (owner: not needed). In this repo's client the query
 goes on the WebSocket (`packages/client/src/transport/herd-api.ts`).
 
 Known gap, accepted: the version query and the content query can land on different replicas. If the version
 was read from a replica that is ahead of the last polled change and the content from one that is not, the card
 shows the older content with the newer version until that eagle changes again or the card is refetched.
+
+## 30. How many ids does a real board selection hold?
+
+Asked 2026-12-26. Who can answer: the team that owns the INT client (what a board sends as `selection`).
+
+The service used to keep one copy of a selection for all the queries of a board (`SharedBoardSelections`).
+That class is removed (owner decision, 2026-12-26). Each shared query now keeps its own copy of its selection.
+
+Measured locally with this repo's web client: opening one board creates 1 board query and 12 count queries on
+the same selection, so the pod holds 13 copies of that selection instead of 1. The contract sets no upper
+limit on the number of ids in a selection.
+
+**If selections hold tens of ids:** nothing to do.
+
+**If selections hold thousands of ids:** memory per open distinct board grows by about 12 times the selection
+size. Put the sharing back, or put an upper limit on selection size in the contract.
+
+Owner answer (2026-12-26): a selection can become large. The sharing will probably be put back
+(restore `SharedBoardSelections` and its gauge from git history, commit 625672e). Not decided yet; the owner
+decides on 2026-12-27.

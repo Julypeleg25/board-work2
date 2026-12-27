@@ -10,7 +10,7 @@ import type { SharedQueryRegistry } from '../../../src/board/shared-queries/shar
 import type { DatabaseQueryFetcher } from '../../../src/database/database-query-fetcher/database-query-fetcher';
 import type { DatabaseQueryCallback } from '../../../src/database/database-query-fetcher/database-query-fetcher.types';
 import type { EagleEntityRepository } from '../../../src/eagles/entities/eagle-entity.repository';
-import type { EntityDataVersionSubscriptions } from '../../../src/eagles/entities/entity-data-version-subscriptions';
+import type { EntityVersionSubscriptions } from '../../../src/eagles/entities/entity-version-subscriptions';
 import type { EaglePlanningNamesRepository } from '../../../src/eagles/lookup/eagle-planning-names.repository';
 import type { EagleSearchRepository } from '../../../src/eagles/lookup/eagle-search.repository';
 
@@ -110,13 +110,13 @@ describe('EagleEntityResolver', () => {
     const { fetchQueryResult, databaseQueryFetcher } = createDatabaseQueryFetcher();
     const entityRepository = { fetchEaglesByIds: vi.fn().mockResolvedValue([{ id: '101', version: 'v1' }]) };
     const entityVersionSubscriptions = {
-      openUpdateStream: vi.fn(),
-      closeUpdateStream: vi.fn(),
+      addUpdateStream: vi.fn(),
+      removeUpdateStream: vi.fn(),
       updateSubscribedEntities: vi.fn().mockReturnValue(3),
     };
     const resolver = new EagleEntityResolver(
       entityRepository as unknown as EagleEntityRepository,
-      entityVersionSubscriptions as unknown as EntityDataVersionSubscriptions,
+      entityVersionSubscriptions as unknown as EntityVersionSubscriptions,
       databaseQueryFetcher,
     );
 
@@ -129,7 +129,7 @@ describe('EagleEntityResolver', () => {
 
     await expect(resolver.fetchEaglesByIds(['101'])).resolves.toEqual([{ id: '101', version: 'v1' }]);
     expect(entityRepository.fetchEaglesByIds).toHaveBeenCalledWith(['101'], TRANSACTION);
-    expect(fetchQueryResult).toHaveBeenCalledExactlyOnceWith('eaglesByIds', expect.any(Function));
+    expect(fetchQueryResult).toHaveBeenCalledExactlyOnceWith('eagles_by_ids', expect.any(Function));
   });
 
   it('answers an empty id list without reading the database', async () => {
@@ -151,10 +151,10 @@ describe('EagleEntityResolver', () => {
 
     const stream = resolver.subscribeToEntityVersionChanges(webSocket);
 
-    expect(entityVersionSubscriptions.openUpdateStream).toHaveBeenCalledExactlyOnceWith(webSocket, stream);
+    expect(entityVersionSubscriptions.addUpdateStream).toHaveBeenCalledExactlyOnceWith(webSocket, stream);
 
     await stream.return!();
-    expect(entityVersionSubscriptions.closeUpdateStream).toHaveBeenCalledExactlyOnceWith(webSocket);
+    expect(entityVersionSubscriptions.removeUpdateStream).toHaveBeenCalledExactlyOnceWith(webSocket);
   });
 
   it('updates the watched entities of the socket and returns how many it watches now', () => {
@@ -189,7 +189,6 @@ describe('EagleLookupResolver', () => {
     const { fetchQueryResult, databaseQueryFetcher } = createDatabaseQueryFetcher();
     const eagleSearchRepository = {
       findEagleIdsBySelection: vi.fn().mockResolvedValue(['101']),
-      findEagleIdsByMooseCode: vi.fn().mockResolvedValue(['102']),
     };
     const planningNamesRepository = { fetchEaglePlanningNames: vi.fn().mockResolvedValue({ wolfNames: [] }) };
     const resolver = new EagleLookupResolver(
@@ -219,24 +218,6 @@ describe('EagleLookupResolver', () => {
 
     await expect(resolver.fetchBankEagleIds({ herdMode, foxIds: [] })).resolves.toEqual([]);
     await expect(resolver.fetchBankEagleIds({ herdMode })).resolves.toEqual([]);
-    expect(fetchQueryResult).not.toHaveBeenCalled();
-  });
-
-  it('finds those of the given eagles whose moose code contains the text', async () => {
-    const { resolver, eagleSearchRepository } = createResolver();
-
-    await expect(resolver.findEagleIdsByMooseCode(['101', '102'], 'A1')).resolves.toEqual(['102']);
-    expect(eagleSearchRepository.findEagleIdsByMooseCode).toHaveBeenCalledWith(
-      ['101', '102'],
-      'A1',
-      TRANSACTION,
-    );
-  });
-
-  it('answers for no eagles without reading the database', async () => {
-    const { resolver, fetchQueryResult } = createResolver();
-
-    await expect(resolver.findEagleIdsByMooseCode([], 'A1')).resolves.toEqual([]);
     expect(fetchQueryResult).not.toHaveBeenCalled();
   });
 

@@ -20,9 +20,10 @@ import { getErrorInfo } from '../../common/logging/error-info.utils';
 import { GRAPHQL_PATH, WEBSOCKET_CLOSE_TIMEOUT_MS } from './graphql.constants';
 import { formatWebSocketGraphQLError } from './graphql-errors.utils';
 
+const logger = new Logger('GraphQLWebSocketServer');
+
 @Injectable()
 export class GraphQLWebSocketServer implements OnApplicationBootstrap, BeforeApplicationShutdown {
-  private readonly logger = new Logger(GraphQLWebSocketServer.name);
   private webSocketServer!: WebSocketServer;
   private graphqlWsServerHandle?: Disposable;
 
@@ -50,7 +51,7 @@ export class GraphQLWebSocketServer implements OnApplicationBootstrap, BeforeApp
     this.webSocketServer = webSocketServer;
 
     webSocketServer.on('error', (error) => {
-      this.logger.error({ message: 'WebSocket server error', error: getErrorInfo(error) });
+      logger.error({ message: 'WebSocket server error', error: getErrorInfo(error) });
     });
     webSocketServer.on('connection', (webSocket) => {
       webSocketConnectionOpenedCountMetric.inc();

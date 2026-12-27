@@ -1,13 +1,12 @@
 import type { Knex } from 'knex';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { registerEaglesMetrics } from '../../src/app/eagles.metrics';
-import type { SharedBoardSelections } from '../../src/board/shared-queries/shared-board-selections';
 import type { SharedQueryRegistry } from '../../src/board/shared-queries/shared-query-registry';
 import { metricsRegistry } from '../../src/common/metrics/metrics.registry';
 import type { DatabaseChangeMonitor } from '../../src/database/change-log/database-change-monitor';
-import type { EagleRowSync } from '../../src/database/eagle-row-sync/eagle-row-sync';
-import type { EagleSyncQueueStats } from '../../src/database/eagle-row-sync/eagle-row-sync.types';
-import type { EntityDataVersionSubscriptions } from '../../src/eagles/entities/entity-data-version-subscriptions';
+import type { EagleSyncQueueMonitor } from '../../src/database/eagle-sync-queue/eagle-sync-queue-monitor';
+import type { EagleSyncQueueStats } from '../../src/database/eagle-sync-queue/eagle-sync-queue.types';
+import type { EntityVersionSubscriptions } from '../../src/eagles/entities/entity-version-subscriptions';
 
 const state = {
   syncQueueStats: undefined as EagleSyncQueueStats | undefined,
@@ -26,7 +25,9 @@ const getMetricValue = async (metricName: string) => (await getMetricValues(metr
 describe('registerEaglesMetrics', () => {
   beforeAll(() => {
     registerEaglesMetrics(
-      { isChangePollingAvailable: () => state.isChangePollingAvailable } as unknown as DatabaseChangeMonitor,
+      {
+        getIsChangePollingAvailable: () => state.isChangePollingAvailable,
+      } as unknown as DatabaseChangeMonitor,
       {
         getQueryAndListenerCounts: () => ({
           board: { queryCount: 1, listenerCount: 4 },
@@ -34,10 +35,9 @@ describe('registerEaglesMetrics', () => {
           filter_options: { queryCount: 0, listenerCount: 0 },
         }),
       } as unknown as SharedQueryRegistry,
-      { selectionCount: 3 } as unknown as SharedBoardSelections,
-      { openStreamCount: 2, entitySubscriptionCount: 9 } as unknown as EntityDataVersionSubscriptions,
+      { openStreamCount: 2, entitySubscriptionCount: 9 } as unknown as EntityVersionSubscriptions,
       { client: { pool: { numUsed: () => 5, numPendingAcquires: () => 1 } } } as unknown as Knex,
-      { getSyncQueueStats: () => state.syncQueueStats } as unknown as EagleRowSync,
+      { getSyncQueueStats: () => state.syncQueueStats } as unknown as EagleSyncQueueMonitor,
     );
   });
 
@@ -88,7 +88,6 @@ describe('registerEaglesMetrics', () => {
   });
 
   it('reports selections, entity streams and read connection use', async () => {
-    expect(await getMetricValue('eagles_bff_retained_shared_selections')).toBe(3);
     expect(await getMetricValue('eagles_bff_entity_version_streams')).toBe(2);
     expect(await getMetricValue('eagles_bff_entity_version_subscriptions')).toBe(9);
     expect(await getMetricValue('eagles_bff_active_read_connections')).toBe(5);

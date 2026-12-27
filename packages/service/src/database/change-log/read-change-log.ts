@@ -1,34 +1,24 @@
 import type { Knex } from 'knex';
-import { readReplayedWalLsnInTransaction } from '../wal/wal-lsn.queries';
 import { toChangeEvent } from './change-event.utils';
-import { readChangeLogRows, readOldestRunningTransactionId } from './change-log.queries';
-import type { ChangeLogReadPosition, ChangeLogReadResult } from './read-change-log.types';
+import { readChangeLogRows, readOldestOpenTransactionId } from './change-log.queries';
+import type { ChangeLogCursor, ChangeLogReadResult } from './read-change-log.types';
 
 export const readChangeLog = async (
   transaction: Knex.Transaction,
-  previousReadPosition?: ChangeLogReadPosition,
+  previousCursor?: ChangeLogCursor,
 ): Promise<ChangeLogReadResult> => {
-  const oldestRunningTransactionId = await readOldestRunningTransactionId(transaction);
+  const oldestOpenTransactionId = await readOldestOpenTransactionId(transaction);
   const changeLogRows = await readChangeLogRows(
     transaction,
-    previousReadPosition?.oldestRunningTransactionId ?? oldestRunningTransactionId,
+    previousCursor?.fromTransactionId ?? oldestOpenTransactionId,
   );
-  const replayedLsn = await readReplayedWalLsnInTransaction(transaction);
-
-  const newChangeLogRows = previousReadPosition
-    ? changeLogRows.filter((row) => !previousReadPosition.readSequences.has(row.sequence))
-    : [];
+  const newRows = changeLogRows.filter((row) => !previousCursor?.previousSequences.has(row.sequence));
 
   return {
-    changes: newChangeLogRows.map(toChangeEvent),
-    changeDetectionDelaySeconds: newChangeLogRows.reduce(
-      (detectionDelay, row) => Math.max(detectionDelay, row.detection_delay_seconds),
-      0,
-    ),
-    nextReadPosition: {
-      oldestRunningTransactionId,
-      readSequences: new Set(changeLogRows.map((row) => row.sequence)),
+    changes: newRows.map(toChangeEvent),
+    nextCursor: {
+      fromTransactionId: oldestOpenTransactionId,
+      previousSequences: new Set(changeLogRows.map((row) => row.sequence)),
     },
-    replayedLsn,
   };
 };

@@ -9,7 +9,7 @@ import {
 import { MILLISECONDS_PER_SECOND } from '../../common/time.constants';
 import type { QueryDependencies } from '../query/query-dependencies.types';
 import type { ChangeNotifiedQuery } from './query-change-notifier.types';
-import { FAILED_FETCH_RETRY_DELAY_MS } from '../../database/database-query-fetcher/database-query-fetcher.constants';
+import { FAILED_FETCH_RETRY_DELAY_MS } from '../../common/fetch-retry.constants';
 import type {
   SharedQueryContext,
   SharedQueryFetchResult,
@@ -57,8 +57,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
   }
 
   invalidate(): void {
-    this.invalidatedAt ??= performance.now();
-    this.invalidationCount += 1;
+    this.markInvalidated();
     this.fetchIfRequired();
   }
 
@@ -72,6 +71,11 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
     this.fetchAbortController?.abort();
     this.resultListeners.clear();
     this.options.onDisposed();
+  }
+
+  private markInvalidated(): void {
+    this.invalidatedAt ??= performance.now();
+    this.invalidationCount += 1;
   }
 
   private removeResultListener(listener: SharedQueryResultListener<TQueryResult>): void {
@@ -94,7 +98,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
 
   private async fetchAndProcessResult(): Promise<void> {
     const invalidationCountAtFetchStart = this.invalidationCount;
-    const latestChangeLsnAtFetchStart = this.context.getLatestChangeLsn();
+    const changeNotificationCountAtFetchStart = this.context.queryChangeNotifier.getChangeNotificationCount();
     const abortController = new AbortController();
     this.fetchAbortController = abortController;
     const fetchStartedAt = performance.now();
@@ -103,7 +107,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
       const fetchResult = await this.options.fetchQueryResult(abortController.signal);
 
       this.fetchedInvalidationCount = invalidationCountAtFetchStart;
-      this.onQueryResultFetched(fetchResult, latestChangeLsnAtFetchStart);
+      this.onQueryResultFetched(fetchResult, changeNotificationCountAtFetchStart);
     } catch (error) {
       if (abortController.signal.aborted || !this.context.isQueryFetchAllowed()) return;
 
@@ -125,40 +129,43 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
 
   private onQueryResultFetched(
     fetchResult: SharedQueryFetchResult<TQueryResult>,
-    latestChangeLsnAtFetchStart: string | undefined,
+    changeNotificationCountAtFetchStart: number,
   ): void {
     const hasNewDependencyKeys =
       fetchResult.dependencyKeys !== undefined &&
       this.context.queryChangeNotifier.updateDependencyKeys(this, fetchResult.dependencyKeys);
 
-    if (hasNewDependencyKeys && this.context.getLatestChangeLsn() !== latestChangeLsnAtFetchStart) {
-      this.invalidatedAt ??= performance.now();
-      this.invalidationCount += 1;
+    if (
+      hasNewDependencyKeys &&
+      this.context.queryChangeNotifier.getChangeNotificationCount() !== changeNotificationCountAtFetchStart
+    ) {
+      this.markInvalidated();
     }
+
     const hasResultChanged =
       this.latestResult === undefined || !deepEqual(this.latestResult, fetchResult.queryResult);
-    let refreshDurationSeconds: number | undefined;
 
-    if (this.invalidationCount === this.fetchedInvalidationCount) {
-      refreshDurationSeconds =
-        this.invalidatedAt === undefined
-          ? undefined
-          : (performance.now() - this.invalidatedAt) / MILLISECONDS_PER_SECOND;
-      this.invalidatedAt = undefined;
-    }
-
-    const kind = this.options.queryKind;
-    const itemCount = this.options.getResultItemCount?.(fetchResult.queryResult);
-
-    sharedQueryFetchCountMetric.inc({ kind, outcome: hasResultChanged ? 'changed' : 'unchanged' });
-    if (itemCount !== undefined) sharedQueryResultItemCountMetric.observe({ kind }, itemCount);
-    if (refreshDurationSeconds !== undefined) {
-      sharedQueryRefreshDurationMetric.observe({ kind }, refreshDurationSeconds);
-    }
+    this.recordFetchMetrics(fetchResult.queryResult, hasResultChanged);
 
     if (!hasResultChanged) return;
 
     this.latestResult = fetchResult.queryResult;
     for (const listener of this.resultListeners) listener(fetchResult.queryResult);
+  }
+
+  private recordFetchMetrics(queryResult: TQueryResult, hasResultChanged: boolean): void {
+    const kind = this.options.queryKind;
+    const itemCount = this.options.getResultItemCount?.(queryResult);
+
+    sharedQueryFetchCountMetric.inc({ kind, outcome: hasResultChanged ? 'changed' : 'unchanged' });
+    if (itemCount !== undefined) sharedQueryResultItemCountMetric.observe({ kind }, itemCount);
+
+    if (this.invalidatedAt === undefined || this.invalidationCount !== this.fetchedInvalidationCount) return;
+
+    sharedQueryRefreshDurationMetric.observe(
+      { kind },
+      (performance.now() - this.invalidatedAt) / MILLISECONDS_PER_SECOND,
+    );
+    this.invalidatedAt = undefined;
   }
 }

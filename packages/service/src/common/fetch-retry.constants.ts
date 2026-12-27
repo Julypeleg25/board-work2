@@ -1,0 +1,1 @@
+export const FAILED_FETCH_RETRY_DELAY_MS = 1_000;

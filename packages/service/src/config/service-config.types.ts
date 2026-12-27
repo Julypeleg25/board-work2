@@ -1,9 +1,8 @@
 interface DatabaseConfig {
-  readonly readUrl: string;
-  readonly primaryUrl: string;
-  readonly readPoolMax: number;
+  readonly url: string;
+  readonly poolMax: number;
   readonly acquireTimeoutMs: number;
-  readonly readStatementTimeoutMs: number;
+  readonly statementTimeoutMs: number;
 }
 
 export interface ServiceConfig {
