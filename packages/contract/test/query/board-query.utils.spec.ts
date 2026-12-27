@@ -69,8 +69,8 @@ describe('isTimeCriticalFilterActive', () => {
       { tangle: ['a'] },
       { tangleReason: ['a'] },
       { policy: false },
-      { remark: '' },
-      { clan: '' },
+      { remark: 'a' },
+      { clan: 'a' },
     ];
 
     for (const filters of activatingFilters) {

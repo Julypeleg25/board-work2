@@ -6,7 +6,7 @@ import type { DatabaseQueryCallback } from '../../../src/database/database-query
 import type { EntityVersionFetchDependencies } from '../../../src/eagles/entities/entity-version-fetcher.types';
 import { EntityVersionSubscriptions } from '../../../src/eagles/entities/entity-version-subscriptions';
 import { flushPromises } from '../../helpers/mock-database';
-import { createChange, createNotification } from '../../helpers/test-data';
+import { createChange } from '../../helpers/test-data';
 
 const createSubscriptions = (initialVersions: Record<string, string> = {}) => {
   const versions = new Map(Object.entries(initialVersions));
@@ -49,7 +49,7 @@ const createSubscriptions = (initialVersions: Record<string, string> = {}) => {
 };
 
 const eagleChanged = (entityId: string, queryImpact: number = QUERY_IMPACT.ENTITY_DATA) =>
-  createChange({ entityId, changeKeys: [`eagle:${entityId}`], queryImpact });
+  createChange({ changedId: entityId, changeKeys: [`eagle:${entityId}`], queryImpact });
 
 describe('EntityVersionSubscriptions', () => {
   beforeEach(() => Logger.overrideLogger(false));
@@ -137,12 +137,12 @@ describe('EntityVersionSubscriptions', () => {
       fetches.length = 0;
 
       expect(subscriptions.updateSubscribedEntities(socket, [], ['101'])).toBe(1);
-      subscriptions.onDatabaseChanges(createNotification([eagleChanged('101')]));
+      subscriptions.onDatabaseChanges([eagleChanged('101')]);
       await flushPromises();
 
       expect(versionChangeListener.removePendingEntityVersions).toHaveBeenCalledWith(['101']);
       expect(fetches).toEqual([]);
-      expect(subscriptions.entitySubscriptionCount).toBe(1);
+      expect(subscriptions.getEntitySubscriptionCount()).toBe(1);
     });
   });
 
@@ -168,7 +168,7 @@ describe('EntityVersionSubscriptions', () => {
       );
       versions.set('101', 'v2');
 
-      subscriptions.onDatabaseChanges(createNotification([eagleChanged('101')]));
+      subscriptions.onDatabaseChanges([eagleChanged('101')]);
       await flushPromises();
 
       expect(fetches).toEqual([['101']]);
@@ -179,7 +179,7 @@ describe('EntityVersionSubscriptions', () => {
     it('sends nothing when the data of the changed entity turns out to be the same', async () => {
       const { subscriptions, versionChangeListener } = await watch({ '101': 'v1' }, ['101']);
 
-      subscriptions.onDatabaseChanges(createNotification([eagleChanged('101')]));
+      subscriptions.onDatabaseChanges([eagleChanged('101')]);
       await flushPromises();
 
       expect(versionChangeListener.setPendingEntityVersion).not.toHaveBeenCalled();
@@ -189,7 +189,7 @@ describe('EntityVersionSubscriptions', () => {
       const { subscriptions, versions, versionChangeListener } = await watch({ '101': 'v1' }, ['101']);
       versions.delete('101');
 
-      subscriptions.onDatabaseChanges(createNotification([eagleChanged('101')]));
+      subscriptions.onDatabaseChanges([eagleChanged('101')]);
       await flushPromises();
 
       expect(versionChangeListener.setPendingEntityVersion).toHaveBeenCalledExactlyOnceWith('101', null);
@@ -198,9 +198,7 @@ describe('EntityVersionSubscriptions', () => {
     it('ignores changes to entities nobody watches and changes without entity-data impact', async () => {
       const { subscriptions, fetches } = await watch({ '101': 'v1' }, ['101']);
 
-      subscriptions.onDatabaseChanges(
-        createNotification([eagleChanged('999'), eagleChanged('101', QUERY_IMPACT.BOARD)]),
-      );
+      subscriptions.onDatabaseChanges([eagleChanged('999'), eagleChanged('101', QUERY_IMPACT.BOARD)]);
       await flushPromises();
 
       expect(fetches).toEqual([]);
@@ -209,16 +207,14 @@ describe('EntityVersionSubscriptions', () => {
     it('rechecks every watched entity when the database reports that all entities may have changed', async () => {
       const { subscriptions, fetches } = await watch({ '101': 'v1', '102': 'v1' }, ['101', '102']);
 
-      subscriptions.onDatabaseChanges(
-        createNotification([
-          createChange({
-            kind: CHANGE_KIND.SOURCE_ROW,
-            entityId: '0',
-            changeKeys: ['entities:*'],
-            queryImpact: QUERY_IMPACT.ENTITY_DATA,
-          }),
-        ]),
-      );
+      subscriptions.onDatabaseChanges([
+        createChange({
+          kind: CHANGE_KIND.SOURCE_ROW,
+          changedId: '0',
+          changeKeys: ['entities:*'],
+          queryImpact: QUERY_IMPACT.ENTITY_DATA,
+        }),
+      ]);
       await flushPromises();
 
       expect(fetches).toEqual([['101', '102']]);
@@ -237,14 +233,14 @@ describe('EntityVersionSubscriptions', () => {
       await flushPromises();
       versions.set('101', 'v2');
 
-      subscriptions.onDatabaseChanges(createNotification([eagleChanged('101')]));
+      subscriptions.onDatabaseChanges([eagleChanged('101')]);
       await flushPromises();
 
       expect(first.versionChangeListener.setPendingEntityVersion).toHaveBeenCalledWith('101', 'v2');
       expect(second.versionChangeListener.setPendingEntityVersion).toHaveBeenCalledWith('101', 'v2');
       expect(third.versionChangeListener.notifyPendingVersions).not.toHaveBeenCalled();
-      expect(subscriptions.openStreamCount).toBe(3);
-      expect(subscriptions.entitySubscriptionCount).toBe(3);
+      expect(subscriptions.getOpenStreamCount()).toBe(3);
+      expect(subscriptions.getEntitySubscriptionCount()).toBe(3);
     });
 
     it('keeps notifying the remaining socket after another one closed', async () => {
@@ -257,13 +253,13 @@ describe('EntityVersionSubscriptions', () => {
 
       closing.versionChangeListener.close();
       versions.set('101', 'v2');
-      subscriptions.onDatabaseChanges(createNotification([eagleChanged('101')]));
+      subscriptions.onDatabaseChanges([eagleChanged('101')]);
       await flushPromises();
 
       expect(closing.versionChangeListener.setPendingEntityVersion).not.toHaveBeenCalled();
       expect(remaining.versionChangeListener.setPendingEntityVersion).toHaveBeenCalledWith('101', 'v2');
-      expect(subscriptions.openStreamCount).toBe(1);
-      expect(subscriptions.entitySubscriptionCount).toBe(1);
+      expect(subscriptions.getOpenStreamCount()).toBe(1);
+      expect(subscriptions.getEntitySubscriptionCount()).toBe(1);
     });
   });
 
@@ -276,11 +272,11 @@ describe('EntityVersionSubscriptions', () => {
       fetches.length = 0;
 
       subscriptions.removeUpdateStream(socket);
-      subscriptions.onDatabaseChanges(createNotification([eagleChanged('101')]));
+      subscriptions.onDatabaseChanges([eagleChanged('101')]);
       await flushPromises();
 
-      expect(subscriptions.openStreamCount).toBe(0);
-      expect(subscriptions.entitySubscriptionCount).toBe(0);
+      expect(subscriptions.getOpenStreamCount()).toBe(0);
+      expect(subscriptions.getEntitySubscriptionCount()).toBe(0);
       expect(fetches).toEqual([]);
       expect(() => subscriptions.updateSubscribedEntities(socket, [{ id: '101' }], [])).toThrow(GraphQLError);
     });
@@ -294,7 +290,7 @@ describe('EntityVersionSubscriptions', () => {
 
       expect(first.versionChangeListener.close).toHaveBeenCalledTimes(1);
       expect(second.versionChangeListener.close).toHaveBeenCalledTimes(1);
-      expect(subscriptions.openStreamCount).toBe(0);
+      expect(subscriptions.getOpenStreamCount()).toBe(0);
     });
   });
 });

@@ -144,6 +144,12 @@ describe('filtersSchema', () => {
     ).toEqual({ fang: ['bite'], groveRankOptions: [1, 2], isAlternative: false, clan: 'north' });
   });
 
+  it('drops an empty searched text', () => {
+    expect(filtersSchema.parse({ remark: '', clan: '', mooseCodes: ['', 'A1'] })).toEqual({
+      mooseCodes: ['A1'],
+    });
+  });
+
   it('keeps an empty list, which normalization removes later', () => {
     expect(filtersSchema.parse({ fang: [] })).toEqual({ fang: [] });
   });

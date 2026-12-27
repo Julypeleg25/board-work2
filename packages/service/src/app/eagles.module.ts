@@ -8,9 +8,10 @@ import { MetricsController } from '../api/http/metrics.controller';
 import { DatabaseModule } from './database.module';
 import { EaglesLifecycle } from './eagles.lifecycle';
 import { EAGLES_PROVIDERS } from './eagles.providers';
+import { ShutdownModule } from './shutdown.module';
 
 @Module({
-  imports: [DatabaseModule],
+  imports: [DatabaseModule, ShutdownModule],
   controllers: [HealthController, MetricsController],
   providers: [
     ...EAGLES_PROVIDERS,

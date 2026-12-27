@@ -964,3 +964,446 @@ size. Put the sharing back, or put an upper limit on selection size in the contr
 Owner answer (2026-12-26): a selection can become large. The sharing will probably be put back
 (restore `SharedBoardSelections` and its gauge from git history, commit 625672e). Not decided yet; the owner
 decides on 2026-12-27.
+
+## 31. Do the text filters receive `%`, `_` or an empty text from the real client?
+
+Asked 2026-12-27. Who can answer: the team that owns the INT client.
+
+The `remark`, `clan` and `mooseCodes` filters run as `LIKE '%text%'` with the text as given
+(`board-filters.sql.ts`). Two consequences:
+
+- `%` and `_` in the text act as wildcards, not as literal characters.
+- An empty text (`remark: ""`) becomes `LIKE '%%'`. That keeps every eagle that has a remark and drops every
+  eagle whose remark is NULL, so an "empty" filter still filters.
+
+**If the old service behaves the same way:** leave as is.
+
+**If the text must be literal, or an empty text must mean "no filter":** escape the two characters in the
+service and treat an empty text as an absent filter in the contract normalisation.
+
+Owner answer (2026-12-27): the user must be able to search for `%` and `_`, and an empty text is no filter.
+Done the same day: the service escapes `%`, `_` and `\` in the searched text, and the contract's
+`filtersSchema` drops an empty `remark`, an empty `clan` and empty entries of `mooseCodes`.
+
+## 32. Is there one service deployment per `herdEnvironment`?
+
+Asked 2026-12-27. Who can answer: the team that deploys the service in INT.
+
+Every board, count and filter-options query carries a required `herdEnvironment`. The service validates it and
+makes it part of the shared-query key, but no SQL reads it. Two boards that differ only in `herdEnvironment`
+run as two separate queries with the same result.
+
+**If each environment has its own database and deployment:** all clients of a pod send the same value, so
+nothing is lost. The field can stay in the API and be left out of the key, or stay as is.
+
+**If one deployment serves several environments from one database:** the results are not separated by
+environment today, and the service needs to know which column separates them.
+
+Owner answer (2026-12-27): it does not matter for now. Left as is.
+
+## 33. Can a client open `entityVersionChanges` twice on one WebSocket?
+
+Asked 2026-12-27. Who can answer: the team that owns the INT client.
+
+The schema says "one stream per socket" and the service assumes it. If a client opens a second stream on the
+same socket, the second replaces the first: the entities watched through the first are never released, and
+closing the streams throws inside the service.
+
+**If the client never does this:** leave as is.
+
+**If it can happen (for example a re-subscribe before the old stream is completed):** reject the second
+subscription with a GraphQL error, or close the first stream when the second opens.
+
+Owner (2026-12-27) asked how a client could do this at all. Three ways, all on the client side:
+
+- Two parts of the application each subscribe to the stream.
+- A part subscribes, is destroyed and created again (a route change, a development double mount) and the first
+  subscription is not cancelled.
+- The client re-opens the stream after an error and its "subscribe" for the new stream reaches the service
+  before its "complete" for the old one.
+
+Checked the same day: the stand-in client in this repo cannot do the first two. It opens the stream in one
+place only (`packages/client/src/effects/herd-streams.ts`, `eagleViewActions`), with `switchMap`, which cancels
+the old stream before opening the next. The third is possible but unlikely.
+
+The real client is a different code base, so its answer is still needed: question 35, part D.
+
+Recommendation, not decided: reject the second subscription with a GraphQL error. It is about three lines in
+`addUpdateStream`, and it turns a silent leak into an error the client sees at once.
+
+## 34. Should `eaglePlanningNames` list a wolf that has no hawk?
+
+Asked 2026-12-27. Who can answer: whoever knows the old service's result for this query.
+
+The query joins eagle to wolf to hawk with inner joins (`eagle-planning-names.queries.ts`). A wolf that hunts
+the eagle but has an empty `hawkIds` is therefore missing from `wolfNames`.
+
+**If the old service also lists only wolves that have a hawk:** leave as is.
+
+**If every linked wolf must be listed:** change the hawk join to a LEFT JOIN.
+
+Owner answer (2026-12-27): list every linked wolf. Done the same day: the hawk join is a LEFT JOIN.
+
+## 35. How does the real client use the Board API?
+
+Asked 2026-12-27. Who can answer: the agent or the team working in the actual repo, by reading the real
+client's code.
+
+The real client already exists. The client in this repo (`packages/client`) is a stand-in, so every statement
+about "the client" in this document was checked against the stand-in only. The service is tuned for the way the
+stand-in behaves. Each part below names what the service does and what must be known about the real client.
+
+**How to answer.** Quote the real code, with file path and line numbers. Do not describe it from memory and do
+not guess. If something is not in the code, write "not found". Names in this document are this repo's names;
+report the real names next to them and rename nothing.
+
+**A. Connection**
+
+1. Which WebSocket library and protocol does the client use (the service speaks `graphql-transport-ws`, the
+   protocol of the `graphql-ws` package)?
+2. How many WebSockets does one browser tab open to the Board service: one for everything, or more?
+3. What does the client send in `connection_init` (token, user, anything else)?
+4. Does the client send pings? At which interval, and what does it do when no pong arrives?
+5. After the socket closes, when does it reconnect (delays, upper limit, any close code after which it stops)?
+6. After a reconnect, does it open all its subscriptions again at once? How many is that for a normal user?
+
+**B. Operations**
+
+7. The exact GraphQL document of every operation the client sends to the Board service: `board`, `boardCount`,
+   `boardFilterOptions`, `entityVersionChanges`, `updateEntityVersionSubscriptions`, `eaglesByIds`,
+   `bankEagleIds`, `eaglePlanningNames`. Include the selected fields and the variable names.
+8. Is each of `eaglesByIds`, `bankEagleIds` and `eaglePlanningNames` sent on the WebSocket or by HTTP?
+9. Does the client call any operation that is not in the list above?
+10. Names changed in this repo that the client must follow: the filter `isPrevented` (question 20), the filter
+    `mooseCodes` (question 2), `eagleIdsByMooseCode` removed (question 10). For each: what does the client
+    send today?
+11. Still open from question 20: the values `BLOCKED`, `NOT_BLOCKED`, `EMPTY` and the type name `BlockedState`.
+    What does the client send?
+12. Which fields of the `board` result does the client read (`eagleIds`, `groups`, `rootGroupIds`, counts)?
+    Anything the service sends and the client never reads can be removed.
+
+**C. Boards, counts and filter options**
+
+13. How many boards can be open at once (the stand-in allows 10)?
+14. When does the client subscribe to `board` and when to `boardCount`? In the stand-in an open board uses
+    `board` and a closed, saved board uses `boardCount`. Opening one board there created 1 board query and 12
+    count queries (question 30).
+15. When does it subscribe to `boardFilterOptions`, and when does it unsubscribe: when the filter panel closes,
+    or when the board closes?
+16. When the user changes a filter, a sort or a grouping, does the client close the old subscription and open
+    a new one at once, or does it wait (debounce)? How long?
+17. Each `board` event carries the complete result, not a difference. Does the client expect that? What does
+    it do with the result: replace it in the store, or compare it with the previous one?
+18. How many ids does a selection hold: typical and largest (question 30)?
+19. The service returns at most 10,000 items per board. Does the client show more than that anywhere, or page?
+
+**D. Eagle versions and eagle content**
+
+20. In how many places does the client subscribe to `entityVersionChanges`, and can two be open on one socket
+    at the same time (question 33)? Quote the subscribing code.
+21. How does the client tell the service which eagles to watch: the ones on screen only, or all eagles of the
+    board? How many at once, typical and largest?
+22. How often does it call `updateEntityVersionSubscriptions` while the user scrolls, and with how many ids
+    per call? Is there a delay or a merge of calls?
+23. When a version arrives, what does the client do: fetch that eagle at once with `eaglesByIds`, or collect
+    ids and fetch them together? How many ids per `eaglesByIds` call at most?
+24. After a reconnect, does it fetch every eagle it holds again, or only the ones on screen?
+25. Does it keep eagle content for eagles that left the screen? How many, and when does it drop them?
+26. When `eaglesByIds` does not return an eagle that was asked for, what does the client do?
+
+**E. Errors**
+
+27. Which error codes does the client read (`BAD_USER_INPUT`, `INTERNAL_SERVER_ERROR`, others)? What does it do
+    for each: retry, show a message, close the board?
+28. Does it read the WebSocket close code or reason? Which values matter to it?
+
+**Answer:**
+
+## 36. The real client's performance changes: what was the code before them?
+
+Asked 2026-12-27. Who answers: the agent working in the actual repo, on the branch the owner names.
+
+Owner (2026-12-27): an agent in the actual repo changed the real client to make it faster. The work was done by
+recording performance, then changing functions, reducers and similar code, then recording again. Those changes
+must be reviewed against the original code, so the final version is the fastest one and not a patch on top of
+a patch. None of that code, old or new, is in the repo where this document was written.
+
+This question is written for the agent. Read all of it before running anything.
+
+### Rules
+
+- You are reporting, not fixing. Change no source file, make no commit, and do not switch, rebase, merge or
+  reset any branch. Every command below only reads.
+- The owner gives you two names: the **work branch** (where the performance commits are) and the **base
+  branch** (what the work branch was started from). If either is missing, STOP and ask. Do not pick a base
+  branch yourself.
+- Take old code from git only (`git show`, `git diff`). Never from memory, never from a summary of an
+  earlier session.
+- Quote code exactly, with file path and line numbers. Do not shorten, reformat or tidy it.
+- "Reason not known" and "not measured" are correct answers. An invented reason or an estimated number is not.
+- Report everything, including changes that were tried and later reverted.
+- Names in this document belong to the other repo. Report the real names and rename nothing.
+- If something here does not match what you find (no such branch, the commands return nothing, the client is
+  not where you expect), STOP and report what you found.
+- Write the answer into one file, `CLIENT_PERFORMANCE_REPORT.md`, at the repo root. Do not commit it. If the
+  owner can move files out, also write the patch files named in step 4.
+
+### Step 1: fix the range
+
+Run these and put the output at the top of the report:
+
+```
+git status --short
+git rev-parse --abbrev-ref HEAD
+git rev-parse <work branch>
+git merge-base <base branch> <work branch>
+git log --oneline --no-merges <merge base>..<work branch> | wc -l
+git log --oneline --no-merges <merge base>..<work branch> -- <client folder> | wc -l
+```
+
+The last two numbers are the commits on the work branch: all of them, and those that touch the client.
+
+The merge base is called BASE below and the tip of the work branch is called TIP. If `git status` shows
+uncommitted changes in the client, report them as a separate group: they are part of the current code but of no
+commit.
+
+If the base branch was merged into the work branch during the work, say so and list those merge commits
+(`git log --oneline --merges BASE..TIP`). The three-dot diff in step 3 already leaves the base branch's own
+changes out.
+
+### Step 2: list the commits
+
+```
+git log --reverse --no-merges --date=short --format="%h %ad %an %s" BASE..TIP -- <client folder>
+git log --reverse --no-merges --stat --format="--- %h %s" BASE..TIP -- <client folder>
+```
+
+For every commit, one row:
+
+| Commit | Date | Message | Files | Performance change? (yes / no / partly) | If not, what is it? |
+| --- | --- | --- | --- | --- | --- |
+
+Do not decide from the commit message alone. Open each commit (`git show <commit>`) and read the diff. A
+commit named "fix" or "cleanup" can hold a performance change, and a commit named "perf" can hold a behaviour
+change.
+
+### Step 3: list the changed code
+
+```
+git diff --stat BASE...TIP -- <client folder>
+git diff --name-status -M BASE...TIP -- <client folder>
+```
+
+`-M` shows renamed and moved files. For a renamed file, the old code is under the old path.
+
+For every changed file, list every function, reducer case, selector, effect, pipe, directive and component
+that differs between BASE and TIP:
+
+| # | File (old path if renamed) | Function, reducer, selector or effect | Commits that touched it, in order | Net change in one line |
+| --- | --- | --- | --- | --- |
+
+To find the commits of one function: `git log --reverse --format="%h %s" -L :<function name>:<file> BASE..TIP`.
+If `-L` cannot find the name, use `git log --reverse -p BASE..TIP -- <file>` and read it.
+
+Mark separately:
+
+- code that is **new** on the work branch (no original exists),
+- code that was **deleted** (quote the original),
+- code that was changed and **changed back** (net difference is empty, but report the attempts).
+
+### Step 4: for every row of step 3
+
+1. **Original code**, from BASE: `git show BASE:<old path>`, the whole function.
+2. **Current code**, from TIP: `git show TIP:<path>`, the whole function.
+3. **Every step in between**, when more than one commit touched it: `git show <commit> -- <file>`, in order.
+   For each step say what it tried and whether a later step undid it.
+4. What was slow, and how it was noticed.
+5. What calls this code and how often: on every store action, on every eagle update, on scroll, once per
+   board, once per row drawn.
+6. How much data one call handles: number of eagles, groups, boards, updates.
+7. The recordings, before and after. For each: the tool (browser Performance panel, Angular DevTools profiler,
+   a test, a console timer), the scenario step by step, the data size, the build (development or production),
+   the machine, and the numbers. For a browser recording give the total scripting time, the number and length
+   of long tasks, and the ten functions with the highest self time. If the recording files exist, give their
+   paths. If no recording exists for a change, write "not measured".
+8. Tests that cover the code, and whether they pass at BASE and at TIP.
+9. Anything the user sees differently after the change: order, timing, what is shown while loading.
+10. Your own doubt, if any: a change that looks slower, riskier or unneeded. Say why.
+
+If files can be moved out, also write:
+
+```
+git diff BASE...TIP -- <client folder> > client-performance-net.patch
+git log --reverse --no-merges -p BASE..TIP -- <client folder> > client-performance-by-commit.patch
+```
+
+The first file is the net change, the second is every step. They are untracked files; do not commit them.
+
+### Step 5: the surroundings
+
+Needed to judge any single change.
+
+1. Versions: Angular, NgRx, RxJS, the virtual scroll library, the map library.
+2. Change detection: `OnPush` everywhere or not (list components without it), signals or `async` pipe, zone
+   or zoneless.
+3. Store settings: runtime checks (immutability and serializability checks freeze and walk the whole state on
+   every action), store devtools and whether they are on in the production build.
+4. The shape of the store state for the board feature: every slice with its TypeScript type.
+5. Every action: what dispatches it, and how often under a heavy update stream.
+6. Every selector the board components use and which component uses it. Mark selectors that take a parameter
+   (a board id, an eagle id) and say how each is memoised.
+7. How a list of eagles is drawn: rows on screen, the `trackBy` or `track` key, what one row or card
+   subscribes to.
+8. Measured sizes in INT: eagles per board (typical, largest), groups per board, eagle updates per second
+   (typical, peak), boards open per user.
+9. Which user actions are still slow today, with times.
+
+### Step 6: look for slow code that nobody changed yet
+
+Go over the whole client folder, not only the changed files. This is a search, not a fix: report each finding
+and change nothing.
+
+Search commands are a start, not the whole job; read the reducers, selectors, effects and list components in
+full. Suggested searches (`git grep -n -E "<pattern>" -- <client folder>`):
+
+```
+JSON\.parse\(JSON\.stringify|cloneDeep|structuredClone|isEqual\(
+JSON\.stringify
+\.reduce\(.*\[\.\.\.|\.reduce\(.*\{ *\.\.\.
+\.(find|findIndex|indexOf|includes|filter)\(
+\.sort\(|orderBy\(|sortBy\(
+store\.select\(|select\(
+createSelector|createFeatureSelector
+combineLatest|withLatestFrom|mergeMap|shareReplay
+\.subscribe\(
+detectChanges\(|markForCheck\(|ChangeDetectionStrategy
+\*ngFor|@for|trackBy|track 
+addEventListener|fromEvent|HostListener|ResizeObserver|IntersectionObserver
+setInterval|setTimeout|requestAnimationFrame
+new Intl\.|toLocale|moment\(|new Date\(
+new RegExp\(
+```
+
+What to look for:
+
+**Reducers**
+
+- One changed eagle copies a whole large object or array (a spread of thousands of keys per update).
+- A loop that builds its result with a spread on each turn (`[...list, item]`, `{ ...map, [id]: item }`).
+- `find`, `includes`, `indexOf` or `filter` on an array inside a loop over another array.
+- Sorting, filtering or mapping a whole collection on every action.
+- Deep copies or deep comparisons of state.
+- A new object returned when nothing changed, so every selector and component after it runs again.
+- Work that belongs in a selector (derived data kept in the state and rebuilt on every action).
+
+**Actions and effects**
+
+- One action dispatched per item in a loop, where one action with a list would do.
+- One dispatch per server update under a heavy stream, with nothing that groups updates.
+- An effect that runs for every action and filters late.
+- `mergeMap` with no limit on requests; one request per id where one request with many ids exists.
+- Fetching everything again when one item changed.
+- A subscription to the server closed and opened again because unrelated state changed.
+
+**Selectors**
+
+- A selector created inside a component, a template or a function that runs often, so it is never memoised.
+- A selector with a parameter that is shared between many rows (one-entry memory, so each row evicts the next).
+- A selector that returns a new array or object every time (`map`, `filter`, spread) and feeds many components.
+- A selector that reads the whole state or a whole large slice to answer about one item.
+- Heavy work in a component (`map` in `ngOnChanges`, in a getter, in a subscription) that a selector should do
+  once.
+- A cache of selectors per id that is never emptied.
+
+**Components and templates**
+
+- A function call or a getter in a template that does real work.
+- A component without `OnPush`.
+- A list with no `track` key, or tracked by index, or with no virtual scroll.
+- One store subscription per row or card, times thousands of rows.
+- The same observable used with several `async` pipes with no sharing.
+- An input that is a new object or array on every change detection.
+- An impure pipe.
+- Manual `detectChanges` or `markForCheck` in a loop or in a stream.
+- Scroll, mouse move, resize or timer callbacks that run inside the Angular zone.
+- A map that redraws every marker when one eagle changes.
+
+**RxJS**
+
+- `combineLatest` that fires once per source with nothing that merges the bursts.
+- A stream with no `distinctUntilChanged` in front of heavy work.
+- A cold observable subscribed several times, so the work or the request runs several times.
+- `shareReplay` without `refCount`, or a `subscribe` with no matching unsubscribe.
+- A `subscribe` inside a `subscribe`.
+
+**Per-row cost**
+
+- A date, number or text formatter built on each call (`new Intl.DateTimeFormat`, `toLocaleString`,
+  a date library call) for every row.
+- A regular expression built inside a loop.
+- A `Map` or `Set` built again on every call from the same data.
+- `JSON.stringify` used to compare objects or to build keys for large objects.
+
+**Memory**
+
+- A cache that only grows.
+- Eagle content kept for every eagle ever seen.
+- Listeners, timers or subscriptions that outlive their component.
+
+For every finding, one entry:
+
+| # | File and lines | The code, quoted | Why it costs | How often it runs, on how much data | Measured or suspected | In the changed code of step 3? |
+| --- | --- | --- | --- | --- | --- | --- |
+
+Order the findings by how often the code runs times how much data it handles, largest first. A slow function
+that runs once per board matters less than a cheap one that runs for every row on every update.
+
+### Step 7: which parts of the stand-in exist in the real client?
+
+The other repo has a small stand-in client that solves the same problems. For each part: does the real client
+have the same thing, under which name, and is it in the changed code?
+
+| Stand-in part | What it does there | Real client: file and name | Changed on the work branch? |
+| --- | --- | --- | --- |
+| Boards reducer | One entry per open board; a board event replaces the whole result | | |
+| Board selectors | One memoised selector per board id | | |
+| Board rows | Turns groups and eagle ids into one flat list of rows | | |
+| Card rows | Packs eagle rows into rows of 1 to 3 cards | | |
+| Eagle content cache | Content in 4,096 buckets, so one update copies one bucket and not the whole cache | | |
+| Eagle content state | Stores content; marks an eagle stale when a new version arrives | | |
+| Viewports state | The eagle ids each open list has on screen | | |
+| Missing eagles state | Eagles the service did not return | | |
+| Version subscriptions | Decides what to watch, unwatch and fetch | | |
+| Subscription set | Opens and closes subscriptions as the wanted list changes | | |
+| Stream effects | Connects the streams to the store | | |
+
+### Before you hand the report back
+
+- Every commit of step 2 is in the table, and the number of rows equals the client count printed in
+  step 1.
+- Every file of `git diff --name-status` appears in step 3.
+- Every row of step 3 has its original code and its current code.
+- Every number has its tool and scenario, or says "not measured".
+- Nothing in the repo changed: `git status --short` shows only the report and the patch files.
+- A last section, "Could not do", lists every step you skipped or could not finish, with the reason.
+
+**Answer:**
+
+## 37. Open on 2026-12-27
+
+A list, so nothing is lost. Details are under each number.
+
+- 6: the kit is not yet checked against a real primary and standby.
+- 14: why eagles are in the sync queue in INT, and what empties it.
+- 18: which database user calls the queue drain and the cleanup.
+- 20: the values and type name of the `isPrevented` filter (now question 35, item 11).
+- 21: how long the Hasura pod's startup check allows; which image runs the migrations.
+- 22: GIN index tuning.
+- 24: the production kit was run locally only, not on INT.
+- 25: whether the replicator ever truncates a source table.
+- 26: the isolation level of the replicator's transactions.
+- 27: which replicator pods run the queue drain and the cleanup.
+- 30: whether selection sharing is put back (owner decides 2026-12-27).
+- 33: whether a second `entityVersionChanges` stream on one socket is rejected.
+- 35: how the real client uses the Board API.
+- 36: the real client's performance changes and their original code.

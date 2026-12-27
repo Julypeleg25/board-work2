@@ -1,5 +1,5 @@
 import type { Selection } from '@herd/contract';
-import { buildSelectionConditions } from '../query/board-selection.sql';
+import { buildSelectionConditions, getSelectedIdsWithPresets } from '../query/board-selection.sql';
 import type { ExpandedPresetSelection } from '../query/board-query.types';
 import { SqlParameterBinder } from '../../database/sql-parameters';
 import type { SqlStatement } from '../../database/sql.types';
@@ -34,12 +34,11 @@ export const buildFilterOptionsStatement = (
     hawkIds?.length ? [`source_row.id = ANY(${sql.bind(hawkIds)}::text[])`] : [],
   );
 
-  const boarConditions: string[] = [];
-  if (boarIds?.length) boarConditions.push(`source_row.id = ANY(${sql.bind(boarIds)}::text[])`);
-  if (expandedPresetSelection.boarIds.length) {
-    boarConditions.push(`source_row.id = ANY(${sql.bind(expandedPresetSelection.boarIds)}::text[])`);
-  }
-  const boarsSql = buildSourceOptionsSql('herd.boar', boarConditions);
+  const selectedBoarIds = getSelectedIdsWithPresets(boarIds, expandedPresetSelection.boarIds);
+  const boarsSql = buildSourceOptionsSql(
+    'herd.boar',
+    selectedBoarIds.length ? [`source_row.id = ANY(${sql.bind(selectedBoarIds)}::text[])`] : [],
+  );
 
   return {
     sql: `WITH selected_eagles AS MATERIALIZED (
@@ -48,7 +47,7 @@ export const buildFilterOptionsStatement = (
           WHERE ${selectionConditions.join(' AND ')}),
        selected_otters AS MATERIALIZED (
          SELECT otter.id, otter.name FROM herd.otter otter
-          WHERE otter.id IN (SELECT DISTINCT otter_id FROM selected_eagles WHERE otter_id IS NOT NULL))
+          WHERE otter.id IN (SELECT otter_id FROM selected_eagles WHERE otter_id IS NOT NULL))
 SELECT (SELECT coalesce(json_agg(json_build_object('id', otter.id, 'name', otter.name) ORDER BY otter.name, otter.id), '[]')
           FROM selected_otters otter) AS otters,
        coalesce(json_agg(DISTINCT selected_eagle.fang ORDER BY selected_eagle.fang)

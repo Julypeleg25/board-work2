@@ -5,28 +5,22 @@ import { createDatabasePool } from '../../src/database/database-pool.factory';
 
 type AfterCreate = (connection: unknown, done: (error: Error | null, connection: unknown) => void) => void;
 
-const createConnection = (initializationError?: Error) => {
-  const endListeners: (() => void)[] = [];
-
-  return {
-    query: vi.fn((_sql: string, _bindings: unknown[], callback: (error?: Error) => void) =>
-      callback(initializationError),
-    ),
-    end: vi.fn(async () => endListeners.forEach((listener) => listener())),
-    once: vi.fn((_event: 'end', listener: () => void) => endListeners.push(listener)),
-  };
-};
+const createConnection = (initializationError?: Error) => ({
+  query: vi.fn((_sql: string, _bindings: unknown[], callback: (error?: Error) => void) =>
+    callback(initializationError),
+  ),
+  end: vi.fn(async () => undefined),
+});
 
 describe('createDatabasePool', () => {
   const pools: Knex[] = [];
-  const createPool = (shutdownSignal?: AbortSignal) => {
+  const createPool = () => {
     const pool = createDatabasePool({
       url: 'postgresql://reader@database.test:5432/herd',
       maxConnections: 4,
       acquireTimeoutMs: 2_000,
       statementTimeoutMs: 7_000,
       applicationName: 'herd-board-test',
-      shutdownSignal,
     });
     pools.push(pool);
     const { connection, pool: poolConfig } = pool.client.config as {
@@ -77,36 +71,5 @@ describe('createDatabasePool', () => {
 
     expect(connection.end).toHaveBeenCalledTimes(1);
     expect(done).toHaveBeenCalledExactlyOnceWith(initializationError, connection);
-  });
-
-  it('ends its connections when the service shuts down, which stops their running statements', () => {
-    const shutdownController = new AbortController();
-    const { poolConfig } = createPool(shutdownController.signal);
-    const connection = createConnection();
-    poolConfig.afterCreate(connection, vi.fn());
-
-    shutdownController.abort();
-
-    expect(connection.end).toHaveBeenCalledTimes(1);
-  });
-
-  it('rejects a connection created after shutdown began', () => {
-    const { poolConfig } = createPool(AbortSignal.abort());
-    const connection = createConnection();
-    const done = vi.fn();
-
-    poolConfig.afterCreate(connection, done);
-
-    expect(connection.query).not.toHaveBeenCalled();
-    expect(done).toHaveBeenCalledExactlyOnceWith(expect.any(Error), connection);
-  });
-
-  it('leaves connections alone on shutdown when the pool was created without a shutdown signal', () => {
-    const { poolConfig } = createPool();
-    const connection = createConnection();
-
-    poolConfig.afterCreate(connection, vi.fn());
-
-    expect(connection.once).not.toHaveBeenCalled();
   });
 });

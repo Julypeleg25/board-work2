@@ -14,7 +14,6 @@ export const formatWebSocketGraphQLError = (error: GraphQLError): GraphQLError =
         source: error.source,
         positions: error.positions,
         path: error.path,
-        originalError: error.originalError,
         extensions: INTERNAL_ERROR_EXTENSIONS,
       })
     : error;

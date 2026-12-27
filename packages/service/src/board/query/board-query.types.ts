@@ -1,4 +1,4 @@
-import type { GroupOption, BoardGroup } from '@herd/contract';
+import type { BoardGroup } from '@herd/contract';
 import type { GROUP_KEY_COLUMN_PREFIX, FULL_GROUP_COUNT_COLUMN_PREFIX } from './board-query.constants';
 
 export type BoardQueryKind = 'board' | 'count' | 'filter_options';
@@ -34,11 +34,6 @@ export interface BoardRowsResult {
 
 export interface BoardRowsQueryResult {
   readonly rows: readonly [BoardRowsResult];
-}
-
-export interface BuildBoardTreeInput extends BoardRowsResult {
-  readonly limit: number;
-  readonly groupBy: readonly GroupOption[];
 }
 
 export interface BoardGroupBuildState extends Omit<BoardGroup, 'childIds' | 'eagleIds'> {

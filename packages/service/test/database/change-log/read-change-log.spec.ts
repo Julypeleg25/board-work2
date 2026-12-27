@@ -30,7 +30,7 @@ describe('readChangeLog', () => {
 
     const result = await readChangeLog(transaction);
 
-    expect(result.changes.map((change) => change.entityId)).toEqual(['101', '102']);
+    expect(result.changes.map((change) => change.changedId)).toEqual(['101', '102']);
     expect(result.nextCursor).toEqual(cursor('10', '1', '2'));
     expect(raw.mock.calls[1][1]).toEqual(['10']);
   });
@@ -44,7 +44,7 @@ describe('readChangeLog', () => {
     const result = await readChangeLog(transaction, cursor('10'));
 
     expect(raw.mock.calls[1][1]).toEqual(['10']);
-    expect(result.changes.map((change) => change.entityId)).toEqual(['101', '102', '103']);
+    expect(result.changes.map((change) => change.changedId)).toEqual(['101', '102', '103']);
     expect(result.nextCursor).toEqual(cursor('12', '1', '2', '3'));
   });
 
@@ -56,7 +56,7 @@ describe('readChangeLog', () => {
 
     const result = await readChangeLog(transaction, cursor('10', '1'));
 
-    expect(result.changes.map((change) => change.entityId)).toEqual(['102']);
+    expect(result.changes.map((change) => change.changedId)).toEqual(['102']);
     expect(result.nextCursor).toEqual(cursor('10', '1', '2'));
   });
 

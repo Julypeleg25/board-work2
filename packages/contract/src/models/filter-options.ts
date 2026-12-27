@@ -2,7 +2,7 @@ import type { SelectionQuery } from './board-query';
 
 export type FilterOptionsQuery = SelectionQuery;
 
-export interface IdName {
+interface IdName {
   id: string;
   name: string | null;
 }

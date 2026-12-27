@@ -32,10 +32,9 @@ export class EagleSyncQueueMonitor {
     while (!this.shutdownSignal.aborted) {
       await this.updateSyncQueueStats();
 
-      await delay(SYNC_QUEUE_STATS_INTERVAL_MS, undefined, {
-        signal: this.shutdownSignal,
-        ref: false,
-      }).catch(() => undefined);
+      await delay(SYNC_QUEUE_STATS_INTERVAL_MS, undefined, { signal: this.shutdownSignal }).catch(
+        () => undefined,
+      );
     }
   }
 

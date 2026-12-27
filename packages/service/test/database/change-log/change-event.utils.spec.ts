@@ -26,7 +26,7 @@ describe('toChangeEvent', () => {
   it('maps a change-log row to a change event', () => {
     expect(toChangeEvent(createRow())).toEqual({
       kind: CHANGE_KIND.EAGLE,
-      entityId: '101',
+      changedId: '101',
       changeKeys: ['eagle:101', 'fox:301'],
       queryImpact: 3,
       changedFields: ['fox_id'],
@@ -40,8 +40,8 @@ describe('toChangeEvent', () => {
     }
   });
 
-  it('refuses a kind the service does not know, so a newer database cannot be silently misread', () => {
-    expect(() => toChangeEvent(createRow({ kind: 9 }))).toThrow('Unknown database change kind: 9');
+  it('passes on a kind the service does not know, so a newer database does not stop change polling', () => {
+    expect(toChangeEvent(createRow({ kind: 9 })).kind).toBe(9);
   });
 });
 

@@ -82,7 +82,7 @@ describe('SharedQuery', () => {
       expect(pendingFetches).toHaveLength(1);
       expect(firstListener).toHaveBeenCalledWith('result');
       expect(secondListener).toHaveBeenCalledWith('result');
-      expect(sharedQuery.resultListenerCount).toBe(2);
+      expect(sharedQuery.getResultListenerCount()).toBe(2);
     });
 
     it('gives a later listener the latest result immediately, without fetching again', async () => {
@@ -285,7 +285,7 @@ describe('SharedQuery', () => {
       removeFirstListener();
 
       expect(onDisposed).not.toHaveBeenCalled();
-      expect(sharedQuery.resultListenerCount).toBe(1);
+      expect(sharedQuery.getResultListenerCount()).toBe(1);
     });
 
     it('disposes and cancels the in-flight fetch when the last listener leaves', async () => {
@@ -315,7 +315,7 @@ describe('SharedQuery', () => {
       removeFirstListener();
 
       expect(onDisposed).not.toHaveBeenCalled();
-      expect(sharedQuery.resultListenerCount).toBe(1);
+      expect(sharedQuery.getResultListenerCount()).toBe(1);
     });
 
     it('cancels a waiting retry and never fetches again after disposal', async () => {

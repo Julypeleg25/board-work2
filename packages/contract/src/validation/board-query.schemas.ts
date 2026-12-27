@@ -33,6 +33,12 @@ const text = (name: string) =>
 const valueList = <ItemSchema extends zod.ZodType>(itemSchema: ItemSchema) => zod.array(itemSchema).nullish();
 const textList = (name: string) => valueList(text(`filters.${name} has a value that`));
 const nullableTextList = (name: string) => valueList(text(`filters.${name} has a value that`).nullable());
+const searchText = (name: string) =>
+  text(`filters.${name}`)
+    .nullish()
+    .transform((searchedText) => searchedText || undefined);
+const searchTextList = (name: string) =>
+  textList(name).transform((searchedTexts) => searchedTexts?.filter((searchedText) => searchedText !== ''));
 
 const normalizeOptionalFields = <Value extends object>(value: Value) => {
   const normalized: { [Field in keyof Value]?: NonNullable<Value[Field]> } = {};
@@ -115,8 +121,8 @@ export const filtersSchema = zod
           (value.length === 2 && value.every((time) => ISO_WITH_OFFSET.test(time))),
         "filters.latestEventAt must be ['true'], ['false'] or two ISO times with an offset",
       ),
-    remark: text('filters.remark').nullish(),
-    clan: text('filters.clan').nullish(),
+    remark: searchText('remark'),
+    clan: searchText('clan'),
     policy: zod.boolean().nullish(),
     hornet: valueList(idSchema),
     approvalA: nullableTextList('approvalA'),
@@ -135,7 +141,7 @@ export const filtersSchema = zod
         `filters.polygons has more than ${LIMITS.maxPolygonCorners} corners`,
       ),
     onlyExistingSites: zod.boolean().nullish(),
-    mooseCodes: textList('mooseCodes'),
+    mooseCodes: searchTextList('mooseCodes'),
     hasPartner: zod.boolean().nullish(),
     isPrevented: valueList(zod.enum(BlockedState)),
     wolfFilter: valueList(idSchema),

@@ -188,7 +188,7 @@ describe('EagleLookupResolver', () => {
   const createResolver = () => {
     const { fetchQueryResult, databaseQueryFetcher } = createDatabaseQueryFetcher();
     const eagleSearchRepository = {
-      findEagleIdsBySelection: vi.fn().mockResolvedValue(['101']),
+      fetchEagleIdsBySelection: vi.fn().mockResolvedValue(['101']),
     };
     const planningNamesRepository = { fetchEaglePlanningNames: vi.fn().mockResolvedValue({ wolfNames: [] }) };
     const resolver = new EagleLookupResolver(
@@ -207,7 +207,7 @@ describe('EagleLookupResolver', () => {
     await expect(resolver.fetchBankEagleIds({ herdMode, foxIds: ['f1'], owlIds: null })).resolves.toEqual([
       '101',
     ]);
-    expect(eagleSearchRepository.findEagleIdsBySelection).toHaveBeenCalledWith(
+    expect(eagleSearchRepository.fetchEagleIdsBySelection).toHaveBeenCalledWith(
       { foxIds: ['f1'] },
       TRANSACTION,
     );

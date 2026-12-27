@@ -1,5 +1,6 @@
 import { ROOT_GROUP_ID, type BoardResult, type GroupOption } from '@herd/contract';
-import type { BoardGroupBuildState, BuildBoardTreeInput } from './board-query.types';
+import { MAX_BOARD_RESULT_ITEMS } from './board-query.constants';
+import type { BoardGroupBuildState, BoardRowsResult } from './board-query.types';
 import { getFullGroupCountColumnName, getGroupKeyColumnName } from './board-query.utils';
 
 type GroupsById = Record<string, BoardGroupBuildState>;
@@ -38,7 +39,10 @@ const addGroup = (
   return newGroup;
 };
 
-export const buildBoardTree = ({ total, limit, groupBy, rows }: BuildBoardTreeInput): BoardResult => {
+export const buildBoardTree = (
+  { total, rows }: BoardRowsResult,
+  groupBy: readonly GroupOption[],
+): BoardResult => {
   const groupColumns = groupBy.map((option, depth) => ({
     option,
     depth,
@@ -79,7 +83,7 @@ export const buildBoardTree = ({ total, limit, groupBy, rows }: BuildBoardTreeIn
 
   return {
     total,
-    limit,
+    limit: MAX_BOARD_RESULT_ITEMS,
     truncated: total > rows.length,
     eagleIds: ungroupedEagleIds,
     rootGroupIds,

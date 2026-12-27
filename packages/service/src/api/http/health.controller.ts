@@ -14,12 +14,12 @@ export class HealthController {
   ) {}
 
   @Get('liveness')
-  checkLiveness(): HealthCheckResponse {
+  getLiveness(): HealthCheckResponse {
     return { status: 'ok' };
   }
 
   @Get('readiness')
-  checkReadiness(): HealthCheckResponse {
+  getReadiness(): HealthCheckResponse {
     if (this.shutdownSignal.aborted) {
       throw new ServiceUnavailableException('Service is shutting down');
     }

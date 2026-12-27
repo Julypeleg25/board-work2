@@ -1,19 +1,17 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Knex } from 'knex';
+import { withDatabaseConnection } from '../database-connection.utils';
 import { DATABASE_CHANGE_MONITOR_POOL } from '../database.tokens';
 import { SERVICE_SHUTDOWN_SIGNAL } from '../../common/shutdown.tokens';
+import { FAILED_FETCH_RETRY_DELAY_MS } from '../../common/fetch-retry.constants';
 import { getErrorInfo } from '../../common/logging/error-info.utils';
 import {
   databaseChangeCountMetric,
   databaseChangePollCountMetric,
   databaseChangePollDurationMetric,
 } from '../../common/metrics/metrics';
-import {
-  CHANGE_POLL_STATUS,
-  POLL_INTERVAL_MS,
-  POLL_RETRY_DELAY_MS,
-} from './database-change-monitor.constants';
+import { CHANGE_POLL_STATUS, POLL_INTERVAL_MS } from './database-change-monitor.constants';
 import type { DatabaseChangeMonitorListeners } from './database-change-monitor.types';
 import { readChangeLog } from './read-change-log';
 import type { ChangeLogCursor } from './read-change-log.types';
@@ -39,7 +37,7 @@ export class DatabaseChangeMonitor {
   }
 
   getIsChangePollingAvailable(): boolean {
-    return this.isPollingAvailable;
+    return this.isPollingAvailable && !this.shutdownSignal.aborted;
   }
 
   getIsReady(): boolean {
@@ -60,11 +58,11 @@ export class DatabaseChangeMonitor {
         this.updatePollingAvailability(false);
         logger.error({
           message: 'Database change polling failed',
-          retryDelayMs: POLL_RETRY_DELAY_MS,
+          retryDelayMs: FAILED_FETCH_RETRY_DELAY_MS,
           error: getErrorInfo(error),
         });
         databaseChangePollCountMetric.inc({ status: CHANGE_POLL_STATUS.FAILED });
-        pollDelayMs = POLL_RETRY_DELAY_MS;
+        pollDelayMs = FAILED_FETCH_RETRY_DELAY_MS;
       } finally {
         finishPollTimer();
       }
@@ -74,13 +72,19 @@ export class DatabaseChangeMonitor {
   }
 
   private async pollChanges(): Promise<void> {
-    const { changes, nextCursor } = await this.changeMonitorDatabasePool.transaction(
-      (transaction) => readChangeLog(transaction, this.cursor),
-      { isolationLevel: 'repeatable read', readOnly: true },
+    const { changes, nextCursor } = await withDatabaseConnection(
+      this.changeMonitorDatabasePool,
+      this.shutdownSignal,
+      (connection) =>
+        this.changeMonitorDatabasePool.transaction((transaction) => readChangeLog(transaction, this.cursor), {
+          isolationLevel: 'repeatable read',
+          readOnly: true,
+          connection,
+        }),
     );
 
     if (changes.length > 0) {
-      this.listeners.onDatabaseChanges({ changes });
+      this.listeners.onDatabaseChanges(changes);
 
       databaseChangeCountMetric.inc(changes.length);
     }

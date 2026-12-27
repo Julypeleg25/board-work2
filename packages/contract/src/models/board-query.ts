@@ -8,7 +8,7 @@ import type {
   sortSchema,
 } from '../validation/board-query.schemas';
 
-export type QueryWithReadonlyLists<Value> = Value extends readonly (infer Item)[]
+type QueryWithReadonlyLists<Value> = Value extends readonly (infer Item)[]
   ? readonly QueryWithReadonlyLists<Item>[]
   : Value extends object
     ? { [Field in keyof Value]: QueryWithReadonlyLists<Value[Field]> }

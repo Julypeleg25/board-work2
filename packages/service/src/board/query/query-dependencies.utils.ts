@@ -20,7 +20,7 @@ import {
 } from './query-dependencies.constants';
 import type { FlatField, QueryDependencies } from './query-dependencies.types';
 
-export const getSelectionDependencyFields = (selection: Selection): Set<FlatField> => {
+const getSelectionDependencyFields = (selection: Selection): Set<FlatField> => {
   const selectionFields = new Set<FlatField>([FLAT_FIELD.EAGLE_ID]);
   const selectsPresets = Boolean(selection.presetIds?.length);
 
@@ -99,10 +99,12 @@ export const getBoardDependencies = (query: BoardQuery): QueryDependencies => {
   const selectedLabelKeys = new Set<string>();
 
   if (query.groupBy.includes(GroupOption.WOLF)) {
-    for (const wolfId of wolfIds ?? []) selectedLabelKeys.add(toSelectionKey(SELECTION_KEY_PREFIX.WOLF, wolfId));
+    for (const wolfId of wolfIds ?? [])
+      selectedLabelKeys.add(toSelectionKey(SELECTION_KEY_PREFIX.WOLF, wolfId));
   }
   if (query.groupBy.includes(GroupOption.HAWK)) {
-    for (const hawkId of hawkIds ?? []) selectedLabelKeys.add(toSelectionKey(SELECTION_KEY_PREFIX.HAWK, hawkId));
+    for (const hawkId of hawkIds ?? [])
+      selectedLabelKeys.add(toSelectionKey(SELECTION_KEY_PREFIX.HAWK, hawkId));
   }
 
   return { flatFields: boardFields, selectedLabelKeys, isFilterOptionsQuery: false };
@@ -126,6 +128,8 @@ export const isQueryAffectedByChange = (
       );
     case CHANGE_KIND.FINDER_SELECTION:
       return isImpactedByChange(QUERY_IMPACT.BOARD, change);
+    default:
+      return false;
   }
 };
 

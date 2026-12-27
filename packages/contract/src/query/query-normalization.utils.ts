@@ -83,7 +83,7 @@ const normalizePolygonPoint = (point: PolygonPoint): PolygonPoint => {
 
 const TYPE_ORDER = ['object', 'boolean', 'number', 'string'];
 
-export type SortableScalar = null | boolean | number | string;
+type SortableScalar = null | boolean | number | string;
 
 export const compareValues = (left: SortableScalar, right: SortableScalar): number => {
   const typeA = TYPE_ORDER.indexOf(typeof left);

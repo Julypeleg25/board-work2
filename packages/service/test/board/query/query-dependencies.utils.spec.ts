@@ -1,4 +1,4 @@
-import { GroupOption, SortDirection, SortOption } from '@herd/contract';
+import { GroupOption, SortDirection, SortOption, type Selection } from '@herd/contract';
 import { describe, expect, it } from 'vitest';
 import { FLAT_FIELD, LABEL_SOURCE_TABLE } from '../../../src/board/query/query-dependencies.constants';
 import {
@@ -6,17 +6,20 @@ import {
   getCountDependencies,
   getFilterOptionsDependencies,
   getGroupFields,
-  getSelectionDependencyFields,
   isQueryAffectedByChange,
 } from '../../../src/board/query/query-dependencies.utils';
 import { CHANGE_KIND, QUERY_IMPACT } from '../../../src/database/change-log/change-event.constants';
+import type { ChangeKind } from '../../../src/database/change-log/change-event.types';
 import { createBoardQuery, createChange, createCountQuery } from '../../helpers/test-data';
 
-describe('getSelectionDependencyFields', () => {
-  it('always depends on the eagle id and adds the column behind every selected field', () => {
-    expect(getSelectionDependencyFields({})).toEqual(new Set([FLAT_FIELD.EAGLE_ID]));
+describe('selection columns of a query', () => {
+  const getSelectionFields = (selection: Selection) =>
+    getCountDependencies(createCountQuery({ selection })).flatFields;
+
+  it('always depends on the eagle id and the moose id and adds the column behind every selected field', () => {
+    expect(getSelectionFields({})).toEqual(new Set([FLAT_FIELD.EAGLE_ID, FLAT_FIELD.MOOSE_ID]));
     expect(
-      getSelectionDependencyFields({
+      getSelectionFields({
         foxIds: ['f'],
         owlIds: ['o'],
         boarIds: ['b'],
@@ -28,6 +31,7 @@ describe('getSelectionDependencyFields', () => {
     ).toEqual(
       new Set([
         FLAT_FIELD.EAGLE_ID,
+        FLAT_FIELD.MOOSE_ID,
         FLAT_FIELD.FOX_ID,
         FLAT_FIELD.FOX_OWL_ID,
         FLAT_FIELD.FOX_BOAR_ID,
@@ -40,13 +44,21 @@ describe('getSelectionDependencyFields', () => {
   });
 
   it('depends on fox, owl and boar columns for a preset, because a preset expands to those', () => {
-    expect(getSelectionDependencyFields({ presetIds: ['p'] })).toEqual(
-      new Set([FLAT_FIELD.EAGLE_ID, FLAT_FIELD.FOX_ID, FLAT_FIELD.FOX_OWL_ID, FLAT_FIELD.FOX_BOAR_ID]),
+    expect(getSelectionFields({ presetIds: ['p'] })).toEqual(
+      new Set([
+        FLAT_FIELD.EAGLE_ID,
+        FLAT_FIELD.MOOSE_ID,
+        FLAT_FIELD.FOX_ID,
+        FLAT_FIELD.FOX_OWL_ID,
+        FLAT_FIELD.FOX_BOAR_ID,
+      ]),
     );
   });
 
   it('ignores empty id lists', () => {
-    expect(getSelectionDependencyFields({ foxIds: [], wolfIds: [] })).toEqual(new Set([FLAT_FIELD.EAGLE_ID]));
+    expect(getSelectionFields({ foxIds: [], wolfIds: [] })).toEqual(
+      new Set([FLAT_FIELD.EAGLE_ID, FLAT_FIELD.MOOSE_ID]),
+    );
   });
 });
 
@@ -150,6 +162,12 @@ describe('getBoardDependencies', () => {
 });
 
 describe('isQueryAffectedByChange', () => {
+  it('is not affected by a change of a kind the service does not know', () => {
+    const change = createChange({ kind: 9 as ChangeKind });
+
+    expect(isQueryAffectedByChange(change, getCountDependencies(createCountQuery()))).toBe(false);
+  });
+
   const countDependencies = getCountDependencies(createCountQuery({ filters: { fang: ['bite'] } }));
   const filterOptionsDependencies = getFilterOptionsDependencies({ foxIds: ['f'] });
 

@@ -60,13 +60,13 @@ export const registerEaglesMetrics = (
     'eagles_bff_entity_version_streams',
     'Open entity-version streams on this process.',
     [],
-    (recordValue) => recordValue({}, entityVersionSubscriptions.openStreamCount),
+    (recordValue) => recordValue({}, entityVersionSubscriptions.getOpenStreamCount()),
   );
   registerGaugeWithCollector(
     'eagles_bff_entity_version_subscriptions',
     'Watched entity-to-connection relationships on this process; an entity watched by two connections counts twice.',
     [],
-    (recordValue) => recordValue({}, entityVersionSubscriptions.entitySubscriptionCount),
+    (recordValue) => recordValue({}, entityVersionSubscriptions.getEntitySubscriptionCount()),
   );
   registerGaugeWithCollector(
     'eagles_bff_database_change_polling_available',

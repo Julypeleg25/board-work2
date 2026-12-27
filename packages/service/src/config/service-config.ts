@@ -18,7 +18,7 @@ export const loadServiceConfig = (): ServiceConfig => {
     port: settings.PORT,
     database: {
       url: settings.HERD_PG_URL,
-      poolMax: settings.HERD_PG_POOL_MAX,
+      maxConnections: settings.HERD_PG_POOL_MAX,
       acquireTimeoutMs: settings.HERD_PG_ACQUIRE_TIMEOUT_MS,
       statementTimeoutMs: settings.HERD_PG_STATEMENT_TIMEOUT_MS,
     },

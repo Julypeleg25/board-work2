@@ -1,6 +1,6 @@
 interface DatabaseConfig {
   readonly url: string;
-  readonly poolMax: number;
+  readonly maxConnections: number;
   readonly acquireTimeoutMs: number;
   readonly statementTimeoutMs: number;
 }

@@ -27,7 +27,7 @@ export class EagleLookupResolver {
     if (!hasSelectionFields(selection)) return [];
 
     return this.databaseQueryFetcher.fetchQueryResult('bank_eagle_ids', (transaction) =>
-      this.eagleSearchRepository.findEagleIdsBySelection(selection, transaction),
+      this.eagleSearchRepository.fetchEagleIdsBySelection(selection, transaction),
     );
   }
 

@@ -11,11 +11,10 @@ import {
   normalizeSelectionQuery,
   stringifyWithSortedKeys,
 } from '@herd/contract';
-import { Inject, Injectable } from '@nestjs/common';
-import { SERVICE_SHUTDOWN_SIGNAL } from '../../common/shutdown.tokens';
+import { Injectable } from '@nestjs/common';
 import { sharedQuerySelectionValueCountMetric } from '../../common/metrics/metrics';
 import { DatabaseChangeMonitor } from '../../database/change-log/database-change-monitor';
-import type { DatabaseChangeNotification } from '../../database/change-log/change-event.types';
+import type { ChangeEvent } from '../../database/change-log/change-event.types';
 import { BoardQueryFetcher } from '../query/board-query-fetcher';
 import type { BoardQueryKind } from '../query/board-query.types';
 import {
@@ -44,18 +43,16 @@ export class SharedQueryRegistry {
   constructor(
     private readonly boardQueryFetcher: BoardQueryFetcher,
     databaseChangeMonitor: DatabaseChangeMonitor,
-    @Inject(SERVICE_SHUTDOWN_SIGNAL) shutdownSignal: AbortSignal,
   ) {
     this.queryChangeNotifier = new QueryChangeNotifier();
     this.sharedQueryContext = {
       queryChangeNotifier: this.queryChangeNotifier,
-      isQueryFetchAllowed: () =>
-        !shutdownSignal.aborted && databaseChangeMonitor.getIsChangePollingAvailable(),
+      isQueryFetchAllowed: () => databaseChangeMonitor.getIsChangePollingAvailable(),
     };
   }
 
-  notifyAffectedQueries(notification: DatabaseChangeNotification): void {
-    this.queryChangeNotifier.notifyAffectedQueries(notification);
+  notifyAffectedQueries(changes: readonly ChangeEvent[]): void {
+    this.queryChangeNotifier.notifyAffectedQueries(changes);
   }
 
   resumePendingQueryFetches(): void {
@@ -72,7 +69,7 @@ export class SharedQueryRegistry {
     ): SharedQueryCounts => {
       let listenerCount = 0;
 
-      for (const query of queries.values()) listenerCount += query.resultListenerCount;
+      for (const query of queries.values()) listenerCount += query.getResultListenerCount();
 
       return { queryCount: queries.size, listenerCount };
     };

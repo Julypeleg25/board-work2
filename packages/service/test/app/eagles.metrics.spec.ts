@@ -35,7 +35,10 @@ describe('registerEaglesMetrics', () => {
           filter_options: { queryCount: 0, listenerCount: 0 },
         }),
       } as unknown as SharedQueryRegistry,
-      { openStreamCount: 2, entitySubscriptionCount: 9 } as unknown as EntityVersionSubscriptions,
+      {
+        getOpenStreamCount: () => 2,
+        getEntitySubscriptionCount: () => 9,
+      } as unknown as EntityVersionSubscriptions,
       { client: { pool: { numUsed: () => 5, numPendingAcquires: () => 1 } } } as unknown as Knex,
       { getSyncQueueStats: () => state.syncQueueStats } as unknown as EagleSyncQueueMonitor,
     );

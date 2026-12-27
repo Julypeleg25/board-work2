@@ -6,6 +6,6 @@ export const FETCH_EAGLE_PLANNING_NAMES_SQL = `SELECT
          FILTER (WHERE campaign_row.name IS NOT NULL), '{}') AS "campaignNames"
   FROM herd.eagle eagle_row
   JOIN herd.wolf wolf_row ON wolf_row."preyIds" @> ARRAY[eagle_row."featherCode"]::varchar[]
-  JOIN herd.hawk hawk_row ON hawk_row.id = ANY(wolf_row."hawkIds")
+  LEFT JOIN herd.hawk hawk_row ON hawk_row.id = ANY(wolf_row."hawkIds")
   LEFT JOIN herd.campaign campaign_row ON campaign_row.id = hawk_row."campaignId"
  WHERE eagle_row.id = ?`;

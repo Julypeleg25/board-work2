@@ -3,7 +3,7 @@ import type { Selection } from '@herd/contract';
 import type { ExpandedPresetSelection } from './board-query.types';
 import type { SqlParameterBinder } from '../../database/sql-parameters';
 
-const getSelectedIdsWithPresets = (
+export const getSelectedIdsWithPresets = (
   selectedIds: readonly string[] | undefined,
   presetSelectedIds: readonly string[],
 ): readonly string[] => {

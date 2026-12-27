@@ -38,11 +38,11 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
     return this.options.queryDependencies;
   }
 
-  get resultListenerCount(): number {
+  getResultListenerCount(): number {
     return this.resultListeners.size;
   }
 
-  private get isFetchRequired(): boolean {
+  private getIsFetchRequired(): boolean {
     return this.latestResult === undefined || this.invalidationCount !== this.fetchedInvalidationCount;
   }
 
@@ -83,7 +83,8 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
   }
 
   private fetchIfRequired(): void {
-    if (this.isDisposed || this.fetchAbortController || this.fetchRetryTimer || !this.isFetchRequired) return;
+    if (this.isDisposed || this.fetchAbortController || this.fetchRetryTimer || !this.getIsFetchRequired())
+      return;
     if (!this.context.isQueryFetchAllowed()) return;
 
     void this.fetchAndProcessResult();

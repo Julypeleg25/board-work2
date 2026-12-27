@@ -13,6 +13,8 @@ export const polygonCoordinatesToWkt = (corners: readonly PolygonPoint[]): strin
   return `POLYGON((${coordinates.join(', ')}))`;
 };
 
+const toContainsPattern = (searchedText: string): string => `%${searchedText.replace(/[\\%_]/g, '\\$&')}%`;
+
 const VALUE_FILTER_COLUMNS = [
   ['roleAndStep', 'eagle_row.role_and_step', 'text'],
   ['groveRankOptions', 'eagle_row.grove_rank', 'int'],
@@ -81,10 +83,10 @@ export const buildFilterConditions = (filters: Filters, sql: SqlParameterBinder)
     }
   }
   if (filters.remark !== undefined) {
-    filterConditions.push(`eagle_row.remark LIKE ${sql.bind(`%${filters.remark}%`)}`);
+    filterConditions.push(`eagle_row.remark LIKE ${sql.bind(toContainsPattern(filters.remark))}`);
   }
   if (filters.clan !== undefined) {
-    filterConditions.push(`eagle_row.clan LIKE ${sql.bind(`%${filters.clan}%`)}`);
+    filterConditions.push(`eagle_row.clan LIKE ${sql.bind(toContainsPattern(filters.clan))}`);
   }
   if (isTimeCriticalFilterActive(filters)) {
     filterConditions.push(`eagle_row.is_time_critical = ${sql.bind(filters.isTimeCritical)}`);
@@ -92,7 +94,7 @@ export const buildFilterConditions = (filters: Filters, sql: SqlParameterBinder)
 
   if (filters.mooseCodes?.length) {
     filterConditions.push(
-      `(${filters.mooseCodes.map((code) => `eagle_row.moose_code LIKE ${sql.bind(`%${code}%`)}`).join(' OR ')})`,
+      `(${filters.mooseCodes.map((code) => `eagle_row.moose_code LIKE ${sql.bind(toContainsPattern(code))}`).join(' OR ')})`,
     );
   }
 
@@ -100,7 +102,9 @@ export const buildFilterConditions = (filters: Filters, sql: SqlParameterBinder)
     filterConditions.push(`eagle_row.moose_has_partner = ${sql.bind(filters.hasPartner)}`);
   }
   if (filters.isPrevented?.length) {
-    const blockedConditions = filters.isPrevented.map((blockedState) => BLOCKED_STATE_CONDITIONS[blockedState]);
+    const blockedConditions = filters.isPrevented.map(
+      (blockedState) => BLOCKED_STATE_CONDITIONS[blockedState],
+    );
 
     filterConditions.push(`(eagle_row.moose_exists AND (${blockedConditions.join(' OR ')}))`);
   }

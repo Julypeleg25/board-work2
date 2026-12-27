@@ -11,7 +11,6 @@ import type { Knex } from 'knex';
 import { DatabaseQueryFetcher } from '../../database/database-query-fetcher/database-query-fetcher';
 import { FilterOptionsRepository } from '../filter-options/filter-options.repository';
 import { BoardQueryRepository } from './board-query.repository';
-import { MAX_BOARD_RESULT_ITEMS } from './board-query.constants';
 import type { BoardQueryFetchResult, BoardQueryKind, ExpandedPresetSelection } from './board-query.types';
 import { fetchPresetSelection } from './preset-selection';
 import { buildBoardTree } from './tree-assembler';
@@ -38,18 +37,11 @@ export class BoardQueryFetcher {
 
     return {
       ...fetchResult,
-      queryResult: buildBoardTree({
-        ...fetchResult.queryResult,
-        groupBy: query.groupBy,
-        limit: MAX_BOARD_RESULT_ITEMS,
-      }),
+      queryResult: buildBoardTree(fetchResult.queryResult, query.groupBy),
     };
   }
 
-  fetchBoardCount(
-    query: BoardCountQuery,
-    signal: AbortSignal,
-  ): Promise<BoardQueryFetchResult<number>> {
+  fetchBoardCount(query: BoardCountQuery, signal: AbortSignal): Promise<BoardQueryFetchResult<number>> {
     return this.fetchSelectionResult(
       'count',
       query.selection,
@@ -68,7 +60,11 @@ export class BoardQueryFetcher {
       query.selection,
       signal,
       (transaction, expandedPresetSelection) =>
-        this.filterOptionsRepository.fetchFilterOptions(query, transaction, expandedPresetSelection),
+        this.filterOptionsRepository.fetchFilterOptions(
+          query.selection,
+          transaction,
+          expandedPresetSelection,
+        ),
     );
   }
 

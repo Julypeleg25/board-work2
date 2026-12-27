@@ -9,7 +9,7 @@ import type { DatabaseChangeMonitorListeners } from '../../src/database/change-l
 import type { EagleSyncQueueMonitor } from '../../src/database/eagle-sync-queue/eagle-sync-queue-monitor';
 import type { EntityVersionSubscriptions } from '../../src/eagles/entities/entity-version-subscriptions';
 import { flushPromises } from '../helpers/mock-database';
-import { createChange, createNotification } from '../helpers/test-data';
+import { createChange } from '../helpers/test-data';
 
 vi.mock('../../src/app/eagles.metrics', () => ({ registerEaglesMetrics: vi.fn() }));
 
@@ -78,7 +78,7 @@ describe('EaglesLifecycle', () => {
   it('passes database changes to the shared queries and to the entity subscriptions', () => {
     const { lifecycle, databaseChangeMonitor, sharedQueryRegistry, entityVersionSubscriptions } =
       createLifecycle();
-    const notification = createNotification([createChange()]);
+    const notification = [createChange()];
     lifecycle.onApplicationBootstrap();
 
     databaseChangeMonitor.start.mock.calls[0][0].onDatabaseChanges(notification);

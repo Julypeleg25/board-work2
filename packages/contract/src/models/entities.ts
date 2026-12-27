@@ -1,5 +1,5 @@
-export type JsonValue = null | string | number | boolean | JsonValue[] | JsonObject;
-export interface JsonObject {
+type JsonValue = null | string | number | boolean | JsonValue[] | JsonObject;
+interface JsonObject {
   [key: string]: JsonValue;
 }
 

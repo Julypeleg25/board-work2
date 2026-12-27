@@ -24,7 +24,7 @@ describe('EagleSearchRepository', () => {
     const { raw, transaction } = createMockTransaction([{ id: '101' }, { id: '102' }]);
 
     await expect(
-      new EagleSearchRepository().findEagleIdsBySelection({ foxIds: ['f1'] }, transaction),
+      new EagleSearchRepository().fetchEagleIdsBySelection({ foxIds: ['f1'] }, transaction),
     ).resolves.toEqual(['101', '102']);
     expect(raw).toHaveBeenCalledTimes(1);
   });

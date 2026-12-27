@@ -48,7 +48,11 @@ describe('FilterOptionsRepository', () => {
     const statement = buildFilterOptionsStatement(query.selection, EMPTY_EXPANDED_PRESET_SELECTION);
 
     await expect(
-      new FilterOptionsRepository().fetchFilterOptions(query, transaction, EMPTY_EXPANDED_PRESET_SELECTION),
+      new FilterOptionsRepository().fetchFilterOptions(
+        query.selection,
+        transaction,
+        EMPTY_EXPANDED_PRESET_SELECTION,
+      ),
     ).resolves.toBe(filterOptions);
     expect(raw).toHaveBeenCalledWith(statement.sql, statement.bindings);
   });

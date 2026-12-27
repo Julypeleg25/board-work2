@@ -10,12 +10,7 @@ import {
 import { CHANGE_KIND, QUERY_IMPACT } from '../../../src/database/change-log/change-event.constants';
 import type { DatabaseChangeMonitor } from '../../../src/database/change-log/database-change-monitor';
 import { flushPromises } from '../../helpers/mock-database';
-import {
-  createBoardQuery,
-  createChange,
-  createCountQuery,
-  createNotification,
-} from '../../helpers/test-data';
+import { createBoardQuery, createChange, createCountQuery } from '../../helpers/test-data';
 
 const EMPTY_FILTER_OPTIONS = {
   otters: [],
@@ -56,14 +51,12 @@ const createRegistry = () => {
   const databaseChangeMonitor = {
     getIsChangePollingAvailable: () => state.isChangePollingAvailable,
   };
-  const shutdownController = new AbortController();
   const registry = new SharedQueryRegistry(
     boardQueryFetcher as unknown as BoardQueryFetcher,
     databaseChangeMonitor as unknown as DatabaseChangeMonitor,
-    shutdownController.signal,
   );
 
-  return { registry, boardQueryFetcher, shutdownController, state };
+  return { registry, boardQueryFetcher, state };
 };
 
 describe('shared query registry utils', () => {
@@ -159,9 +152,7 @@ describe('SharedQueryRegistry', () => {
       await flushPromises();
       state.boardCount = 3;
 
-      registry.notifyAffectedQueries(
-        createNotification([createChange({ changeKeys: ['eagle:101', 'fox:f1'] })]),
-      );
+      registry.notifyAffectedQueries([createChange({ changeKeys: ['eagle:101', 'fox:f1'] })]);
       await flushPromises();
 
       expect(boardQueryFetcher.fetchBoardCount).toHaveBeenCalledTimes(3);
@@ -175,16 +166,14 @@ describe('SharedQueryRegistry', () => {
       registry.subscribeToBoardCount(createCountQuery(), vi.fn());
       await flushPromises();
 
-      registry.notifyAffectedQueries(
-        createNotification([
-          createChange({
-            kind: CHANGE_KIND.SOURCE_ROW,
-            changeKeys: ['options:*'],
-            queryImpact: QUERY_IMPACT.FILTER_OPTIONS,
-            sourceTable: 'otter',
-          }),
-        ]),
-      );
+      registry.notifyAffectedQueries([
+        createChange({
+          kind: CHANGE_KIND.SOURCE_ROW,
+          changeKeys: ['options:*'],
+          queryImpact: QUERY_IMPACT.FILTER_OPTIONS,
+          sourceTable: 'otter',
+        }),
+      ]);
       await flushPromises();
 
       expect(boardQueryFetcher.fetchFilterOptions).toHaveBeenCalledTimes(2);
@@ -198,7 +187,7 @@ describe('SharedQueryRegistry', () => {
       await flushPromises();
       const fetchCountAfterSetup = boardQueryFetcher.fetchBoardCount.mock.calls.length;
 
-      registry.notifyAffectedQueries(createNotification([createChange({ changeKeys: ['fox:f9'] })]));
+      registry.notifyAffectedQueries([createChange({ changeKeys: ['fox:f9'] })]);
       await flushPromises();
 
       expect(boardQueryFetcher.fetchBoardCount.mock.calls.length).toBe(fetchCountAfterSetup + 1);
@@ -210,7 +199,7 @@ describe('SharedQueryRegistry', () => {
       await flushPromises();
 
       unsubscribe();
-      registry.notifyAffectedQueries(createNotification([createChange({ changeKeys: ['fox:fox-1'] })]));
+      registry.notifyAffectedQueries([createChange({ changeKeys: ['fox:fox-1'] })]);
       await flushPromises();
 
       expect(boardQueryFetcher.fetchBoardCount).toHaveBeenCalledTimes(1);
@@ -233,17 +222,6 @@ describe('SharedQueryRegistry', () => {
 
       expect(boardQueryFetcher.fetchBoardCount).toHaveBeenCalledTimes(1);
       expect(boardQueryFetcher.fetchFilterOptions).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not start fetches once shutdown has begun', async () => {
-      const { registry, boardQueryFetcher, shutdownController } = createRegistry();
-      shutdownController.abort();
-
-      registry.subscribeToBoardCount(createCountQuery(), vi.fn());
-      registry.resumePendingQueryFetches();
-      await flushPromises();
-
-      expect(boardQueryFetcher.fetchBoardCount).not.toHaveBeenCalled();
     });
 
     it('disposes every query on shutdown and cancels their in-flight fetches', () => {

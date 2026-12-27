@@ -25,7 +25,7 @@ describe('loadServiceConfig', () => {
       port: 3000,
       database: {
         url: READ_URL,
-        poolMax: 8,
+        maxConnections: 8,
         acquireTimeoutMs: 10_000,
         statementTimeoutMs: 30_000,
       },
@@ -43,7 +43,7 @@ describe('loadServiceConfig', () => {
 
     expect(config.port).toBe(8080);
     expect(config.database).toMatchObject({
-      poolMax: 20,
+      maxConnections: 20,
       statementTimeoutMs: 5000,
       acquireTimeoutMs: 1500,
     });

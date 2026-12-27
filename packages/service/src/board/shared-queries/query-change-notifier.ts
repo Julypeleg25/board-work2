@@ -1,7 +1,7 @@
 import { isQueryAffectedByChange } from '../query/query-dependencies.utils';
 import { QUERY_IMPACT } from '../../database/change-log/change-event.constants';
 import { isImpactedByChange } from '../../database/change-log/change-event.utils';
-import type { DatabaseChangeNotification } from '../../database/change-log/change-event.types';
+import type { ChangeEvent } from '../../database/change-log/change-event.types';
 import type { ChangeNotifiedQuery } from './query-change-notifier.types';
 
 export class QueryChangeNotifier {
@@ -53,12 +53,12 @@ export class QueryChangeNotifier {
     return hasNewDependencyKeys;
   }
 
-  notifyAffectedQueries(notification: DatabaseChangeNotification): void {
+  notifyAffectedQueries(changes: readonly ChangeEvent[]): void {
     this.changeNotificationCount += 1;
 
     const affectedQueries = new Set<ChangeNotifiedQuery>();
 
-    for (const change of notification.changes) {
+    for (const change of changes) {
       if (!isImpactedByChange(QUERY_IMPACT.BOARD | QUERY_IMPACT.FILTER_OPTIONS, change)) continue;
 
       for (const changeKey of change.changeKeys) {

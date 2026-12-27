@@ -157,13 +157,13 @@ describe('standalone SQL consumers against authoritative local DDL', () => {
       );
       expect(board.rows.map(({ id }) => id)).toEqual(['103']);
       const options = await new FilterOptionsRepository().fetchFilterOptions(
-        query({ selection: { wolfIds: ['701'] } }),
+        { wolfIds: ['701'] },
         transaction,
         presets,
       );
       expect(options.wolves).toContainEqual({ id: '701', name: 'Pack A' });
       const search = new EagleSearchRepository();
-      expect((await search.findEagleIdsBySelection(selection, transaction)).sort()).toEqual(['103']);
+      expect((await search.fetchEagleIdsBySelection(selection, transaction)).sort()).toEqual(['103']);
       expect(await new EaglePlanningNamesRepository().fetchEaglePlanningNames('101', transaction)).toEqual({
         wolfNames: ['Pack A'],
         hawkNames: ['Hawk One'],

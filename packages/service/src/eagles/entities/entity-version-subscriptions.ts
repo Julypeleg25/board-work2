@@ -7,7 +7,7 @@ import { DatabaseQueryFetcher } from '../../database/database-query-fetcher/data
 import { EagleEntityRepository } from './eagle-entity.repository';
 import { CHANGE_KIND, QUERY_IMPACT } from '../../database/change-log/change-event.constants';
 import { isImpactedByChange } from '../../database/change-log/change-event.utils';
-import type { DatabaseChangeNotification } from '../../database/change-log/change-event.types';
+import type { ChangeEvent } from '../../database/change-log/change-event.types';
 import { ALL_ENTITIES_KEY } from './entity-version-subscriptions.constants';
 import { EntityVersionFetcher } from './entity-version-fetcher';
 import type {
@@ -35,11 +35,11 @@ export class EntityVersionSubscriptions {
     );
   }
 
-  get openStreamCount(): number {
+  getOpenStreamCount(): number {
     return this.subscribersBySocket.size;
   }
 
-  get entitySubscriptionCount(): number {
+  getEntitySubscriptionCount(): number {
     let count = 0;
 
     for (const subscriber of this.subscribersBySocket.values()) {
@@ -97,10 +97,10 @@ export class EntityVersionSubscriptions {
     return subscriber.currentVersionsByEntityId.size;
   }
 
-  onDatabaseChanges(notification: DatabaseChangeNotification): void {
+  onDatabaseChanges(changes: readonly ChangeEvent[]): void {
     const changedEntityIds = new Set<string>();
 
-    for (const change of notification.changes) {
+    for (const change of changes) {
       if (!isImpactedByChange(QUERY_IMPACT.ENTITY_DATA, change)) continue;
 
       if (change.kind === CHANGE_KIND.SOURCE_ROW && change.changeKeys.includes(ALL_ENTITIES_KEY)) {
@@ -109,8 +109,8 @@ export class EntityVersionSubscriptions {
         return;
       }
 
-      if (change.kind === CHANGE_KIND.EAGLE && this.subscribersByEntityId.has(change.entityId)) {
-        changedEntityIds.add(change.entityId);
+      if (change.kind === CHANGE_KIND.EAGLE && this.subscribersByEntityId.has(change.changedId)) {
+        changedEntityIds.add(change.changedId);
       }
     }
 

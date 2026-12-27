@@ -19,7 +19,7 @@ describe('HealthController', () => {
       const { controller, state } = createController();
       state.isChangeMonitorReady = false;
 
-      expect(controller.checkLiveness()).toEqual({ status: 'ok' });
+      expect(controller.getLiveness()).toEqual({ status: 'ok' });
     });
   });
 
@@ -27,21 +27,21 @@ describe('HealthController', () => {
     it('is ok when change monitoring is ready', () => {
       const { controller } = createController();
 
-      expect(controller.checkReadiness()).toEqual({ status: 'ok' });
+      expect(controller.getReadiness()).toEqual({ status: 'ok' });
     });
 
     it('fails until change monitoring is ready', () => {
       const { controller, state } = createController();
       state.isChangeMonitorReady = false;
 
-      expect(() => controller.checkReadiness()).toThrow('Database change monitoring is not ready');
+      expect(() => controller.getReadiness()).toThrow('Database change monitoring is not ready');
     });
 
     it('fails once shutdown has started, so no new traffic is routed here', () => {
       const { controller, serviceShutdownController } = createController();
       serviceShutdownController.abort();
 
-      expect(() => controller.checkReadiness()).toThrow('Service is shutting down');
+      expect(() => controller.getReadiness()).toThrow('Service is shutting down');
     });
   });
 });

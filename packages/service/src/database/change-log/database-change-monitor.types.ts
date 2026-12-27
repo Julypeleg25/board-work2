@@ -1,6 +1,6 @@
-import type { DatabaseChangeNotification } from './change-event.types';
+import type { ChangeEvent } from './change-event.types';
 
 export interface DatabaseChangeMonitorListeners {
-  readonly onDatabaseChanges: (notification: DatabaseChangeNotification) => void;
+  readonly onDatabaseChanges: (changes: readonly ChangeEvent[]) => void;
   readonly onResumeFetches: () => void;
 }

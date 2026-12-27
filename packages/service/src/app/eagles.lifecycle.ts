@@ -44,9 +44,9 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
     );
 
     const changePollingLoop = this.databaseChangeMonitor.start({
-      onDatabaseChanges: (notification) => {
-        this.sharedQueryRegistry.notifyAffectedQueries(notification);
-        this.entityVersionSubscriptions.onDatabaseChanges(notification);
+      onDatabaseChanges: (changes) => {
+        this.sharedQueryRegistry.notifyAffectedQueries(changes);
+        this.entityVersionSubscriptions.onDatabaseChanges(changes);
       },
       onResumeFetches: () => {
         this.sharedQueryRegistry.resumePendingQueryFetches();

@@ -107,7 +107,7 @@ input FiltersInput {
   isTimeCritical: Boolean
   "['true']: has a value; ['false']: has none; [from, to]: between"
   latestEventAt: [String!]
-  "LIKE '%text%', the text as given"
+  "Contains the text. % and _ are ordinary characters. An empty text is no filter."
   remark: String
   clan: String
   policy: Boolean
@@ -121,7 +121,7 @@ input FiltersInput {
   huntStatus: [String]
   polygons: [[PolygonPointInput!]!]
   onlyExistingSites: Boolean
-  "Moose code contains any of the texts (the board's search box)"
+  "Moose code contains any of the texts (the board's search box). Empty texts are ignored."
   mooseCodes: [String!]
   hasPartner: Boolean
   isPrevented: [BlockedState!]

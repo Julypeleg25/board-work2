@@ -90,6 +90,10 @@ describe('buildFilterConditions', () => {
     });
   });
 
+  it('searches for %, _ and backslash as ordinary characters', () => {
+    expect(build({ remark: '50%_a\\b' }).bindings).toEqual(['%50\\%\\_a\\\\b%']);
+  });
+
   it('applies the time-critical filter only together with a filter that activates it', () => {
     expect(build({ isTimeCritical: true }).conditions).toEqual([]);
     expect(build({ isTimeCritical: false, fang: ['bite'] })).toEqual({
