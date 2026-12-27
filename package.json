@@ -11,7 +11,7 @@
   ],
   "scripts": {
     "build": "tsc -b packages/contract packages/service packages/client && npm run check:query-metadata && node scripts/copy-assets.mjs && npm run build -w @herd/web",
-    "typecheck": "tsc -b packages/contract packages/service packages/client --pretty && npm run check:query-metadata",
+    "typecheck": "tsc -b packages/contract packages/service packages/client --pretty && tsc -p packages/service/tsconfig.test.json --pretty && npm run check:query-metadata",
     "check:query-metadata": "node tools/sql/verify-board-query-metadata.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -24,7 +24,6 @@
     "start:web": "npm run start -w @herd/web",
     "cluster:up": "node scripts/test-cluster.mjs up",
     "cluster:down": "node scripts/test-cluster.mjs down",
-    "test:cluster": "vitest run --config vitest.cluster.config.ts",
     "test:web": "npm run test -w @herd/web -- --watch=false",
     "db:install": "node scripts/database.mjs install",
     "db:seed": "node scripts/database.mjs seed",

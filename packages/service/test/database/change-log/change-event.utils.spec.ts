@@ -5,6 +5,7 @@ import type { ChangeLogRow } from '../../../src/database/change-log/change-log.q
 import { createChange } from '../../helpers/test-data';
 
 const createRow = (overrides: Partial<ChangeLogRow> = {}): ChangeLogRow => ({
+  sequence: '1',
   kind: CHANGE_KIND.EAGLE,
   eagle_id: '101',
   keys: ['eagle:101', 'fox:301'],

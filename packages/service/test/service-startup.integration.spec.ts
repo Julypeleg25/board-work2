@@ -14,7 +14,6 @@ function failedStart(port: string): Promise<{ code: number | null; output: strin
         ...process.env,
         PORT: port,
         HERD_PG_URL: process.env.HERD_PG_URL ?? 'postgres://postgres@127.0.0.1:55433/postgres',
-        HERD_PG_PRIMARY_URL: process.env.HERD_PG_URL ?? 'postgres://postgres@127.0.0.1:55433/postgres',
       },
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -40,22 +39,22 @@ function failedStart(port: string): Promise<{ code: number | null; output: strin
     });
   });
 }
-describe('Part 10 process bootstrap', () => {
+describe('service startup failure', () => {
   it('logs invalid configuration and exits nonzero without an unhandled rejection', async () => {
     const result = await failedStart('invalid');
     expect(result.code).toBe(1);
-    expect(result.output).toMatch(/operation: ['"]startup['"]/);
+    expect(result.output).toContain('Service startup failed');
     expect(result.output).not.toContain('UnhandledPromiseRejection');
   });
   it('cleans initialized resources and exits nonzero when its port is occupied', async () => {
     const server = createServer();
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) => server.listen(0, '0.0.0.0', resolve));
     try {
       const address = server.address();
       if (!address || typeof address === 'string') throw new Error('missing test port');
       const result = await failedStart(String(address.port));
       expect(result.code).toBe(1);
-      expect(result.output).toMatch(/operation: ['"]startup['"]/);
+      expect(result.output).toContain('Service startup failed');
       expect(result.output).toContain('EADDRINUSE');
     } finally {
       await new Promise<void>((resolve, reject) =>

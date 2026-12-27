@@ -1,7 +1,6 @@
-# herd-board for the load tests: 4 service pods behind a round-robin proxy. The service needs a primary and a
-# streaming standby and refuses one database for both routes, so this stack joins the network of a disposable
-# primary + standby pair. `npm run cluster:up` (scripts/test-cluster.sh) starts one on network herd-standalone-cluster-net:
-#   HERD_PG_PRIMARY_URL=postgres://postgres@herd-standalone-cluster-primary:5432/postgres \
+# herd-board for the load tests: 4 service pods behind a round-robin proxy. The service only reads, from a
+# streaming standby, so this stack joins the network of a disposable primary + standby pair.
+# `npm run cluster:up` (scripts/test-cluster.sh) starts one on network herd-standalone-cluster-net:
 #   HERD_PG_URL=postgres://postgres@herd-standalone-cluster-standby:5432/postgres \
 #   docker compose -f loadtest/deploy/docker-compose.yml up -d --build
 # Install the board SQL and load synthetic data on that primary first with npm run db:install and npm run db:seed.
@@ -24,9 +23,7 @@ services:
     environment:
       PORT: 3000
       NODE_OPTIONS: ${HERD_NODE_OPTIONS:---max-old-space-size=350}
-      # Read route: the standby. Primary route: change log, queue sync and visibility checks.
       HERD_PG_URL: ${HERD_PG_URL:?set HERD_PG_URL to the standby}
-      HERD_PG_PRIMARY_URL: ${HERD_PG_PRIMARY_URL:?set HERD_PG_PRIMARY_URL to the primary}
       HERD_PG_POOL_MAX: ${HERD_PG_POOL_MAX:-8}
       HERD_PG_STATEMENT_TIMEOUT_MS: ${HERD_PG_STATEMENT_TIMEOUT_MS:-60000}
       HERD_PG_ACQUIRE_TIMEOUT_MS: ${HERD_PG_ACQUIRE_TIMEOUT_MS:-60000}

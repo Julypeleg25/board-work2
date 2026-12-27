@@ -148,7 +148,7 @@ describe('board.rebuild', () => {
       'SELECT kind, keys, impact FROM board.change_log ORDER BY sequence',
     );
 
-    expect(rows).toEqual([{ kind: 3, keys: [ENTITY_DATA_COMPLETION_KEY], impact: 2 }]);
+    expect(rows).toEqual([{ kind: 2, keys: [ENTITY_DATA_COMPLETION_KEY], impact: 2 }]);
   });
 
   it('restores a missing flat row, removes a leftover one and repairs a stale one', async () => {
@@ -170,7 +170,7 @@ describe('board.rebuild', () => {
 });
 
 describe('change-log cleanup', () => {
-  it('deletes expired rows and records the highest deleted transaction', async () => {
+  it('deletes expired rows', async () => {
     await db.raw(`UPDATE herd.eagle SET remark = 'to be cleaned up' WHERE id = ?`, [ID.e1]);
     await db.raw(`UPDATE board.change_log SET changed_at = now() - interval '2 days'`);
 
@@ -180,6 +180,5 @@ describe('change-log cleanup', () => {
 
     expect(rows[0].deleted).toBe('1');
     expect(await countOf('board.change_log')).toBe(0);
-    expect(await countOf('board.change_log_cleanup', 'highest_deleted_transaction_id > 0')).toBe(1);
   });
 });

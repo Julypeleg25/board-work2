@@ -75,7 +75,7 @@ describe('standalone SQL consumers against authoritative local DDL', () => {
     const cases: [BoardQuery['filters'], string[]][] = [
       [{ huntStatus: ['NOT'] }, ['101']],
       [{ groveRankOptions: [3] }, ['101']],
-      [{ mooseCode: ['AB-100'] }, ['101']],
+      [{ mooseCodes: ['AB-100'] }, ['101']],
       [{ otterId: ['601'] }, ['101']],
       [{ isPrevented: ['BLOCKED'] }, ['101']],
       [{ isPrevented: ['NOT_BLOCKED'] }, ['102']],

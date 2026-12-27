@@ -2,11 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ChildProcess, spawn } from 'node:child_process';
 import { join } from 'node:path';
 import WebSocket from 'ws';
+import { MAX_REQUEST_SIZE_BYTES } from '../src/config/service-config.constants';
 import { createTestKnex, loadHerdFixture } from './fixtures/herd-fixture';
 
 const db = createTestKnex();
 const port = 3998;
-const maxBytes = 1024;
+const maxBytes = MAX_REQUEST_SIZE_BYTES;
 let service: ChildProcess | undefined;
 
 beforeAll(async () => {
@@ -15,12 +16,8 @@ beforeAll(async () => {
   service = spawn(process.execPath, [join(__dirname, '../dist/main.js')], {
     env: {
       ...process.env,
-      HOST: '127.0.0.1',
       PORT: String(port),
       HERD_PG_URL: url,
-      HERD_PG_PRIMARY_URL: url,
-      HERD_MAX_INBOUND_BYTES: String(maxBytes),
-      HERD_REPAIR_ENABLED: 'false',
     },
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -35,7 +32,7 @@ beforeAll(async () => {
     };
     const read = (chunk: Buffer) => {
       output += chunk.toString();
-      if (output.includes(`listening on 127.0.0.1:${port}`)) {
+      if (output.includes('Service is listening')) {
         clearTimeout(timeout);
         child.off('exit', failed);
         resolve();
@@ -62,7 +59,7 @@ afterAll(async () => {
   await db.destroy();
 });
 
-describe('Part 11 raw transport input admission', () => {
+describe('request size limit', () => {
   it('rejects an oversized WebSocket message before attempting GraphQL JSON parsing', async () => {
     const code = await new Promise<number>((resolve, reject) => {
       const socket = new WebSocket(`ws://127.0.0.1:${port}/graphql`, 'graphql-transport-ws');
