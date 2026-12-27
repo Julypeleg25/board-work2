@@ -25,5 +25,5 @@ export type SharedQueryChangeNotifier = Pick<
 
 export interface SharedQueryContext {
   readonly queryChangeNotifier: SharedQueryChangeNotifier;
-  isQueryFetchAllowed(): boolean;
+  getIsQueryFetchAllowed(): boolean;
 }

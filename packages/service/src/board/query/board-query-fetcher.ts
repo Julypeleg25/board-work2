@@ -11,6 +11,7 @@ import type { Knex } from 'knex';
 import { DatabaseQueryFetcher } from '../../database/database-query-fetcher/database-query-fetcher';
 import { FilterOptionsRepository } from '../filter-options/filter-options.repository';
 import { BoardQueryRepository } from './board-query.repository';
+import { BOARD_QUERY_KIND } from './board-query.constants';
 import type { BoardQueryFetchResult, BoardQueryKind, ExpandedPresetSelection } from './board-query.types';
 import { fetchPresetSelection } from './preset-selection';
 import { buildBoardTree } from './tree-assembler';
@@ -28,7 +29,7 @@ export class BoardQueryFetcher {
     signal: AbortSignal,
   ): Promise<BoardQueryFetchResult<BoardResult>> {
     const fetchResult = await this.fetchSelectionResult(
-      'board',
+      BOARD_QUERY_KIND.BOARD,
       query.selection,
       signal,
       (transaction, expandedPresetSelection) =>
@@ -43,7 +44,7 @@ export class BoardQueryFetcher {
 
   fetchBoardCount(query: BoardCountQuery, signal: AbortSignal): Promise<BoardQueryFetchResult<number>> {
     return this.fetchSelectionResult(
-      'count',
+      BOARD_QUERY_KIND.COUNT,
       query.selection,
       signal,
       (transaction, expandedPresetSelection) =>
@@ -56,7 +57,7 @@ export class BoardQueryFetcher {
     signal: AbortSignal,
   ): Promise<BoardQueryFetchResult<FilterOptions>> {
     return this.fetchSelectionResult(
-      'filter_options',
+      BOARD_QUERY_KIND.FILTER_OPTIONS,
       query.selection,
       signal,
       (transaction, expandedPresetSelection) =>

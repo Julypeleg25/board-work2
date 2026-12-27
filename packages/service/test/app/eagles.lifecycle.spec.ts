@@ -32,7 +32,6 @@ const createLifecycle = () => {
   const sharedQueryRegistry = {
     notifyAffectedQueries: vi.fn(),
     resumePendingQueryFetches: vi.fn(),
-    disposeAllQueries: vi.fn(),
   };
   const entityVersionSubscriptions = {
     onDatabaseChanges: vi.fn(),
@@ -106,14 +105,13 @@ describe('EaglesLifecycle', () => {
     expect(serviceShutdownController.signal.aborted).toBe(true);
   });
 
-  it('on shutdown, disposes the shared queries and waits for every component to stop', async () => {
-    const { lifecycle, stopped, sharedQueryRegistry } = createLifecycle();
+  it('on shutdown, waits for every component to stop', async () => {
+    const { lifecycle, stopped } = createLifecycle();
     let isShutdownComplete = false;
     lifecycle.onApplicationBootstrap();
     lifecycle.onModuleDestroy();
 
     void lifecycle.onApplicationShutdown().then(() => (isShutdownComplete = true));
-    expect(sharedQueryRegistry.disposeAllQueries).toHaveBeenCalledTimes(1);
 
     for (const component of Object.values(stopped)) {
       await flushPromises();

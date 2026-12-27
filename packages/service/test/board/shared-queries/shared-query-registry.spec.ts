@@ -219,21 +219,5 @@ describe('SharedQueryRegistry', () => {
       expect(boardQueryFetcher.fetchBoardCount).toHaveBeenCalledTimes(1);
       expect(boardQueryFetcher.fetchFilterOptions).toHaveBeenCalledTimes(1);
     });
-
-    it('disposes every query on shutdown and cancels their in-flight fetches', () => {
-      const { registry, boardQueryFetcher } = createRegistry();
-      boardQueryFetcher.fetchBoardCount.mockReturnValue(new Promise(() => undefined));
-      registry.subscribeToBoardCount(createCountQuery(), vi.fn());
-      registry.subscribeToBoardResults(createBoardQuery(), vi.fn());
-
-      registry.disposeAllQueries();
-
-      expect(boardQueryFetcher.fetchBoardCount.mock.calls[0][1].aborted).toBe(true);
-      expect(registry.getQueryAndListenerCounts()).toEqual({
-        board: { queryCount: 0, listenerCount: 0 },
-        count: { queryCount: 0, listenerCount: 0 },
-        filter_options: { queryCount: 0, listenerCount: 0 },
-      });
-    });
   });
 });

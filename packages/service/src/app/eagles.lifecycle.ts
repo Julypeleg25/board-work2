@@ -63,7 +63,6 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
 
   async onApplicationShutdown(): Promise<void> {
     const shutdownStartedAt = performance.now();
-    this.sharedQueryRegistry.disposeAllQueries();
 
     await Promise.all([...this.backgroundLoops, this.entityVersionSubscriptions.shutdown()]);
 

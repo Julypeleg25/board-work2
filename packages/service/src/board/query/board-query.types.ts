@@ -1,7 +1,11 @@
 import type { BoardGroup } from '@herd/contract';
-import type { GROUP_KEY_COLUMN_PREFIX, FULL_GROUP_COUNT_COLUMN_PREFIX } from './board-query.constants';
+import type {
+  BOARD_QUERY_KIND,
+  GROUP_KEY_COLUMN_PREFIX,
+  FULL_GROUP_COUNT_COLUMN_PREFIX,
+} from './board-query.constants';
 
-export type BoardQueryKind = 'board' | 'count' | 'filter_options';
+export type BoardQueryKind = (typeof BOARD_QUERY_KIND)[keyof typeof BOARD_QUERY_KIND];
 
 export interface ExpandedPresetSelection {
   readonly foxIds: readonly string[];

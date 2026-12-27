@@ -2,7 +2,7 @@ import { GroupOption } from '@herd/contract';
 import { describe, expect, it, vi } from 'vitest';
 import type { FilterOptionsRepository } from '../../../src/board/filter-options/filter-options.repository';
 import { BoardQueryFetcher } from '../../../src/board/query/board-query-fetcher';
-import { MAX_BOARD_RESULT_ITEMS } from '../../../src/board/query/board-query.constants';
+import { BOARD_QUERY_KIND, MAX_BOARD_RESULT_ITEMS } from '../../../src/board/query/board-query.constants';
 import type { BoardQueryRepository } from '../../../src/board/query/board-query.repository';
 import type { DatabaseQueryFetcher } from '../../../src/database/database-query-fetcher/database-query-fetcher';
 import type { DatabaseQueryCallback } from '../../../src/database/database-query-fetcher/database-query-fetcher.types';
@@ -42,7 +42,7 @@ describe('BoardQueryFetcher', () => {
     const fetchResult = await boardQueryFetcher.fetchBoardCount(createCountQuery(), signal);
 
     expect(fetchResult).toEqual({ queryResult: 7, expandedPresetSelection: undefined });
-    expect(fetchQueryResult).toHaveBeenCalledWith('count', expect.any(Function), signal);
+    expect(fetchQueryResult).toHaveBeenCalledWith(BOARD_QUERY_KIND.COUNT, expect.any(Function), signal);
   });
 
   it('builds the board tree from the fetched rows', async () => {
@@ -80,7 +80,7 @@ describe('BoardQueryFetcher', () => {
     );
 
     expect(fetchResult.queryResult).toBe(filterOptions);
-    expect(fetchQueryResult.mock.calls[0][0]).toBe('filter_options');
+    expect(fetchQueryResult.mock.calls[0][0]).toBe(BOARD_QUERY_KIND.FILTER_OPTIONS);
   });
 
   it('reports no expanded preset selection when the selection has no preset', async () => {

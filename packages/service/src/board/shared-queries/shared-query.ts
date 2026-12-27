@@ -42,10 +42,6 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
     return this.resultListeners.size;
   }
 
-  private getIsFetchRequired(): boolean {
-    return this.latestResult === undefined || this.invalidationCount !== this.fetchedInvalidationCount;
-  }
-
   addResultListener(listener: SharedQueryResultListener<TQueryResult>): () => void {
     this.resultListeners.add(listener);
 
@@ -82,10 +78,15 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
     if (this.resultListeners.delete(listener) && !this.resultListeners.size) this.dispose();
   }
 
+  private getIsFetchRequired(): boolean {
+    return this.latestResult === undefined || this.invalidationCount !== this.fetchedInvalidationCount;
+  }
+
   private fetchIfRequired(): void {
-    if (this.isDisposed || this.fetchAbortController || this.fetchRetryTimer || !this.getIsFetchRequired())
-      return;
-    if (!this.context.isQueryFetchAllowed()) return;
+    if (this.isDisposed) return;
+    if (this.fetchAbortController || this.fetchRetryTimer) return;
+    if (!this.getIsFetchRequired()) return;
+    if (!this.context.getIsQueryFetchAllowed()) return;
 
     void this.fetchAndProcessResult();
   }
@@ -110,7 +111,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
       this.fetchedInvalidationCount = invalidationCountAtFetchStart;
       this.onQueryResultFetched(fetchResult, changeNotificationCountAtFetchStart);
     } catch (error) {
-      if (abortController.signal.aborted || !this.context.isQueryFetchAllowed()) return;
+      if (abortController.signal.aborted || !this.context.getIsQueryFetchAllowed()) return;
 
       this.retryFailedFetchAfterDelay();
       logger.warn({
@@ -132,16 +133,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
     fetchResult: SharedQueryFetchResult<TQueryResult>,
     changeNotificationCountAtFetchStart: number,
   ): void {
-    const hasNewDependencyKeys =
-      fetchResult.dependencyKeys !== undefined &&
-      this.context.queryChangeNotifier.updateDependencyKeys(this, fetchResult.dependencyKeys);
-
-    if (
-      hasNewDependencyKeys &&
-      this.context.queryChangeNotifier.getChangeNotificationCount() !== changeNotificationCountAtFetchStart
-    ) {
-      this.markInvalidated();
-    }
+    this.invalidateResultOnNewDependencyKeys(fetchResult.dependencyKeys, changeNotificationCountAtFetchStart);
 
     const hasResultChanged =
       this.latestResult === undefined || !deepEqual(this.latestResult, fetchResult.queryResult);
@@ -152,6 +144,19 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
 
     this.latestResult = fetchResult.queryResult;
     for (const listener of this.resultListeners) listener(fetchResult.queryResult);
+  }
+
+  private invalidateResultOnNewDependencyKeys(
+    dependencyKeys: readonly string[] | undefined,
+    changeNotificationCountAtFetchStart: number,
+  ): void {
+    if (dependencyKeys === undefined) return;
+
+    const hasNewDependencyKeys = this.context.queryChangeNotifier.updateDependencyKeys(this, dependencyKeys);
+    const hasChangedDuringFetch =
+      this.context.queryChangeNotifier.getChangeNotificationCount() !== changeNotificationCountAtFetchStart;
+
+    if (hasNewDependencyKeys && hasChangedDuringFetch) this.markInvalidated();
   }
 
   private recordFetchMetrics(queryResult: TQueryResult, hasResultChanged: boolean): void {

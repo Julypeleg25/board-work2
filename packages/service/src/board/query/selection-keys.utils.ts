@@ -6,27 +6,24 @@ import type { SelectionKeyPrefix } from './selection-keys.types';
 
 export const toSelectionKey = (prefix: SelectionKeyPrefix, id: string): string => `${prefix}:${id}`;
 
+const toSelectionKeys = (prefix: SelectionKeyPrefix, ids: readonly string[] = []): string[] =>
+  ids.map((id) => toSelectionKey(prefix, id));
+
 export const getSelectionDependencyKeys = (
   selection: Selection,
   expandedPresetSelection: ExpandedPresetSelection = EMPTY_EXPANDED_PRESET_SELECTION,
-): string[] => {
-  const selectionKeys = new Set<string>();
-
-  const addKeys = (prefix: SelectionKeyPrefix, ids?: readonly string[]) => {
-    for (const id of ids ?? []) selectionKeys.add(toSelectionKey(prefix, id));
-  };
-
-  addKeys(SELECTION_KEY_PREFIX.FOX, selection.foxIds);
-  addKeys(SELECTION_KEY_PREFIX.FOX, expandedPresetSelection.foxIds);
-  addKeys(SELECTION_KEY_PREFIX.OWL, selection.owlIds);
-  addKeys(SELECTION_KEY_PREFIX.OWL, expandedPresetSelection.owlIds);
-  addKeys(SELECTION_KEY_PREFIX.BOAR, selection.boarIds);
-  addKeys(SELECTION_KEY_PREFIX.BOAR, expandedPresetSelection.boarIds);
-  addKeys(SELECTION_KEY_PREFIX.WOLF, selection.wolfIds);
-  addKeys(SELECTION_KEY_PREFIX.HAWK, selection.hawkIds);
-  addKeys(SELECTION_KEY_PREFIX.ELEPHANT, selection.elephantIds);
-  addKeys(SELECTION_KEY_PREFIX.EAGLE, selection.eagleIds);
-  addKeys(SELECTION_KEY_PREFIX.PRESET, selection.presetIds);
-
-  return [...selectionKeys];
-};
+): string[] => [
+  ...new Set([
+    ...toSelectionKeys(SELECTION_KEY_PREFIX.FOX, selection.foxIds),
+    ...toSelectionKeys(SELECTION_KEY_PREFIX.FOX, expandedPresetSelection.foxIds),
+    ...toSelectionKeys(SELECTION_KEY_PREFIX.OWL, selection.owlIds),
+    ...toSelectionKeys(SELECTION_KEY_PREFIX.OWL, expandedPresetSelection.owlIds),
+    ...toSelectionKeys(SELECTION_KEY_PREFIX.BOAR, selection.boarIds),
+    ...toSelectionKeys(SELECTION_KEY_PREFIX.BOAR, expandedPresetSelection.boarIds),
+    ...toSelectionKeys(SELECTION_KEY_PREFIX.WOLF, selection.wolfIds),
+    ...toSelectionKeys(SELECTION_KEY_PREFIX.HAWK, selection.hawkIds),
+    ...toSelectionKeys(SELECTION_KEY_PREFIX.ELEPHANT, selection.elephantIds),
+    ...toSelectionKeys(SELECTION_KEY_PREFIX.EAGLE, selection.eagleIds),
+    ...toSelectionKeys(SELECTION_KEY_PREFIX.PRESET, selection.presetIds),
+  ]),
+];

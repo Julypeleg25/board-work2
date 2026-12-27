@@ -1,6 +1,7 @@
 import { Args, Resolver, Subscription } from '@nestjs/graphql';
 import type { FilterOptions } from '@herd/contract';
 import { SharedQueryRegistry } from '../../board/shared-queries/shared-query-registry';
+import { BOARD_QUERY_KIND } from '../../board/query/board-query.constants';
 import { filterOptionsQueryInputSchema } from './graphql-input.schemas';
 import type { FilterOptionsQueryInput } from './graphql-input.types';
 import { parseGraphQLInput } from './graphql-input.utils';
@@ -18,7 +19,7 @@ export class FilterOptionsResolver {
   ): AsyncIterableIterator<FilterOptions> {
     const query = parseGraphQLInput(filterOptionsQueryInputSchema, queryInput);
 
-    return subscribeToQueryUpdates<FilterOptions>('filter_options', (listener) =>
+    return subscribeToQueryUpdates<FilterOptions>(BOARD_QUERY_KIND.FILTER_OPTIONS, (listener) =>
       this.sharedQueryRegistry.subscribeToFilterOptions(query, listener),
     );
   }

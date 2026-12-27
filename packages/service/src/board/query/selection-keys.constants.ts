@@ -9,4 +9,4 @@ export const SELECTION_KEY_PREFIX = {
   PRESET: 'preset',
 } as const;
 
-export const ALL_DIRECT_SOURCE_ROWS_KEY = 'options:*';
+export const ALL_FILTER_OPTIONS_KEY = 'options:*';

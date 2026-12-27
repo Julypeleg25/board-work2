@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EntityVersionUpdatesStream } from '../../../src/api/graphql/entity-version-updates-stream';
 import { subscribeToQueryUpdates } from '../../../src/api/graphql/query-subscription.utils';
 import { QueryUpdatesStream } from '../../../src/api/graphql/query-updates-stream';
+import { BOARD_QUERY_KIND } from '../../../src/board/query/board-query.constants';
 import type { BoardCountRow } from '../../../src/board/query/board-query.types';
 import { subscriptionUpdateSentCountMetric } from '../../../src/common/metrics/metrics';
 
@@ -21,7 +22,7 @@ describe('QueryUpdatesStream', () => {
   beforeEach(() => subscriptionUpdateSentCountMetric.reset());
 
   it('delivers a result that arrived before the client asked for it', async () => {
-    const stream = new QueryUpdatesStream<BoardCountRow>('count', vi.fn());
+    const stream = new QueryUpdatesStream<BoardCountRow>(BOARD_QUERY_KIND.COUNT, vi.fn());
 
     stream.onQueryResult({ total: 1 });
 
@@ -29,7 +30,7 @@ describe('QueryUpdatesStream', () => {
   });
 
   it('keeps the client waiting until a result arrives', async () => {
-    const stream = new QueryUpdatesStream<BoardCountRow>('count', vi.fn());
+    const stream = new QueryUpdatesStream<BoardCountRow>(BOARD_QUERY_KIND.COUNT, vi.fn());
 
     const nextUpdate = stream.next();
     expect(await isSettled(nextUpdate)).toBe(false);
@@ -40,7 +41,7 @@ describe('QueryUpdatesStream', () => {
   });
 
   it('delivers only the latest result to a slow client, and each result once', async () => {
-    const stream = new QueryUpdatesStream<BoardCountRow>('count', vi.fn());
+    const stream = new QueryUpdatesStream<BoardCountRow>(BOARD_QUERY_KIND.COUNT, vi.fn());
 
     stream.onQueryResult({ total: 1 });
     stream.onQueryResult({ total: 2 });
@@ -51,7 +52,7 @@ describe('QueryUpdatesStream', () => {
   });
 
   it('counts every update handed to the client, by kind', async () => {
-    const stream = new QueryUpdatesStream<BoardCountRow>('count', vi.fn());
+    const stream = new QueryUpdatesStream<BoardCountRow>(BOARD_QUERY_KIND.COUNT, vi.fn());
 
     stream.onQueryResult({ total: 1 });
     await stream.next();
@@ -60,12 +61,12 @@ describe('QueryUpdatesStream', () => {
     stream.onQueryResult({ total: 3 });
     await nextUpdate;
 
-    expect(await getSentUpdateCount('count')).toBe(2);
+    expect(await getSentUpdateCount(BOARD_QUERY_KIND.COUNT)).toBe(2);
   });
 
   it('ends a waiting client and runs the close callback once when closed', async () => {
     const onClose = vi.fn();
-    const stream = new QueryUpdatesStream<BoardCountRow>('count', onClose);
+    const stream = new QueryUpdatesStream<BoardCountRow>(BOARD_QUERY_KIND.COUNT, onClose);
     const nextUpdate = stream.next();
 
     stream.close();
@@ -78,7 +79,7 @@ describe('QueryUpdatesStream', () => {
 
   it('closes when the client stops iterating', async () => {
     const onClose = vi.fn();
-    const stream = new QueryUpdatesStream<BoardCountRow>('count', onClose);
+    const stream = new QueryUpdatesStream<BoardCountRow>(BOARD_QUERY_KIND.COUNT, onClose);
     stream.onQueryResult({ total: 1 });
 
     for await (const update of stream) {
@@ -94,7 +95,7 @@ describe('subscribeToQueryUpdates', () => {
   it('streams the results of the subscribed query and unsubscribes when the stream closes', async () => {
     const unsubscribe = vi.fn();
     let sendResult: (result: BoardCountRow) => void = () => undefined;
-    const stream = subscribeToQueryUpdates<BoardCountRow>('count', (listener) => {
+    const stream = subscribeToQueryUpdates<BoardCountRow>(BOARD_QUERY_KIND.COUNT, (listener) => {
       sendResult = listener;
 
       return unsubscribe;
@@ -110,7 +111,7 @@ describe('subscribeToQueryUpdates', () => {
   });
 
   it('delivers a result the query already had when the client subscribed', async () => {
-    const stream = subscribeToQueryUpdates<BoardCountRow>('count', (listener) => {
+    const stream = subscribeToQueryUpdates<BoardCountRow>(BOARD_QUERY_KIND.COUNT, (listener) => {
       listener({ total: 7 });
 
       return vi.fn();

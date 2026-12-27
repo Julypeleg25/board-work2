@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BOARD_QUERY_KIND } from '../../../src/board/query/board-query.constants';
 import type { QueryDependencies } from '../../../src/board/query/query-dependencies.types';
 import { SharedQuery } from '../../../src/board/shared-queries/shared-query';
 import type { SharedQueryFetchResult } from '../../../src/board/shared-queries/shared-query.types';
@@ -23,7 +24,7 @@ const createSharedQuery = () => {
   const state = { isQueryFetchAllowed: true, changeNotificationCount: 0 };
   const sharedQuery = new SharedQuery<string>(
     {
-      queryKind: 'count',
+      queryKind: BOARD_QUERY_KIND.COUNT,
       queryKey: 'query-key',
       queryDependencies: { flatFields: new Set(), isFilterOptionsQuery: false } as QueryDependencies,
       fetchQueryResult: (signal) =>
@@ -35,7 +36,7 @@ const createSharedQuery = () => {
         updateDependencyKeys,
         getChangeNotificationCount: () => state.changeNotificationCount,
       },
-      isQueryFetchAllowed: () => state.isQueryFetchAllowed,
+      getIsQueryFetchAllowed: () => state.isQueryFetchAllowed,
     },
   );
 
