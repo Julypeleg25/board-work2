@@ -8,7 +8,7 @@ import { EagleEntityRepository } from './eagle-entity.repository';
 import { CHANGE_KIND, QUERY_IMPACT } from '../../database/change-log/change-event.constants';
 import { isImpactedByChange } from '../../database/change-log/change-event.utils';
 import type { DatabaseChangeNotification } from '../../database/change-log/change-event.types';
-import { ALL_ENTITIES_KEY } from '../../board/query/selection-keys.constants';
+import { ALL_ENTITIES_KEY } from './entity-version-subscriptions.constants';
 import { EntityVersionFetcher } from './entity-version-fetcher';
 import type {
   EntityVersionSubscriber,

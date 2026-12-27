@@ -126,7 +126,7 @@ describe('getFilterOptionsDependencies', () => {
 
 describe('getBoardDependencies', () => {
   it('adds the sort column and the columns of every grouping', () => {
-    const { flatFields, selectedLabelIdsBySourceTable } = getBoardDependencies(
+    const { flatFields, selectedLabelKeys } = getBoardDependencies(
       createBoardQuery({
         groupBy: [GroupOption.FANG, GroupOption.WOLF],
         sort: { field: SortOption.MOOSE_CODE, direction: SortDirection.DESC },
@@ -136,7 +136,7 @@ describe('getBoardDependencies', () => {
     expect(flatFields.has(FLAT_FIELD.MOOSE_CODE)).toBe(true);
     expect(flatFields.has(FLAT_FIELD.FANG)).toBe(true);
     expect(flatFields.has(FLAT_FIELD.WOLF_NAMES)).toBe(true);
-    expect(selectedLabelIdsBySourceTable).toEqual(new Map());
+    expect(selectedLabelKeys).toEqual(new Set());
   });
 
   it('records the selected wolves and hawks only when the board is grouped by them', () => {
@@ -144,10 +144,8 @@ describe('getBoardDependencies', () => {
     const grouped = getBoardDependencies(createBoardQuery({ selection, groupBy: [GroupOption.WOLF] }));
     const ungrouped = getBoardDependencies(createBoardQuery({ selection }));
 
-    expect(grouped.selectedLabelIdsBySourceTable).toEqual(
-      new Map([[LABEL_SOURCE_TABLE.WOLF, new Set(['w1', 'w2'])]]),
-    );
-    expect(ungrouped.selectedLabelIdsBySourceTable).toEqual(new Map());
+    expect(grouped.selectedLabelKeys).toEqual(new Set(['wolf:w1', 'wolf:w2']));
+    expect(ungrouped.selectedLabelKeys).toEqual(new Set());
   });
 });
 

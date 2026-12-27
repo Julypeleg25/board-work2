@@ -9,6 +9,7 @@ import {
 import { CHANGE_KIND, QUERY_IMPACT } from '../../database/change-log/change-event.constants';
 import type { ChangeEvent } from '../../database/change-log/change-event.types';
 import { isImpactedByChange } from '../../database/change-log/change-event.utils';
+import { SELECTION_KEY_PREFIX } from './selection-keys.constants';
 import { toSelectionKey } from './selection-keys.utils';
 import {
   FILTER_FIELDS,
@@ -17,7 +18,7 @@ import {
   LABEL_SOURCE_TABLE,
   SORT_FIELDS,
 } from './query-dependencies.constants';
-import type { FlatField, LabelSourceTable, QueryDependencies } from './query-dependencies.types';
+import type { FlatField, QueryDependencies } from './query-dependencies.types';
 
 export const getSelectionDependencyFields = (selection: Selection): Set<FlatField> => {
   const selectionFields = new Set<FlatField>([FLAT_FIELD.EAGLE_ID]);
@@ -95,16 +96,16 @@ export const getBoardDependencies = (query: BoardQuery): QueryDependencies => {
   }
 
   const { wolfIds, hawkIds } = query.selection;
-  const selectedLabelIdsBySourceTable = new Map<LabelSourceTable, ReadonlySet<string>>();
+  const selectedLabelKeys = new Set<string>();
 
-  if (query.groupBy.includes(GroupOption.WOLF) && wolfIds?.length) {
-    selectedLabelIdsBySourceTable.set(LABEL_SOURCE_TABLE.WOLF, new Set(wolfIds));
+  if (query.groupBy.includes(GroupOption.WOLF)) {
+    for (const wolfId of wolfIds ?? []) selectedLabelKeys.add(toSelectionKey(SELECTION_KEY_PREFIX.WOLF, wolfId));
   }
-  if (query.groupBy.includes(GroupOption.HAWK) && hawkIds?.length) {
-    selectedLabelIdsBySourceTable.set(LABEL_SOURCE_TABLE.HAWK, new Set(hawkIds));
+  if (query.groupBy.includes(GroupOption.HAWK)) {
+    for (const hawkId of hawkIds ?? []) selectedLabelKeys.add(toSelectionKey(SELECTION_KEY_PREFIX.HAWK, hawkId));
   }
 
-  return { flatFields: boardFields, selectedLabelIdsBySourceTable, isFilterOptionsQuery: false };
+  return { flatFields: boardFields, selectedLabelKeys, isFilterOptionsQuery: false };
 };
 
 export const isQueryAffectedByChange = (
@@ -135,12 +136,10 @@ const isQueryAffectedBySourceRowChange = (
   const { sourceTable } = change;
   if (sourceTable !== LABEL_SOURCE_TABLE.WOLF && sourceTable !== LABEL_SOURCE_TABLE.HAWK) return true;
 
-  const selectedLabelIds = queryDependencies.selectedLabelIdsBySourceTable?.get(sourceTable);
-  if (!selectedLabelIds) return false;
+  const { selectedLabelKeys } = queryDependencies;
+  if (!selectedLabelKeys) return false;
 
-  const sourceKeyPrefix = toSelectionKey(sourceTable, '');
-
-  return change.changeKeys.some((changeKey) => selectedLabelIds.has(changeKey.slice(sourceKeyPrefix.length)));
+  return change.changeKeys.some((changeKey) => selectedLabelKeys.has(changeKey));
 };
 
 const isQueryAffectedByEagleChange = (change: ChangeEvent, queryDependencies: QueryDependencies): boolean => {

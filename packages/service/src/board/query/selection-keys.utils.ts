@@ -1,7 +1,8 @@
 import type { Selection } from '@herd/contract';
 import { EMPTY_EXPANDED_PRESET_SELECTION } from './board-query.constants';
 import type { ExpandedPresetSelection } from './board-query.types';
-import { SELECTION_KEY_PREFIX, type SelectionKeyPrefix } from './selection-keys.constants';
+import { SELECTION_KEY_PREFIX } from './selection-keys.constants';
+import type { SelectionKeyPrefix } from './selection-keys.types';
 
 export const toSelectionKey = (prefix: SelectionKeyPrefix, id: string): string => `${prefix}:${id}`;
 

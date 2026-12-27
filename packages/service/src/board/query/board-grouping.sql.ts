@@ -1,7 +1,7 @@
 import { GroupOption, SortDirection, SortOption } from '@herd/contract';
 import type { Selection, Sort } from '@herd/contract';
 import { getGroupFields } from './query-dependencies.utils';
-import { GROUP_FIELDS, SORT_FIELDS } from './query-dependencies.constants';
+import { FLAT_FIELD, SORT_FIELDS } from './query-dependencies.constants';
 import type { SqlParameterBinder } from '../../database/sql-parameters';
 import { SELECTED_GROUP_LABEL_CTE_NAMES } from './board-query.constants';
 
@@ -38,13 +38,12 @@ export const buildGroupValueSql = (
         ? buildSelectedGroupNameSql(`eagle_row.${groupFields[0]}`, SELECTED_GROUP_LABEL_CTE_NAMES.HAWK)
         : buildCombinedGroupNameSql(`eagle_row.${groupFields[0]}`);
     case GroupOption.BOAR: {
-      const [membershipField, nameField] = GROUP_FIELDS[option];
       const selectedBoarIds = selection.boarIds;
-      const boarNameSql = `NULLIF(eagle_row.${nameField}, '')`;
+      const boarNameSql = `NULLIF(eagle_row.${FLAT_FIELD.BOAR_NAME}, '')`;
 
       if (!selectedBoarIds?.length) return boarNameSql;
 
-      return `CASE WHEN eagle_row.${membershipField} = ANY(${sql.bind(selectedBoarIds)}::text[]) THEN ${boarNameSql} END`;
+      return `CASE WHEN eagle_row.${FLAT_FIELD.FOX_BOAR_ID} = ANY(${sql.bind(selectedBoarIds)}::text[]) THEN ${boarNameSql} END`;
     }
     case GroupOption.HORNET:
     case GroupOption.ELEPHANT_IDS:
