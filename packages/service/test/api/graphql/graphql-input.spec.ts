@@ -1,4 +1,4 @@
-import { HerdMode } from '@herd/models';
+import { CharacterType, eagleSelectionQuerySchema } from '@herd/models';
 import { GraphQLError } from 'graphql';
 import { describe, expect, it } from 'vitest';
 import { z, type ZodType } from 'zod';
@@ -49,7 +49,55 @@ describe('parseGraphQLInput', () => {
 });
 
 describe('GraphQL input schemas', () => {
-  const selectionQuery = { selection: { foxIds: ['f1'] } };
+  const selectionQuery = { characterType: CharacterType.OPERATIONAL, selection: { foxIds: ['f1'] } };
+  const boardSchemas = [
+    boardQueryInputSchema,
+    boardCountQueryInputSchema,
+    eagleSelectionQuerySchema,
+    eagleBankInputSchema,
+  ];
+  const boardInput = { selection: { foxIds: ['f1'] }, groupBy: [] };
+
+  it('accepts every character type on board, count, filter-options and bank inputs', () => {
+    for (const schema of boardSchemas) {
+      for (const characterType of Object.values(CharacterType)) {
+        expect(getIssues(schema, { ...boardInput, characterType })).toEqual([]);
+      }
+    }
+  });
+
+  it('keeps the character type of a board, count and filter-options query', () => {
+    for (const schema of [boardQueryInputSchema, boardCountQueryInputSchema, eagleSelectionQuerySchema]) {
+      expect(
+        parseGraphQLInput(schema, { ...boardInput, characterType: CharacterType.NOT_FLYING }),
+      ).toMatchObject({ characterType: CharacterType.NOT_FLYING });
+    }
+  });
+
+  it('requires and keeps the character type of a text search within supplied eagle ids', () => {
+    const search = { selection: { eagleIds: ['e1'] }, filters: { mooseCodes: ['ab'] }, groupBy: [] };
+
+    for (const schema of [boardQueryInputSchema, boardCountQueryInputSchema]) {
+      expect(getIssues(schema, search)).toHaveLength(1);
+      expect(parseGraphQLInput(schema, { ...search, characterType: CharacterType.EMPLOYMENT })).toMatchObject(
+        {
+          characterType: CharacterType.EMPLOYMENT,
+          selection: { eagleIds: ['e1'] },
+          filters: { mooseCodes: ['ab'] },
+        },
+      );
+    }
+  });
+
+  it('rejects a missing, renamed or reality value as the character type', () => {
+    for (const schema of boardSchemas) {
+      expect(getIssues(schema, boardInput)).toHaveLength(1);
+      for (const characterType of ['ACTIVE', 'LIVE', '0', '1', '2', 0, 1, 2, null, 'operational']) {
+        expect(getIssues(schema, { ...boardInput, characterType })).toHaveLength(1);
+      }
+      expect(getIssues(schema, { ...boardInput, herdMode: 'OPERATIONAL' })).toHaveLength(1);
+    }
+  });
 
   it('treats missing or null board filters and sort as no filters and the default sort', () => {
     for (const absent of [undefined, null]) {
@@ -83,19 +131,18 @@ describe('GraphQL input schemas', () => {
 });
 
 describe('eagleBankInputSchema', () => {
-  it('keeps only the selection fields, without the herd mode', () => {
-    expect(eagleBankInputSchema.parse({ herdMode: HerdMode.ACTIVE, foxIds: ['f1'], hawkIds: [] })).toEqual({
+  it('keeps only the selection fields, without the character type', () => {
+    expect(
+      eagleBankInputSchema.parse({ characterType: CharacterType.TRAINING, foxIds: ['f1'], hawkIds: [] }),
+    ).toEqual({
       foxIds: ['f1'],
       hawkIds: [],
     });
   });
 
   it('accepts elephant ids but does not select by them', () => {
-    expect(eagleBankInputSchema.parse({ herdMode: HerdMode.ACTIVE, elephantIds: ['el1'] })).toEqual({});
-  });
-
-  it('requires a known herd mode', () => {
-    expect(getIssues(eagleBankInputSchema, { foxIds: ['f1'] })).toHaveLength(1);
-    expect(getIssues(eagleBankInputSchema, { herdMode: 'LIVE' })).toHaveLength(1);
+    expect(
+      eagleBankInputSchema.parse({ characterType: CharacterType.TRAINING, elephantIds: ['el1'] }),
+    ).toEqual({});
   });
 });

@@ -71,7 +71,7 @@ export const EAGLE_ENTITY_DATA_SQL = `
 
 export const FETCH_EAGLE_ENTITIES_SQL = `SELECT data, md5(data::text) AS version FROM (${EAGLE_ENTITY_DATA_SQL}) eagle_entity`;
 
-export const FETCH_EAGLE_VERSIONS_SQL = `SELECT id, md5(data::text) AS version FROM (${EAGLE_ENTITY_DATA_SQL}) eagle_entity`;
+const FETCH_EAGLE_VERSIONS_SQL = `SELECT id, md5(data::text) AS version FROM (${EAGLE_ENTITY_DATA_SQL}) eagle_entity`;
 
 export const fetchEaglesByIds = async (
   eagleIds: readonly string[],

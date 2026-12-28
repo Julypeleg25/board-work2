@@ -20,7 +20,7 @@ import {
   timer,
   throwError,
 } from 'rxjs';
-import { boardQuerySchema } from '@herd/models';
+import { boardQuerySchema, type CharacterType } from '@herd/models';
 import { BoardsActions } from '../state/boards.actions';
 import type { BoardSubscriptionRequest } from '../state/boards.selectors';
 import {
@@ -129,7 +129,16 @@ const persistedBoardSchema = z.object({
     .optional(),
 });
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+const withCharacterType = (entry: unknown, characterType: CharacterType): unknown =>
+  isRecord(entry) && isRecord(entry.query) && entry.query.characterType === undefined
+    ? { ...entry, query: { ...entry.query, characterType } }
+    : entry;
+
 export const localSavedBoardsStorage = (
+  characterType: CharacterType,
   logClientFailure: ClientFailureLogger = logClientFailureToConsole,
 ): SavedBoardsStorage => {
   return {
@@ -141,7 +150,7 @@ export const localSavedBoardsStorage = (
           return [];
         }
         return parsed.flatMap((entry) => {
-          const board = persistedBoardSchema.safeParse(entry);
+          const board = persistedBoardSchema.safeParse(withCharacterType(entry, characterType));
           if (!board.success) {
             logClientFailure('storage_read_failed');
           }

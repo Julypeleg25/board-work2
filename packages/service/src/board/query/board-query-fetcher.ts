@@ -21,7 +21,7 @@ import type {
   BoardRowsResult,
   PresetQueryCallback,
 } from './board-query.types';
-import { fetchPresetSelection } from '../../eagle-selection/preset-selection';
+import { fetchPresetSelection } from '../../eagle-selection/preset-selection.queries';
 import { buildBoardTree } from './board-tree.utils';
 
 @Injectable()

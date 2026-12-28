@@ -8,6 +8,7 @@ import {
 import { createEffect, provideEffects } from '@ngrx/effects';
 import { provideState, provideStore, Store } from '@ngrx/store';
 import { boardsFeature, provideHerdBoard } from '@herd/client';
+import { CharacterType, characterTypeSchema } from '@herd/models';
 import { mapVisibilityFeature } from './map/map-visibility.state';
 import { newEagleVisibilityActions } from './map/map-streams';
 
@@ -33,14 +34,24 @@ export function serviceUrl(
   return `${page.protocol === 'https:' ? 'wss' : 'ws'}://${page.host}/graphql`;
 }
 
-export const appConfig: ApplicationConfig = {
+export function characterType(page: Pick<Location, 'search'> = location): CharacterType {
+  const parsed = characterTypeSchema.safeParse(new URLSearchParams(page.search).get('characterType'));
+  if (!parsed.success) {
+    throw new Error(
+      `Open the page with ?characterType= set to one of: ${Object.values(CharacterType).join(', ')}`,
+    );
+  }
+  return parsed.data;
+}
+
+export const createAppConfig = (): ApplicationConfig => ({
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideZonelessChangeDetection(),
     provideStore(),
     provideEffects(),
-    provideHerdBoard({ url: serviceUrl() }),
+    provideHerdBoard({ url: serviceUrl(), characterType: characterType() }),
     provideState(mapVisibilityFeature),
     provideEffects(mapEffects),
   ],
-};
+});

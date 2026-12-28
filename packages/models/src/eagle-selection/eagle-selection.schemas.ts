@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { characterTypeSchema } from '../character-type/character-type.schemas';
 
 export const eagleSelectionSchema = z.object({
   foxIds: z.array(z.string()).optional(),
@@ -13,5 +14,6 @@ export const eagleSelectionSchema = z.object({
 });
 
 export const eagleSelectionQuerySchema = z.object({
+  characterType: characterTypeSchema,
   selection: eagleSelectionSchema,
 });

@@ -8,7 +8,8 @@ const require = createRequire(new URL('../../packages/service/package.json', imp
 const { BlockedState, GroupOption, SortOption, SortDirection, boardFiltersSchema } = require('@herd/models');
 const { buildBoardStatement, buildCountStatement } = require('./dist/board/sql/board-query.sql');
 const { buildGroupKeySql, buildEagleSortSql } = require('./dist/board/sql/board-grouping.sql');
-const { FLAT_FIELD, GROUP_FIELDS, SORT_FIELDS } = require('./dist/board/query-dependencies/query-dependencies.constants');
+const { EAGLE_BOARD_ROW_COLUMN } = require('./dist/eagle-board-row/eagle-board-row.constants');
+const { GROUP_FIELDS, SORT_FIELDS } = require('./dist/board/query-dependencies/query-dependencies.constants');
 const {
   getGroupFields,
   getBoardQueryDependencies,
@@ -79,7 +80,11 @@ for (const option of Object.values(GroupOption)) {
       requireCoverage(buildEagleSortSql(sort), ['eagle_id', SORT_FIELDS[field]], field);
       const query = { selection, filters: {}, groupBy: [option], sort };
       const statement = buildBoardStatement(query, expandedPresetSelection, BOARD_RESULT_LIMIT);
-      requireCoverage(statement.sql, getBoardQueryDependencies(query).flatFields, `${option}/${field}`);
+      requireCoverage(
+        statement.sql,
+        getBoardQueryDependencies(query).eagleBoardRowColumns,
+        `${option}/${field}`,
+      );
       checked += 1;
     }
   }
@@ -139,7 +144,7 @@ for (const rawFilters of filterCases) {
   const countQuery = { selection: selections[0], filters };
   requireCoverage(
     buildCountStatement(countQuery, expandedPresetSelection).sql,
-    getCountQueryDependencies(countQuery).flatFields,
+    getCountQueryDependencies(countQuery).eagleBoardRowColumns,
     `${context} (count)`,
   );
   const boardQuery = {
@@ -149,14 +154,14 @@ for (const rawFilters of filterCases) {
   };
   requireCoverage(
     buildBoardStatement(boardQuery, expandedPresetSelection, BOARD_RESULT_LIMIT).sql,
-    getBoardQueryDependencies(boardQuery).flatFields,
+    getBoardQueryDependencies(boardQuery).eagleBoardRowColumns,
     `${context} (board)`,
   );
   checked += 1;
 }
 
-// 2. One column list everywhere: the table, the upsert, board.changed_fields and FLAT_FIELD.
-const flatFields = new Set(Object.values(FLAT_FIELD));
+// 2. One column list everywhere: the table, the upsert, board.changed_fields and EAGLE_BOARD_ROW_COLUMN.
+const eagleBoardRowColumns = new Set(Object.values(EAGLE_BOARD_ROW_COLUMN));
 // Column definitions of board.eagle_row, split at top-level commas (geometry(Point, 4326) has one inside).
 const tableDefinition = withoutComments(
   sliceBetween(
@@ -184,14 +189,22 @@ for (const character of `${tableDefinition},`) {
 // board.changed_fields leaves it out, so it never causes a write or a change-log row.
 if (!physicalColumns.delete('updated_at'))
   throw new Error('board.eagle_row (file 10) has no updated_at column');
-requireSameSet(physicalColumns, flatFields, 'board.eagle_row (file 10) compared with FLAT_FIELD:');
+requireSameSet(
+  physicalColumns,
+  eagleBoardRowColumns,
+  'board.eagle_row (file 10) compared with EAGLE_BOARD_ROW_COLUMN:',
+);
 
 const insertColumns = new Set(
   sliceBetween(rowSyncSql, 'INSERT INTO board.eagle_row AS board_row (', ')', 'upsert column list')
     .split(',')
     .map((column) => column.trim()),
 );
-requireSameSet(insertColumns, flatFields, 'sync_eagle_rows upsert columns compared with FLAT_FIELD:');
+requireSameSet(
+  insertColumns,
+  eagleBoardRowColumns,
+  'sync_eagle_rows upsert columns compared with EAGLE_BOARD_ROW_COLUMN:',
+);
 
 const conflictKey = new Set(['eagle_id']);
 const assignedColumns = new Set(
@@ -206,8 +219,8 @@ const assignedColumns = new Set(
 );
 requireSameSet(
   assignedColumns,
-  new Set([...flatFields].filter((field) => !conflictKey.has(field))),
-  'sync_eagle_rows upsert SET compared with FLAT_FIELD minus the conflict key:',
+  new Set([...eagleBoardRowColumns].filter((field) => !conflictKey.has(field))),
+  'sync_eagle_rows upsert SET compared with EAGLE_BOARD_ROW_COLUMN minus the conflict key:',
 );
 
 // board.changed_fields compares every column by name, natively or (geometry) as public.ST_AsEWKB bytes.
@@ -218,7 +231,11 @@ const comparedFields = new Set(
     ),
   ].map((match) => match[1]),
 );
-requireSameSet(comparedFields, flatFields, 'board.changed_fields compared with FLAT_FIELD:');
+requireSameSet(
+  comparedFields,
+  eagleBoardRowColumns,
+  'board.changed_fields compared with EAGLE_BOARD_ROW_COLUMN:',
+);
 
 // 3. Every herd.eagle column the sync or the entity data reads is watched by on_eagle_change, either for a
 //    sync or as an entity-data change. (Joined tables have their own triggers; this covers the eagle itself.)
@@ -253,6 +270,6 @@ for (const column of readEagleColumns) {
 
 process.stdout.write(
   `Board query projection/dependency metadata: ${checked} generated shapes covered; table, upsert, ` +
-    `changed_fields and FLAT_FIELD agree on ${flatFields.size} columns; on_eagle_change watches all ` +
+    `changed_fields and EAGLE_BOARD_ROW_COLUMN agree on ${eagleBoardRowColumns.size} columns; on_eagle_change watches all ` +
     `${readEagleColumns.size} read eagle columns (no DB execution).\n`,
 );

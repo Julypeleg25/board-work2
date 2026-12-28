@@ -1,11 +1,12 @@
 import { GroupOption } from '@herd/models';
 import type { BoardCountQuery, BoardQuery } from '@herd/models';
 import { getGroupFields } from '../query-dependencies/query-dependencies.utils';
-import { FLAT_FIELD, SORT_FIELDS } from '../query-dependencies/query-dependencies.constants';
-import type { FlatField } from '../query-dependencies/query-dependencies.types';
+import { EAGLE_BOARD_ROW_COLUMN } from '../../eagle-board-row/eagle-board-row.constants';
+import { SORT_FIELDS } from '../query-dependencies/query-dependencies.constants';
+import type { EagleBoardRowColumn } from '../../eagle-board-row/eagle-board-row.types';
 import type { GroupKeyColumnName } from '../query/board-query.types';
 import type { ExpandedPresetSelection } from '../../eagle-selection/preset-selection.types';
-import { GROUP_LABEL_QUERY_NAMES } from '../query/board-query.constants';
+import { GROUP_LABEL_QUERY_NAMES } from './board-sql.constants';
 import { getFullGroupCountColumnName, getGroupKeyColumnName } from '../query/board-query.utils';
 import { SqlParameterBinder } from '../../database/sql-parameters';
 import type { SqlStatement } from '../../database/sql.types';
@@ -18,7 +19,7 @@ const buildBoardEagleConditions = (
   expandedPresetSelection: ExpandedPresetSelection,
   parameters: SqlParameterBinder,
 ): string[] => [
-  `eagle_row.${FLAT_FIELD.MOOSE_ID} IS NOT NULL`,
+  `eagle_row.${EAGLE_BOARD_ROW_COLUMN.MOOSE_ID} IS NOT NULL`,
   ...buildEagleSelectionConditions(query.selection, expandedPresetSelection, parameters),
   ...buildFilterConditions(query.filters, parameters),
 ];
@@ -44,7 +45,7 @@ const buildGroupLabelQueries = (query: BoardQuery, parameters: SqlParameterBinde
 };
 
 const buildGroupPathTables = (
-  displayedRowColumns: ReadonlySet<FlatField>,
+  displayedRowColumns: ReadonlySet<EagleBoardRowColumn>,
   groupKeyExpressions: readonly string[],
   groupKeyColumns: readonly GroupKeyColumnName[],
 ): string => {
@@ -91,8 +92,11 @@ export const buildBoardStatement = (
       `${buildGroupKeySql(option, query.selection, parameters)} AS ${groupKeyColumns[depth]}`,
   );
   const isGrouped = groupKeyColumns.length > 0;
-  const displayedRowColumns = new Set<FlatField>([FLAT_FIELD.EAGLE_ID, SORT_FIELDS[query.sort.field]]);
-  const matchingRowColumns = new Set<FlatField>([
+  const displayedRowColumns = new Set<EagleBoardRowColumn>([
+    EAGLE_BOARD_ROW_COLUMN.EAGLE_ID,
+    SORT_FIELDS[query.sort.field],
+  ]);
+  const matchingRowColumns = new Set<EagleBoardRowColumn>([
     ...displayedRowColumns,
     ...query.groupBy.flatMap((option) => getGroupFields(option, query.selection)),
   ]);
@@ -109,7 +113,7 @@ export const buildBoardStatement = (
     : 'matching_rows board_row';
   const displayOrder = [...(isGrouped ? ['group_path.group_path_rank'] : []), buildEagleSortSql(query.sort)];
   const displayedColumns = [
-    `board_row.${FLAT_FIELD.EAGLE_ID} AS id`,
+    `board_row.${EAGLE_BOARD_ROW_COLUMN.EAGLE_ID} AS id`,
     ...groupKeyColumns.flatMap((column, depth) => [
       `board_row.${column}`,
       `group_path.${getFullGroupCountColumnName(depth)}`,

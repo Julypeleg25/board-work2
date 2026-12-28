@@ -1,11 +1,9 @@
-import type { FLAT_FIELD } from './query-dependencies.constants';
+import type { EagleBoardRowColumn } from '../../eagle-board-row/eagle-board-row.types';
 
-export type FlatField = (typeof FLAT_FIELD)[keyof typeof FLAT_FIELD];
-
-export type GroupFields = readonly [FlatField, ...FlatField[]];
+export type GroupFields = readonly [EagleBoardRowColumn, ...EagleBoardRowColumn[]];
 
 export interface QueryDependencies {
-  readonly flatFields: ReadonlySet<FlatField>;
-  readonly selectedLabelKeys?: ReadonlySet<string>;
+  readonly eagleBoardRowColumns: ReadonlySet<EagleBoardRowColumn>;
+  readonly selectedLabelKeys: ReadonlySet<string>;
   readonly isFilterOptionsQuery: boolean;
 }

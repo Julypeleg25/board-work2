@@ -1,4 +1,11 @@
-import type { BoardQuery, GroupOption, EagleSelection, SortDirection, SortOption } from '@herd/models';
+import type {
+  BoardQuery,
+  CharacterType,
+  GroupOption,
+  EagleSelection,
+  SortDirection,
+  SortOption,
+} from '@herd/models';
 
 export const SELECTION_KINDS = [
   'wolfIds',
@@ -42,13 +49,14 @@ export const parseIds = (text: string): string[] => {
   ];
 };
 
-export const buildBoardQuery = (form: BoardForm): BoardQuery | null => {
+export const buildBoardQuery = (form: BoardForm, characterType: CharacterType): BoardQuery | null => {
   const ids = parseIds(form.ids);
   if (ids.length === 0) {
     return null;
   }
   const selection: EagleSelection = { [form.kind]: ids };
   return {
+    characterType,
     selection,
     filters: {},
     groupBy: form.groupBy !== '' ? [form.groupBy] : [],

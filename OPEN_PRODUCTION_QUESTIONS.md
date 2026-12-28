@@ -1026,7 +1026,117 @@ Removed (owner decision, 2026-12-28): `herdEnvironment` no longer exists. It is 
 (`BoardQueryInput`, `BoardCountQueryInput`, `FilterOptionsQueryInput`), the `HerdEnvironment` enum, the
 models, the shared-query key, the client and the web launcher. A request that still sends the field is rejected
 as an unknown field. **To check against the actual repo:** the real client must stop sending `herdEnvironment`
-when this version is deployed. `herdMode` on `bankEagleIds` is unchanged.
+when this version is deployed.
+
+Added (owner instruction, 2026-12-28, later the same day): `characterType` is required on six request paths.
+`HerdMode` / `herdMode` was a wrong name for the original `CharacterType` and is gone. The values are the
+original ones: `OPERATIONAL`, `FLYING_DRILL`, `NOT_FLYING`, `EMPLOYMENT`, `TRAINING`.
+
+- It is required on `board`, `boardCount`, `boardFilterOptions` (inside the query input), `eaglesByIds`,
+  `entityVersionChanges` (an argument of the stream, fixed for the life of the stream; the mutation
+  `updateEntityVersionSubscriptions` does not repeat it) and `bankEagleIds`.
+- `eaglePlanningNames` takes only the eagle id.
+- **What it does today:** it is validated, and on the three board paths it is part of the shared-query key,
+  so two boards that differ only in character type are two shared queries running the same SQL. No SQL reads
+  it and it selects no database. The service has one `HERD_PG_URL` and no notion of a reality.
+- **Not verified, because the original source is not in this repository:**
+  1. That the original service takes `characterType` on each of these six paths, and its exact position in
+     each input.
+  2. Whether the original uses it to select data (a column, a schema or a database). If it does, the SQL here
+     is missing that condition and boards of different character types show the same eagles.
+  3. The mapping from the earlier names to the original values (`ACTIVE` to `OPERATIONAL`, `FLIGHT_PRACTICE`
+     to `FLYING_DRILL`, `GROUND_PRACTICE` to `NOT_FLYING`, `RANGING` to `EMPLOYMENT`, `LEARNING` to
+     `TRAINING`) is by position only. No code relies on it: an earlier name is rejected, not translated.
+  4. "Text search within supplied entity ids" is taken here to be a board query with `selection.eagleIds` and
+     the search box filter `filters.mooseCodes`. It carries `characterType` like every board query. Whether
+     the original has a separate search operation is not known.
+  5. The load test still sends `herdMode: 'ACTIVE'` to the lab baseline API, whose schema is not here.
+
+Owner answers (2026-12-28):
+
+- The original has a **separate text search operation**. The board query with `selection.eagleIds` and
+  `filters.mooseCodes` is not it. This service does not have that operation yet; it is not built until the
+  questions under A are answered.
+- The original takes `characterType` on each of the six paths.
+
+**Questions to answer from the original service source** (asked 2026-12-28):
+
+A. The text search operation
+
+1. What is its name, and is it a query or a subscription?
+2. What are its arguments, with exact names and types? Where does `characterType` sit?
+3. How are the entity ids supplied (argument name, which kind of id, is there a maximum)?
+4. Which fields does the text search in, and what is the match rule (contains or starts with, case, several
+   words)?
+5. What does it return (ids or whole entities, in which order, is there a limit)?
+
+B. What the original does with `characterType` after receiving it
+
+6. On each of the six paths, follow `characterType` from the resolver down to the repository. Where does it
+   end: in a SQL condition (which column, which values), in the choice of a table, schema or connection, in a
+   call to another service, or nowhere?
+7. Is the answer to 6 the same on all six paths?
+
+C. Its position on the other paths
+
+8. Entity fetch by ids: argument name and position.
+9. Entity change subscription: is `characterType` given once for the stream, or with every list of ids?
+10. Bank lookup: is it inside the input object or a separate argument?
+11. Board, count and filter options: is it inside the query input, beside `selection`?
+
+D. The client
+
+12. Does the client hold one `characterType` for the whole app, or can two open boards have different ones?
+13. Where does the client get it from (the user picks it, the address, the login)?
+14. Do saved queries store it?
+
+E. Reality
+
+15. How does a request carry the reality (argument, header, a separate address)?
+16. What does the reality do in the original: choose a database, change SQL, or nothing?
+17. Is there any rule in the original that derives `characterType` from the reality, or the reverse?
+
+Owner answers to questions 1 to 17 (2026-12-28). The answers were written with the earlier names; here
+`herdMode` is written as `characterType`.
+
+- **1 to 5, the eagle-code search.** It is `searchEagleIds`, a subscription, missing in this service. Its input
+  is `EagleCodeSearchInput { eagleIds: [String], text: String, characterType: CharacterType! }`. `eagleIds` are
+  public eagle ids, with no known maximum. It searches `moose.code` with a case-sensitive `LIKE` (contains),
+  where `%` and `_` stay wildcards, with no word splitting, after a keyboard conversion whose implementation
+  is missing. It returns the matching eagle ids only, with no visible order or limit.
+- **6 and 7, what the original does with it.** Nothing reads it in SQL on any path: the board paths keep it in
+  the normalized request, the search and `eaglesByIds` repositories get only ids and text, the change
+  subscription keeps it in its context, the bank lookup accepts it and does not use it, and
+  `eaglePlanningNames` has no such input. No path selects a table, schema or database with it. Whether an
+  authorization or header consumer outside the inspected code reads it is not verified. This settles point 2
+  of the list above: the SQL here is not missing a condition.
+- **8, entity fetch.** `characterType` and the eagle ids sit together inside one request object. Here they are
+  two separate arguments of `eaglesByIds`.
+- **9, entity changes.** It is given once, when the subscription is established with its id list, not with
+  every update. The original has no watch and unwatch mutation; this service has one.
+- **10, bank.** Inside the bank input object, as here.
+- **11, board, count and options.** Inside the board request. The original returns the three results from one
+  operation and has no nested `selection`; this service has three operations.
+- **12 to 14, client.** The board builder reads the shared value once when it creates the request. Not known:
+  whether two open boards can hold different values, where the value finally comes from, and whether saved
+  boards store it.
+- **15 and 16, reality.** The environment selects a configured client endpoint and is not a GraphQL argument.
+  The board wrapper sends board, bank and by-id calls to the local client. The server uses its one configured
+  database connection.
+- **17, mapping.** A historical mapper gives reality `0` the first value, `1` the second and `2` the third
+  (`OPERATIONAL`, `FLYING_DRILL`, `NOT_FLYING` by position). It never produces the last two values, and no
+  reverse mapping exists. This service does not use it.
+
+**Owner decisions for `searchEagleIds` here (2026-12-28):**
+
+- It sends a new list of ids when the data changes, like the board subscriptions.
+- `%` and `_` are ordinary characters, as in the board filter `mooseCodes`. This differs from the original.
+- `eaglesByIds` keeps its two arguments, and `entityVersionChanges` keeps its watch and unwatch mutation.
+
+**Blocks building `searchEagleIds` (the owner checks the original):**
+
+- What a missing or empty `eagleIds`, and a missing or empty `text`, mean in the search.
+- The keyboard conversion of the search text.
 
 ## 33. Can a client open `entityVersionChanges` twice on one WebSocket?
 
@@ -1439,7 +1549,8 @@ Found on 2026-12-27.
    effect is that it is part of the shared-query key, so two boards that differ only in environment run the
    same SQL as two separate shared queries. Does the real database separate data by environment? If yes,
    which column or schema does? If no, the field can stop being part of the key.
-2. `herdMode` is required on `bankEagleIds` and then dropped. Same question.
+2. Renamed on 2026-12-28, see question 32. `characterType` (was `herdMode`) is required on `bankEagleIds` and
+   then dropped. Same question.
 3. `EagleBankInput` declares its id lists as `[String!]` while `SelectionInput` declares the same ids as
    `[ID!]`. Which does the real client send?
 
@@ -1475,5 +1586,5 @@ A list, so nothing is lost. Details are under each number.
 - 35: how the real client uses the Board API.
 - 36: the real client's performance changes and their original code.
 - 38: the Hasura migration files are not usable as they are.
-- 39: `herdEnvironment` and `herdMode` are required but never read.
+- 39: `characterType` is required but no SQL reads it (`herdEnvironment` was removed).
 - 40: whether the real models library holds zod schemas, and whether the real client uses the shared query keys.

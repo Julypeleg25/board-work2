@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ZodType } from 'zod';
-import { eagleSelectionQuerySchema, eagleSelectionSchema } from '../../src/index';
+import { CharacterType, eagleSelectionQuerySchema, eagleSelectionSchema } from '../../src/index';
 
 const getIssues = (schema: ZodType, input: unknown) => {
   const parseResult = schema.safeParse(input);
@@ -28,11 +28,32 @@ describe('eagleSelectionSchema', () => {
 });
 
 describe('eagleSelectionQuerySchema', () => {
-  it('accepts a selection', () => {
-    expect(eagleSelectionQuerySchema.parse({ selection: {} })).toEqual({ selection: {} });
+  it('accepts a selection with each of the five character types and keeps the character type', () => {
+    expect(Object.values(CharacterType)).toEqual([
+      'OPERATIONAL',
+      'FLYING_DRILL',
+      'NOT_FLYING',
+      'EMPLOYMENT',
+      'TRAINING',
+    ]);
+    for (const characterType of Object.values(CharacterType)) {
+      expect(eagleSelectionQuerySchema.parse({ characterType, selection: {} })).toEqual({
+        characterType,
+        selection: {},
+      });
+    }
   });
 
   it('rejects a missing selection', () => {
-    expect(getIssues(eagleSelectionQuerySchema, {})).toHaveLength(1);
+    expect(getIssues(eagleSelectionQuerySchema, { characterType: CharacterType.OPERATIONAL })).toHaveLength(
+      1,
+    );
+  });
+
+  it('rejects a missing character type, an earlier name of one and a reality value', () => {
+    expect(getIssues(eagleSelectionQuerySchema, { selection: {} })).toHaveLength(1);
+    for (const characterType of ['ACTIVE', 'FLIGHT_PRACTICE', 'LIVE', 'LOCAL', '0', 1, null]) {
+      expect(getIssues(eagleSelectionQuerySchema, { characterType, selection: {} })).toHaveLength(1);
+    }
   });
 });

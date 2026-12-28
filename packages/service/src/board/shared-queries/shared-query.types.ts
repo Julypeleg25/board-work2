@@ -13,17 +13,13 @@ export interface SharedQueryOptions<TQueryResult> {
   readonly queryKind: BoardQueryKind;
   readonly queryKey: string;
   readonly queryDependencies: QueryDependencies;
+  readonly initialDependencyKeys: readonly string[];
   fetchQueryResult(cancellationSignal: AbortSignal): Promise<SharedQueryFetchResult<TQueryResult>>;
-  getResultItemCount?(queryResult: TQueryResult): number;
+  countResultItems?(queryResult: TQueryResult): number;
   onDisposed(): void;
 }
 
-export type SharedQueryChangeNotifier = Pick<
-  QueryChangeNotifier,
-  'updateDependencyKeys' | 'getProcessedChangeBatchCount'
->;
-
 export interface SharedQueryContext {
-  readonly queryChangeNotifier: SharedQueryChangeNotifier;
+  readonly queryChangeNotifier: QueryChangeNotifier;
   getIsQueryFetchAllowed(): boolean;
 }

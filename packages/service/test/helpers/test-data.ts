@@ -1,4 +1,4 @@
-import { type BoardCountQuery, type BoardQuery, type BoardFilterOptions } from '@herd/models';
+import { CharacterType, type BoardCountQuery, type BoardQuery, type BoardFilterOptions } from '@herd/models';
 import { DEFAULT_SORT } from '../../src/api/graphql/graphql.constants';
 import { CHANGE_KIND, QUERY_IMPACT } from '../../src/database/change-log/change-event.constants';
 import type { ChangeEvent } from '../../src/database/change-log/change-event.types';
@@ -26,6 +26,7 @@ export const createChange = (overrides: Partial<ChangeEvent> = {}): ChangeEvent 
 });
 
 export const createCountQuery = (overrides: Partial<BoardCountQuery> = {}): BoardCountQuery => ({
+  characterType: CharacterType.OPERATIONAL,
   selection: { foxIds: ['fox-1'] },
   filters: {},
   ...overrides,

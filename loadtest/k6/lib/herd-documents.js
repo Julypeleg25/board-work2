@@ -8,9 +8,16 @@ export const HERD_BOARD_COUNT = `subscription($id: ID!, $q: BoardCountQueryInput
   boardCount(boardId: $id, query: $q) { kind boardId total }
 }`;
 export const HERD_OPTIONS = `subscription($q: FilterOptionsQueryInput!) { boardFilterOptions(query: $q) }`;
-export const HERD_EAGLES = `query($ids: [ID!]!) { eagles: eaglesByIds(ids: $ids) { id version updatedAt pelt connectedPlans moose mooseEssence otterName fox owl boar badgers reducedEntity priorityFields mooseLocation } }`;
-export const HERD_CHANGES = `subscription { entityVersionChanges { id version } }`;
+export const HERD_EAGLES = `query($characterType: CharacterType!, $ids: [ID!]!) { eagles: eaglesByIds(characterType: $characterType, ids: $ids) { id version updatedAt pelt connectedPlans moose mooseEssence otterName fox owl boar badgers reducedEntity priorityFields mooseLocation } }`;
+export const HERD_CHANGES = `subscription($characterType: CharacterType!) { entityVersionChanges(characterType: $characterType) { id version } }`;
 export const HERD_WATCH = `mutation($watch: [EntityVersionSubscriptionInput!], $unwatch: [ID!]) {
   updateEntityVersionSubscriptions(entitiesToWatch: $watch, entityIdsToUnwatch: $unwatch) { subscribedEntityCount }
 }`;
-export const HERD_DOCUMENTS = { HERD_BOARD, HERD_BOARD_COUNT, HERD_OPTIONS, HERD_EAGLES, HERD_CHANGES, HERD_WATCH };
+export const HERD_DOCUMENTS = {
+  HERD_BOARD,
+  HERD_BOARD_COUNT,
+  HERD_OPTIONS,
+  HERD_EAGLES,
+  HERD_CHANGES,
+  HERD_WATCH,
+};

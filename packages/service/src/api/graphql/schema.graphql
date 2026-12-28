@@ -1,11 +1,11 @@
 scalar JSON
 
-enum HerdMode {
-  ACTIVE
-  FLIGHT_PRACTICE
-  GROUND_PRACTICE
-  RANGING
-  LEARNING
+enum CharacterType {
+  OPERATIONAL
+  FLYING_DRILL
+  NOT_FLYING
+  EMPLOYMENT
+  TRAINING
 }
 
 enum GroupOption {
@@ -64,7 +64,7 @@ input SelectionInput {
 }
 
 input EagleBankInput {
-  herdMode: HerdMode!
+  characterType: CharacterType!
   owlIds: [String!]
   foxIds: [String!]
   boarIds: [String!]
@@ -124,6 +124,7 @@ input SortInput {
 }
 
 input BoardQueryInput {
+  characterType: CharacterType!
   selection: SelectionInput!
   filters: FiltersInput
   groupBy: [GroupOption!]!
@@ -133,6 +134,7 @@ input BoardQueryInput {
 
 "What a closed (saved) board watches: its exact total."
 input BoardCountQueryInput {
+  characterType: CharacterType!
   selection: SelectionInput!
   filters: FiltersInput
 }
@@ -150,6 +152,7 @@ type BoardCountEvent {
 }
 
 input FilterOptionsQueryInput {
+  characterType: CharacterType!
   selection: SelectionInput!
 }
 
@@ -194,7 +197,7 @@ type Query {
   "Sorted distinct linked names; missing and unlinked entities both return empty arrays."
   eaglePlanningNames(eagleId: ID!): EaglePlanningNames!
   "Missing entities are omitted."
-  eaglesByIds(ids: [ID!]!): [EagleEntity!]!
+  eaglesByIds(characterType: CharacterType!, ids: [ID!]!): [EagleEntity!]!
 }
 
 type Mutation {
@@ -212,6 +215,6 @@ type Subscription {
   boardCount(boardId: ID!, query: BoardCountQueryInput!): BoardCountEvent!
   "An open filter panel's complete options: on subscribe and whenever they change. Equal selections share one query."
   boardFilterOptions(query: FilterOptionsQueryInput!): JSON!
-  "One stream per socket: content versions of entities subscribed through updateEntityVersionSubscriptions."
-  entityVersionChanges: [EntityVersionChange!]!
+  "One stream per socket, opened for one character type: content versions of entities subscribed through updateEntityVersionSubscriptions."
+  entityVersionChanges(characterType: CharacterType!): [EntityVersionChange!]!
 }

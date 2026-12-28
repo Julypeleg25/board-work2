@@ -25,7 +25,7 @@ interface UpdateEntityVersionSubscriptionsData {
 const BOARD_COUNT_SUBSCRIPTION = `subscription BoardCount($boardId: ID!, $query: BoardCountQueryInput!) {
   boardCount(boardId: $boardId, query: $query) { boardId total }
 }`;
-const ENTITY_VERSION_CHANGES_SUBSCRIPTION = `subscription EntityVersionChanges { entityVersionChanges { id version } }`;
+const ENTITY_VERSION_CHANGES_SUBSCRIPTION = `subscription EntityVersionChanges { entityVersionChanges(characterType: OPERATIONAL) { id version } }`;
 const UPDATE_ENTITY_VERSION_SUBSCRIPTIONS_MUTATION = `mutation UpdateEntityVersionSubscriptions(
   $entitiesToWatch: [EntityVersionSubscriptionInput!]
   $entityIdsToUnwatch: [ID!]
@@ -130,7 +130,7 @@ const subscribeToBoardCount = (
 ): AsyncIterableIterator<OperationResult<BoardCountData>> =>
   client.iterate<BoardCountData>({
     query: BOARD_COUNT_SUBSCRIPTION,
-    variables: { boardId: BOARD_ID, query: { selection: { foxIds } } },
+    variables: { boardId: BOARD_ID, query: { characterType: 'OPERATIONAL', selection: { foxIds } } },
   });
 
 beforeAll(async () => {
@@ -193,7 +193,7 @@ describe('GraphQL WebSocket API', () => {
         query: BOARD_COUNT_SUBSCRIPTION,
         variables: {
           boardId: BOARD_ID,
-          query: { selection: {}, filters: { latestEventAt: ['yes'] } },
+          query: { characterType: 'OPERATIONAL', selection: {}, filters: { latestEventAt: ['yes'] } },
         },
       }),
     );

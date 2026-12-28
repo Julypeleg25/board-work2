@@ -1,10 +1,10 @@
-import { z } from 'zod';
 import {
   boardQuerySchema,
   boardFiltersSchema,
-  HerdMode,
   eagleSelectionQuerySchema,
+  eagleSelectionSchema,
   boardSortSchema,
+  characterTypeSchema,
 } from '@herd/models';
 import { DEFAULT_SORT } from './graphql.constants';
 
@@ -17,14 +17,7 @@ export const boardQueryInputSchema = boardCountQueryInputSchema.extend({
   sort: boardSortSchema.nullish().transform((sort) => sort ?? DEFAULT_SORT),
 });
 
-export const eagleBankInputSchema = z
-  .object({
-    herdMode: z.enum(HerdMode),
-    foxIds: z.array(z.string()).optional(),
-    owlIds: z.array(z.string()).optional(),
-    boarIds: z.array(z.string()).optional(),
-    presetIds: z.array(z.string()).optional(),
-    wolfIds: z.array(z.string()).optional(),
-    hawkIds: z.array(z.string()).optional(),
-  })
-  .transform(({ herdMode: _herdMode, ...selection }) => selection);
+export const eagleBankInputSchema = eagleSelectionSchema
+  .pick({ foxIds: true, owlIds: true, boarIds: true, presetIds: true, wolfIds: true, hawkIds: true })
+  .extend({ characterType: characterTypeSchema })
+  .transform(({ characterType: _characterType, ...selection }) => selection);

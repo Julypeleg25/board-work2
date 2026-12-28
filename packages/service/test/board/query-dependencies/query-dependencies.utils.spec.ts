@@ -1,9 +1,7 @@
 import { GroupOption, SortDirection, SortOption, type EagleSelection } from '@herd/models';
 import { describe, expect, it } from 'vitest';
-import {
-  FLAT_FIELD,
-  LABEL_SOURCE_TABLE,
-} from '../../../src/board/query-dependencies/query-dependencies.constants';
+import { LABEL_SOURCE_TABLE } from '../../../src/board/query-dependencies/query-dependencies.constants';
+import { EAGLE_BOARD_ROW_COLUMN } from '../../../src/eagle-board-row/eagle-board-row.constants';
 import {
   getBoardQueryDependencies,
   getCountQueryDependencies,
@@ -17,10 +15,12 @@ import { createBoardQuery, createChange, createCountQuery } from '../../helpers/
 
 describe('selection columns of a query', () => {
   const getEagleSelectionFields = (selection: EagleSelection) =>
-    getCountQueryDependencies(createCountQuery({ selection })).flatFields;
+    getCountQueryDependencies(createCountQuery({ selection })).eagleBoardRowColumns;
 
   it('always depends on the eagle id and the moose id and adds the column behind every selected field', () => {
-    expect(getEagleSelectionFields({})).toEqual(new Set([FLAT_FIELD.EAGLE_ID, FLAT_FIELD.MOOSE_ID]));
+    expect(getEagleSelectionFields({})).toEqual(
+      new Set([EAGLE_BOARD_ROW_COLUMN.EAGLE_ID, EAGLE_BOARD_ROW_COLUMN.MOOSE_ID]),
+    );
     expect(
       getEagleSelectionFields({
         foxIds: ['f'],
@@ -33,15 +33,15 @@ describe('selection columns of a query', () => {
       }),
     ).toEqual(
       new Set([
-        FLAT_FIELD.EAGLE_ID,
-        FLAT_FIELD.MOOSE_ID,
-        FLAT_FIELD.FOX_ID,
-        FLAT_FIELD.FOX_OWL_ID,
-        FLAT_FIELD.FOX_BOAR_ID,
-        FLAT_FIELD.WOLF_IDS,
-        FLAT_FIELD.HAWK_IDS,
-        FLAT_FIELD.ELEPHANT_IDS,
-        FLAT_FIELD.CAMPAIGN_IDS,
+        EAGLE_BOARD_ROW_COLUMN.EAGLE_ID,
+        EAGLE_BOARD_ROW_COLUMN.MOOSE_ID,
+        EAGLE_BOARD_ROW_COLUMN.FOX_ID,
+        EAGLE_BOARD_ROW_COLUMN.FOX_OWL_ID,
+        EAGLE_BOARD_ROW_COLUMN.FOX_BOAR_ID,
+        EAGLE_BOARD_ROW_COLUMN.WOLF_IDS,
+        EAGLE_BOARD_ROW_COLUMN.HAWK_IDS,
+        EAGLE_BOARD_ROW_COLUMN.ELEPHANT_IDS,
+        EAGLE_BOARD_ROW_COLUMN.CAMPAIGN_IDS,
       ]),
     );
   });
@@ -49,61 +49,65 @@ describe('selection columns of a query', () => {
   it('depends on fox, owl and boar columns for a preset, because a preset expands to those', () => {
     expect(getEagleSelectionFields({ presetIds: ['p'] })).toEqual(
       new Set([
-        FLAT_FIELD.EAGLE_ID,
-        FLAT_FIELD.MOOSE_ID,
-        FLAT_FIELD.FOX_ID,
-        FLAT_FIELD.FOX_OWL_ID,
-        FLAT_FIELD.FOX_BOAR_ID,
+        EAGLE_BOARD_ROW_COLUMN.EAGLE_ID,
+        EAGLE_BOARD_ROW_COLUMN.MOOSE_ID,
+        EAGLE_BOARD_ROW_COLUMN.FOX_ID,
+        EAGLE_BOARD_ROW_COLUMN.FOX_OWL_ID,
+        EAGLE_BOARD_ROW_COLUMN.FOX_BOAR_ID,
       ]),
     );
   });
 
   it('ignores empty id lists', () => {
     expect(getEagleSelectionFields({ foxIds: [], wolfIds: [] })).toEqual(
-      new Set([FLAT_FIELD.EAGLE_ID, FLAT_FIELD.MOOSE_ID]),
+      new Set([EAGLE_BOARD_ROW_COLUMN.EAGLE_ID, EAGLE_BOARD_ROW_COLUMN.MOOSE_ID]),
     );
   });
 });
 
 describe('getGroupFields', () => {
   it('groups wolves and hawks by name, or by id when specific ones are selected', () => {
-    expect(getGroupFields(GroupOption.WOLF, {})).toEqual([FLAT_FIELD.WOLF_NAMES]);
-    expect(getGroupFields(GroupOption.WOLF, { wolfIds: ['w'] })).toEqual([FLAT_FIELD.WOLF_IDS]);
-    expect(getGroupFields(GroupOption.HAWK, {})).toEqual([FLAT_FIELD.HAWK_NAMES]);
-    expect(getGroupFields(GroupOption.HAWK, { hawkIds: ['h'] })).toEqual([FLAT_FIELD.HAWK_IDS]);
+    expect(getGroupFields(GroupOption.WOLF, {})).toEqual([EAGLE_BOARD_ROW_COLUMN.WOLF_NAMES]);
+    expect(getGroupFields(GroupOption.WOLF, { wolfIds: ['w'] })).toEqual([EAGLE_BOARD_ROW_COLUMN.WOLF_IDS]);
+    expect(getGroupFields(GroupOption.HAWK, {})).toEqual([EAGLE_BOARD_ROW_COLUMN.HAWK_NAMES]);
+    expect(getGroupFields(GroupOption.HAWK, { hawkIds: ['h'] })).toEqual([EAGLE_BOARD_ROW_COLUMN.HAWK_IDS]);
   });
 
   it('groups boars by name, and also by id when specific boars are selected', () => {
-    expect(getGroupFields(GroupOption.BOAR, {})).toEqual([FLAT_FIELD.BOAR_NAME]);
+    expect(getGroupFields(GroupOption.BOAR, {})).toEqual([EAGLE_BOARD_ROW_COLUMN.BOAR_NAME]);
     expect(getGroupFields(GroupOption.BOAR, { boarIds: ['b'] })).toEqual([
-      FLAT_FIELD.FOX_BOAR_ID,
-      FLAT_FIELD.BOAR_NAME,
+      EAGLE_BOARD_ROW_COLUMN.FOX_BOAR_ID,
+      EAGLE_BOARD_ROW_COLUMN.BOAR_NAME,
     ]);
   });
 
   it('uses the single column of a plain grouping', () => {
-    expect(getGroupFields(GroupOption.FANG, {})).toEqual([FLAT_FIELD.FANG]);
+    expect(getGroupFields(GroupOption.FANG, {})).toEqual([EAGLE_BOARD_ROW_COLUMN.FANG]);
   });
 });
 
 describe('getCountQueryDependencies', () => {
   it('depends on the selection columns and the moose id every board row requires', () => {
-    expect(getCountQueryDependencies(createCountQuery()).flatFields).toEqual(
-      new Set([FLAT_FIELD.EAGLE_ID, FLAT_FIELD.FOX_ID, FLAT_FIELD.MOOSE_ID]),
+    expect(getCountQueryDependencies(createCountQuery()).eagleBoardRowColumns).toEqual(
+      new Set([
+        EAGLE_BOARD_ROW_COLUMN.EAGLE_ID,
+        EAGLE_BOARD_ROW_COLUMN.FOX_ID,
+        EAGLE_BOARD_ROW_COLUMN.MOOSE_ID,
+      ]),
     );
   });
 
   it('adds the columns of active filters only', () => {
-    const { flatFields } = getCountQueryDependencies(
+    const { eagleBoardRowColumns } = getCountQueryDependencies(
       createCountQuery({
         filters: { fang: ['bite'], tangle: [], isPrevented: ['BLOCKED'], onlyExistingSites: false },
       }),
     );
 
-    expect(flatFields.has(FLAT_FIELD.FANG)).toBe(true);
-    expect(flatFields.has(FLAT_FIELD.MOOSE_IS_PREVENTED)).toBe(true);
-    expect(flatFields.has(FLAT_FIELD.MOOSE_EXISTS)).toBe(true);
-    expect(flatFields.has(FLAT_FIELD.TANGLE)).toBe(false);
+    expect(eagleBoardRowColumns.has(EAGLE_BOARD_ROW_COLUMN.FANG)).toBe(true);
+    expect(eagleBoardRowColumns.has(EAGLE_BOARD_ROW_COLUMN.MOOSE_IS_PREVENTED)).toBe(true);
+    expect(eagleBoardRowColumns.has(EAGLE_BOARD_ROW_COLUMN.MOOSE_EXISTS)).toBe(true);
+    expect(eagleBoardRowColumns.has(EAGLE_BOARD_ROW_COLUMN.TANGLE)).toBe(false);
   });
 
   it('counts the time-critical filter only when another filter that activates it is set', () => {
@@ -112,28 +116,31 @@ describe('getCountQueryDependencies', () => {
       createCountQuery({ filters: { isTimeCritical: true, fang: ['bite'] } }),
     );
 
-    expect(alone.flatFields.has(FLAT_FIELD.IS_TIME_CRITICAL)).toBe(false);
-    expect(activated.flatFields.has(FLAT_FIELD.IS_TIME_CRITICAL)).toBe(true);
+    expect(alone.eagleBoardRowColumns.has(EAGLE_BOARD_ROW_COLUMN.IS_TIME_CRITICAL)).toBe(false);
+    expect(activated.eagleBoardRowColumns.has(EAGLE_BOARD_ROW_COLUMN.IS_TIME_CRITICAL)).toBe(true);
   });
 
   it('counts a false boolean filter as active', () => {
-    const { flatFields } = getCountQueryDependencies(createCountQuery({ filters: { policy: false } }));
+    const { eagleBoardRowColumns } = getCountQueryDependencies(
+      createCountQuery({ filters: { policy: false } }),
+    );
 
-    expect(flatFields.has(FLAT_FIELD.HAS_POLICY)).toBe(true);
+    expect(eagleBoardRowColumns.has(EAGLE_BOARD_ROW_COLUMN.HAS_POLICY)).toBe(true);
   });
 });
 
 describe('getFilterOptionsQueryDependencies', () => {
   it('depends on the selection columns and the four option columns', () => {
     expect(getFilterOptionsQueryDependencies({ foxIds: ['f'] })).toEqual({
-      flatFields: new Set([
-        FLAT_FIELD.EAGLE_ID,
-        FLAT_FIELD.FOX_ID,
-        FLAT_FIELD.OTTER_ID,
-        FLAT_FIELD.FANG,
-        FLAT_FIELD.TANGLE,
-        FLAT_FIELD.TANGLE_REASON,
+      eagleBoardRowColumns: new Set([
+        EAGLE_BOARD_ROW_COLUMN.EAGLE_ID,
+        EAGLE_BOARD_ROW_COLUMN.FOX_ID,
+        EAGLE_BOARD_ROW_COLUMN.OTTER_ID,
+        EAGLE_BOARD_ROW_COLUMN.FANG,
+        EAGLE_BOARD_ROW_COLUMN.TANGLE,
+        EAGLE_BOARD_ROW_COLUMN.TANGLE_REASON,
       ]),
+      selectedLabelKeys: new Set(),
       isFilterOptionsQuery: true,
     });
   });
@@ -141,16 +148,16 @@ describe('getFilterOptionsQueryDependencies', () => {
 
 describe('getBoardQueryDependencies', () => {
   it('adds the sort column and the columns of every grouping', () => {
-    const { flatFields, selectedLabelKeys } = getBoardQueryDependencies(
+    const { eagleBoardRowColumns, selectedLabelKeys } = getBoardQueryDependencies(
       createBoardQuery({
         groupBy: [GroupOption.FANG, GroupOption.WOLF],
         sort: { field: SortOption.MOOSE_CODE, direction: SortDirection.DESC },
       }),
     );
 
-    expect(flatFields.has(FLAT_FIELD.MOOSE_CODE)).toBe(true);
-    expect(flatFields.has(FLAT_FIELD.FANG)).toBe(true);
-    expect(flatFields.has(FLAT_FIELD.WOLF_NAMES)).toBe(true);
+    expect(eagleBoardRowColumns.has(EAGLE_BOARD_ROW_COLUMN.MOOSE_CODE)).toBe(true);
+    expect(eagleBoardRowColumns.has(EAGLE_BOARD_ROW_COLUMN.FANG)).toBe(true);
+    expect(eagleBoardRowColumns.has(EAGLE_BOARD_ROW_COLUMN.WOLF_NAMES)).toBe(true);
     expect(selectedLabelKeys).toEqual(new Set());
   });
 
@@ -176,13 +183,15 @@ describe('isQueryImpactedByChange', () => {
 
   describe('eagle change', () => {
     it('affects a query that reads one of the changed columns', () => {
-      const change = createChange({ changedFields: [FLAT_FIELD.REMARK, FLAT_FIELD.FANG] });
+      const change = createChange({
+        changedFields: [EAGLE_BOARD_ROW_COLUMN.REMARK, EAGLE_BOARD_ROW_COLUMN.FANG],
+      });
 
       expect(isQueryImpactedByChange(change, countDependencies)).toBe(true);
     });
 
     it('does not affect a query that reads none of the changed columns', () => {
-      const change = createChange({ changedFields: [FLAT_FIELD.REMARK] });
+      const change = createChange({ changedFields: [EAGLE_BOARD_ROW_COLUMN.REMARK] });
 
       expect(isQueryImpactedByChange(change, countDependencies)).toBe(false);
     });

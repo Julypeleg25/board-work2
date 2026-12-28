@@ -156,7 +156,7 @@ Status: EXACT / ADAPTED / DERIVED / NOT APPLICABLE (prove) / UNRESOLVED.
 
 For each source and Board table review primary keys, foreign keys or implicit relations, case-sensitive identifiers, types (varchar/text/uuid/int/bigint/boolean/enum/jsonb/array/geometry), array element types, nullable/missing/empty values, defaults, length, collation, time zone, status and comparison behavior. Verify casts never collapse leading zeros, overflow, compare numeric identifiers as strings incorrectly or defeat indexes. Confirm actual source and schema names; no synthetic columns or tables in real migration. Check column-level permissions and service SQL contract.
 
-**MAP-02 (S/R):** every Board table and column must be covered; extract actual inventory then reconcile with all service SQL, trigger functions, shared contract types, filter, grouping and sorting mappings. Verify every field in `board.changed_fields` and every `FLAT_FIELD` dependency against installed flat columns; compare trigger conditions and all direct-source query dependencies. No extra or missing meaningful columns.
+**MAP-02 (S/R):** every Board table and column must be covered; extract actual inventory then reconcile with all service SQL, trigger functions, shared contract types, filter, grouping and sorting mappings. Verify every field in `board.changed_fields` and every `EAGLE_BOARD_ROW_COLUMN` dependency against installed flat columns; compare trigger conditions and all direct-source query dependencies. No extra or missing meaningful columns.
 
 ### Reference relationship inventory — investigate all, not just examples
 

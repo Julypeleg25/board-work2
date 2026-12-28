@@ -7,17 +7,13 @@ import {
   boardLabel,
   BoardsActions,
   buildBoardQuery,
+  HERD_BOARD_CONFIG,
   SELECTION_LABELS,
   SELECTION_KINDS,
   SelectionKind,
 } from '@herd/client';
 import { EXAMPLE_BOARDS, type ExampleBoard } from './example-boards';
-import {
-  GROUP_OPTION_LABELS,
-  GROUP_OPTIONS,
-  SORT_OPTION_LABELS,
-  SORT_OPTIONS,
-} from '../query-options';
+import { GROUP_OPTION_LABELS, GROUP_OPTIONS, SORT_OPTION_LABELS, SORT_OPTIONS } from '../query-options';
 
 @Component({
   selector: 'herd-launcher',
@@ -35,6 +31,7 @@ export class LauncherComponent {
   protected readonly sortOptions = SORT_OPTIONS;
   protected readonly examples = EXAMPLE_BOARDS;
   private readonly store = inject(Store);
+  private readonly characterType = inject(HERD_BOARD_CONFIG).characterType;
   private readonly formBuilder = inject(NonNullableFormBuilder);
 
   protected readonly form = this.formBuilder.group({
@@ -55,7 +52,7 @@ export class LauncherComponent {
   }
 
   private openBoard(form: BoardForm, rootLabel: string): boolean {
-    const query = buildBoardQuery(form);
+    const query = buildBoardQuery(form, this.characterType);
     if (!query) return false;
 
     this.store.dispatch(BoardsActions.boardOpened({ boardId: crypto.randomUUID(), rootLabel, query }));

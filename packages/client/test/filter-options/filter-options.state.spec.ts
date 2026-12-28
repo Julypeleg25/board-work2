@@ -126,7 +126,7 @@ describe('filter options selectors', () => {
       {
         key: selectionKey,
         queryKey: selectionKey,
-        query: { selection: query.selection },
+        query: { characterType: query.characterType, selection: query.selection },
       },
     ]);
   });

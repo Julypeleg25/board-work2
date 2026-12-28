@@ -1,11 +1,12 @@
 import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOARD_QUERY_KIND } from '../../../src/board/query/board-query.constants';
-import type { QueryDependencies } from '../../../src/board/query-dependencies/query-dependencies.types';
+import { QueryChangeNotifier } from '../../../src/board/shared-queries/query-change-notifier';
 import { SharedQuery } from '../../../src/board/shared-queries/shared-query';
 import type { SharedQueryFetchResult } from '../../../src/board/shared-queries/shared-query.types';
 import { FAILED_FETCH_RETRY_DELAY_MS } from '../../../src/common/fetch-retry.constants';
 import { flushPromises } from '../../helpers/flush-promises';
+import { createChange } from '../../helpers/test-data';
 import type { PendingFetch } from '../../helpers/pending-fetch';
 
 interface PendingQueryFetch extends PendingFetch<SharedQueryFetchResult<string>> {
@@ -20,27 +21,30 @@ const fetched = (
 const createSharedQuery = () => {
   const pendingFetches: PendingQueryFetch[] = [];
   const onDisposed = vi.fn();
-  const updateDependencyKeys = vi.fn().mockReturnValue(false);
-  const state = { isQueryFetchAllowed: true, processedChangeBatchCount: 0 };
+  const queryChangeNotifier = new QueryChangeNotifier();
+  const updateDependencyKeys = vi.spyOn(queryChangeNotifier, 'updateDependencyKeys');
+  const state = { isQueryFetchAllowed: true };
   const sharedQuery = new SharedQuery<string>(
     {
       queryKind: BOARD_QUERY_KIND.COUNT,
       queryKey: 'query-key',
-      queryDependencies: { flatFields: new Set(), isFilterOptionsQuery: false } as QueryDependencies,
+      queryDependencies: {
+        eagleBoardRowColumns: new Set(),
+        selectedLabelKeys: new Set(),
+        isFilterOptionsQuery: false,
+      },
+      initialDependencyKeys: ['preset:p1'],
       fetchQueryResult: (signal) =>
         new Promise((resolve, reject) => pendingFetches.push({ signal, resolve, reject })),
       onDisposed,
     },
     {
-      queryChangeNotifier: {
-        updateDependencyKeys,
-        getProcessedChangeBatchCount: () => state.processedChangeBatchCount,
-      },
+      queryChangeNotifier,
       getIsQueryFetchAllowed: () => state.isQueryFetchAllowed,
     },
   );
 
-  return { sharedQuery, pendingFetches, onDisposed, updateDependencyKeys, state };
+  return { sharedQuery, pendingFetches, onDisposed, queryChangeNotifier, updateDependencyKeys, state };
 };
 
 describe('SharedQuery', () => {
@@ -185,20 +189,19 @@ describe('SharedQuery', () => {
       const { sharedQuery, pendingFetches, updateDependencyKeys } = createSharedQuery();
       sharedQuery.addResultListener(vi.fn());
 
-      pendingFetches[0].resolve(fetched('result', ['preset:p1', 'fox:f1']));
+      pendingFetches[0].resolve(fetched('result', ['preset:p1']));
       await flushPromises();
 
-      expect(updateDependencyKeys).toHaveBeenCalledWith(sharedQuery, ['preset:p1', 'fox:f1']);
+      expect(updateDependencyKeys).toHaveBeenCalledWith(sharedQuery, ['preset:p1']);
       expect(pendingFetches).toHaveLength(1);
     });
 
     it('fetches again when new keys were added and a change was reported during the fetch', async () => {
-      const { sharedQuery, pendingFetches, updateDependencyKeys, state } = createSharedQuery();
+      const { sharedQuery, pendingFetches, queryChangeNotifier } = createSharedQuery();
       const listener = vi.fn();
-      updateDependencyKeys.mockReturnValueOnce(true);
       sharedQuery.addResultListener(listener);
 
-      state.processedChangeBatchCount += 1;
+      queryChangeNotifier.notifyImpactedQueries([createChange()]);
       pendingFetches[0].resolve(fetched('result', ['preset:p1', 'fox:f2']));
       await flushPromises();
 
@@ -212,8 +215,7 @@ describe('SharedQuery', () => {
     });
 
     it('does not refetch when new keys were added and no change was reported during the fetch', async () => {
-      const { sharedQuery, pendingFetches, updateDependencyKeys } = createSharedQuery();
-      updateDependencyKeys.mockReturnValueOnce(true);
+      const { sharedQuery, pendingFetches } = createSharedQuery();
       sharedQuery.addResultListener(vi.fn());
 
       pendingFetches[0].resolve(fetched('result', ['preset:p1', 'fox:f2']));
@@ -223,10 +225,10 @@ describe('SharedQuery', () => {
     });
 
     it('does not refetch for a change reported during the fetch when no new keys were added', async () => {
-      const { sharedQuery, pendingFetches, state } = createSharedQuery();
+      const { sharedQuery, pendingFetches, queryChangeNotifier } = createSharedQuery();
       sharedQuery.addResultListener(vi.fn());
 
-      state.processedChangeBatchCount += 1;
+      queryChangeNotifier.notifyImpactedQueries([createChange()]);
       pendingFetches[0].resolve(fetched('result', ['preset:p1']));
       await flushPromises();
 
@@ -318,13 +320,13 @@ describe('SharedQuery', () => {
       expect(sharedQuery.getResultListenerCount()).toBe(1);
     });
 
-    it('cancels a waiting retry and never fetches again after disposal', async () => {
+    it('cancels a waiting retry and never fetches again after the last listener left', async () => {
       const { sharedQuery, pendingFetches } = createSharedQuery();
-      sharedQuery.addResultListener(vi.fn());
+      const removeListener = sharedQuery.addResultListener(vi.fn());
       pendingFetches[0].reject(new Error('connection lost'));
       await flushPromises();
 
-      sharedQuery.dispose();
+      removeListener();
       vi.advanceTimersByTime(FAILED_FETCH_RETRY_DELAY_MS);
       sharedQuery.invalidate();
       sharedQuery.resumePendingFetch();

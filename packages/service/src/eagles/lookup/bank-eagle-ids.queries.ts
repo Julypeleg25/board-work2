@@ -1,7 +1,7 @@
 import type { EagleSelection } from '@herd/models';
 import type { Knex } from 'knex';
 import { buildEagleSelectionConditions } from '../../eagle-selection/eagle-selection.sql';
-import { fetchPresetSelection } from '../../eagle-selection/preset-selection';
+import { fetchPresetSelection } from '../../eagle-selection/preset-selection.queries';
 import { SqlParameterBinder } from '../../database/sql-parameters';
 import { fetchRows } from '../../database/sql.utils';
 import type { ExpandedPresetSelection } from '../../eagle-selection/preset-selection.types';

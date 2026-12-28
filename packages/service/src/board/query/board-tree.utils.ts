@@ -10,7 +10,7 @@ import { getFullGroupCountColumnName, getGroupKeyColumnName } from './board-quer
 const NULL_GROUP_VALUE = '~';
 const ENCODED_TILDE = '%7E';
 
-export const buildChildGroupId = (
+const buildChildGroupId = (
   parentGroupId: string,
   groupOption: GroupOption,
   groupValue: string | null,

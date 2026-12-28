@@ -1,6 +1,6 @@
 import { BlockedState, type BoardFilters } from '@herd/models';
 import { describe, expect, it } from 'vitest';
-import { buildFilterConditions, polygonCoordinatesToWkt } from '../../../src/board/sql/board-filters.sql';
+import { buildFilterConditions } from '../../../src/board/sql/board-filters.sql';
 import { SqlParameterBinder } from '../../../src/database/sql-parameters';
 import { countPlaceholders } from '../../helpers/sql';
 
@@ -9,28 +9,6 @@ const build = (filters: BoardFilters) => {
 
   return { conditions: buildFilterConditions(filters, sql), bindings: sql.bindings };
 };
-
-describe('polygonCoordinatesToWkt', () => {
-  it('closes the ring by repeating the first corner', () => {
-    expect(
-      polygonCoordinatesToWkt([
-        { x: 1, y: 2 },
-        { x: 3, y: 4 },
-        { x: 5, y: 6 },
-      ]),
-    ).toBe('POLYGON((1 2, 3 4, 5 6, 1 2))');
-  });
-
-  it('orders the corners by serial number when they have one', () => {
-    expect(
-      polygonCoordinatesToWkt([
-        { x: 5, y: 6, serialNumber: 3 },
-        { x: 1, y: 2, serialNumber: 1 },
-        { x: 3, y: 4, serialNumber: 2 },
-      ]),
-    ).toBe('POLYGON((1 2, 3 4, 5 6, 1 2))');
-  });
-});
 
 describe('buildFilterConditions', () => {
   it('adds no condition for no filters or empty lists', () => {
@@ -136,6 +114,20 @@ describe('buildFilterConditions', () => {
       '(ST_Contains(ST_GeomFromText(?, 4326), eagle_row.moose_location) OR ST_Contains(ST_GeomFromText(?, 4326), eagle_row.moose_location))',
     ]);
     expect(bindings).toEqual(['POLYGON((0 0, 1 0, 0 1, 0 0))', 'POLYGON((0 0, 1 0, 0 1, 0 0))']);
+  });
+
+  it('orders polygon corners by serial number when they have one', () => {
+    const { bindings } = build({
+      polygons: [
+        [
+          { x: 5, y: 6, serialNumber: 3 },
+          { x: 1, y: 2, serialNumber: 1 },
+          { x: 3, y: 4, serialNumber: 2 },
+        ],
+      ],
+    });
+
+    expect(bindings).toEqual(['POLYGON((1 2, 3 4, 5 6, 1 2))']);
   });
 
   it('filters by wolf, hawk, hornet and boar membership', () => {

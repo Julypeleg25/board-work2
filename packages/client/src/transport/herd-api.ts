@@ -6,6 +6,7 @@ import type {
   BoardCountQuery,
   BoardQuery,
   BoardResultEvent,
+  CharacterType,
   EagleEntity,
   EntityVersionChange,
   EntityVersionSubscriptionResponse,
@@ -35,10 +36,12 @@ export const BOARD_FILTER_OPTIONS_SUBSCRIPTION = `subscription BoardFilterOption
   boardFilterOptions(query: $query)
 }`;
 
-export const ENTITY_VERSION_CHANGES_SUBSCRIPTION = `subscription EntityVersionChanges { entityVersionChanges { id version } }`;
+export const ENTITY_VERSION_CHANGES_SUBSCRIPTION = `subscription EntityVersionChanges($characterType: CharacterType!) {
+  entityVersionChanges(characterType: $characterType) { id version }
+}`;
 
-export const EAGLES_QUERY = `query Eagles($ids: [ID!]!) {
- eaglesByIds(ids: $ids) { id version updatedAt pelt connectedPlans moose mooseEssence otterName fox owl boar badgers reducedEntity priorityFields mooseLocation }
+export const EAGLES_QUERY = `query Eagles($characterType: CharacterType!, $ids: [ID!]!) {
+ eaglesByIds(characterType: $characterType, ids: $ids) { id version updatedAt pelt connectedPlans moose mooseEssence otterName fox owl boar badgers reducedEntity priorityFields mooseLocation }
 }`;
 
 export const UPDATE_ENTITY_VERSION_SUBSCRIPTIONS_MUTATION = `mutation UpdateEntityVersionSubscriptions(
@@ -65,7 +68,10 @@ export class HerdApi {
   private connectionAbort = new AbortController();
   private readonly connectionStates: Subscription;
 
-  constructor(private readonly socket: HerdSocket) {
+  constructor(
+    private readonly socket: HerdSocket,
+    private readonly characterType: CharacterType,
+  ) {
     this.connectionStates = socket.state$.pipe(distinctUntilChanged()).subscribe((state) => {
       if (state !== 'connected') this.clearConnectionState();
     });
@@ -113,7 +119,7 @@ export class HerdApi {
   boardFilterOptions(query: EagleSelectionQuery): Observable<BoardFilterOptions> {
     return this.subscribeUntilDisposed<BoardFilterOptions>(
       BOARD_FILTER_OPTIONS_SUBSCRIPTION,
-      { query: { selection: query.selection } },
+      { query: { characterType: query.characterType, selection: query.selection } },
       'boardFilterOptions',
     );
   }
@@ -141,7 +147,11 @@ export class HerdApi {
   entityVersionChanges(): Observable<EagleViewChange[]> {
     return defer(() =>
       this.socket
-        .subscribe<EntityVersionChange[]>(ENTITY_VERSION_CHANGES_SUBSCRIPTION, {}, 'entityVersionChanges')
+        .subscribe<EntityVersionChange[]>(
+          ENTITY_VERSION_CHANGES_SUBSCRIPTION,
+          { characterType: this.characterType },
+          'entityVersionChanges',
+        )
         .pipe(
           map((entityVersions) => {
             const changes: EagleViewChange[] = [];
@@ -266,7 +276,7 @@ export class HerdApi {
     try {
       const entities = await this.socket.execute<EagleEntity[]>(
         EAGLES_QUERY,
-        { ids: eagleIds },
+        { characterType: this.characterType, ids: eagleIds },
         'eaglesByIds',
         signal,
       );

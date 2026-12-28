@@ -1,6 +1,6 @@
 import type { EagleSelection } from '@herd/models';
 
-export const hasEagleSelectionFields = (selection: EagleSelection): boolean =>
+export const hasSelectedIds = (selection: EagleSelection): boolean =>
   Boolean(
     selection.foxIds?.length ||
     selection.owlIds?.length ||

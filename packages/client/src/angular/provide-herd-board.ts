@@ -41,10 +41,7 @@ export type { HerdBoardConfig } from './provide-herd-board.types';
 
 export const HERD_BOARD_CONFIG = new InjectionToken<HerdBoardConfig>('HERD_BOARD_CONFIG');
 export const HERD_SOCKET = new InjectionToken<HerdSocket>('HERD_SOCKET');
-export const HERD_SAVED_BOARDS_STORAGE = new InjectionToken<SavedBoardsStorage>('HERD_SAVED_BOARDS_STORAGE', {
-  providedIn: 'root',
-  factory: () => localSavedBoardsStorage(),
-});
+export const HERD_SAVED_BOARDS_STORAGE = new InjectionToken<SavedBoardsStorage>('HERD_SAVED_BOARDS_STORAGE');
 
 export const herdBoardEffects = {
   boardEvents: createEffect(
@@ -85,7 +82,11 @@ export function provideHerdBoard(config: HerdBoardConfig): EnvironmentProviders 
     { provide: HERD_BOARD_CONFIG, useValue: config },
     {
       provide: HERD_SAVED_BOARDS_STORAGE,
-      useFactory: () => localSavedBoardsStorage(inject(HERD_BOARD_CONFIG).logClientFailure),
+      useFactory: () => {
+        const config = inject(HERD_BOARD_CONFIG);
+
+        return localSavedBoardsStorage(config.characterType, config.logClientFailure);
+      },
     },
     {
       provide: HERD_SOCKET,
@@ -102,7 +103,7 @@ export function provideHerdBoard(config: HerdBoardConfig): EnvironmentProviders 
     {
       provide: HerdApi,
       useFactory: () => {
-        const api = new HerdApi(inject(HERD_SOCKET));
+        const api = new HerdApi(inject(HERD_SOCKET), inject(HERD_BOARD_CONFIG).characterType);
         inject(DestroyRef).onDestroy(() => api.dispose());
         return api;
       },

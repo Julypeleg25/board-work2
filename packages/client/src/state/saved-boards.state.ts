@@ -38,6 +38,7 @@ export const SavedBoardsActions = createActionGroup({
 });
 
 export const toBoardCountQuery = (query: BoardQuery): BoardCountQuery => ({
+  characterType: query.characterType,
   selection: query.selection,
   filters: query.filters,
 });

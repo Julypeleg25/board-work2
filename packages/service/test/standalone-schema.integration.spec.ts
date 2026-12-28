@@ -6,15 +6,16 @@ import { buildBoardStatement, buildCountStatement } from '../src/board/sql/board
 import type { BoardCountRow, BoardRowsResult } from '../src/board/query/board-query.types';
 import type { ExpandedPresetSelection } from '../src/eagle-selection/preset-selection.types';
 import { fetchRows } from '../src/database/sql.utils';
-import { fetchPresetSelection } from '../src/eagle-selection/preset-selection';
+import { fetchPresetSelection } from '../src/eagle-selection/preset-selection.queries';
 import { fetchEaglesByIds, fetchEagleVersions } from '../src/eagles/entities/eagle-entity.queries';
 import { fetchEaglePlanningNames } from '../src/eagles/lookup/eagle-planning-names.queries';
-import { fetchEagleIdsBySelection } from '../src/eagles/lookup/eagle-search.queries';
+import { fetchEagleIdsBySelection } from '../src/eagles/lookup/bank-eagle-ids.queries';
 import { createTestKnex, loadHerdFixture } from './fixtures/herd-fixture';
 
 const db = createTestKnex();
 
 const query = (extra: Partial<BoardQuery> = {}): BoardQuery => ({
+  characterType: 'OPERATIONAL',
   selection: { foxIds: ['301'] },
   filters: {},
   groupBy: [],

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { type BoardQuery, GroupOption, SortDirection, SortOption } from '@herd/models';
+import { type BoardQuery, CharacterType, GroupOption, SortDirection, SortOption } from '@herd/models';
 import { getBoardCountQueryKey, getBoardQueryKey, getBoardFilterOptionsQueryKey } from '../../src/index';
 
 const EAGLE_ID_SORT = { field: SortOption.EAGLE_ID, direction: SortDirection.ASC };
 
 const boardQuery: BoardQuery = {
+  characterType: CharacterType.OPERATIONAL,
   selection: { foxIds: ['f1', 'f2'] },
   filters: { fang: ['a', 'b'] },
   groupBy: [GroupOption.FANG],
@@ -17,6 +18,7 @@ describe('query cache keys', () => {
       sort: { direction: SortDirection.ASC, field: SortOption.EAGLE_ID },
       groupBy: [GroupOption.FANG],
       filters: { tangle: [], fang: ['b', 'a', 'a'] },
+      characterType: CharacterType.OPERATIONAL,
       selection: { foxIds: ['f2', 'f1'], wolfIds: [] },
     };
 
@@ -34,6 +36,27 @@ describe('query cache keys', () => {
     const keys = new Set([boardQuery, ...differentQueries].map(getBoardQueryKey));
 
     expect(keys.size).toBe(differentQueries.length + 1);
+  });
+
+  it('gives every character type its own board, count and filter-options key', () => {
+    const queries = Object.values(CharacterType).map((characterType) => ({ ...boardQuery, characterType }));
+
+    for (const getQueryKey of [getBoardQueryKey, getBoardCountQueryKey, getBoardFilterOptionsQueryKey]) {
+      expect(new Set(queries.map(getQueryKey)).size).toBe(queries.length);
+    }
+  });
+
+  it('keeps the character type in the key of a text search within supplied eagle ids', () => {
+    const searches = Object.values(CharacterType).map((characterType) => ({
+      ...boardQuery,
+      characterType,
+      selection: { eagleIds: ['e1', 'e2'] },
+      filters: { mooseCodes: ['ab'] },
+    }));
+
+    for (const getQueryKey of [getBoardQueryKey, getBoardCountQueryKey]) {
+      expect(new Set(searches.map(getQueryKey)).size).toBe(searches.length);
+    }
   });
 
   it('gives a different key when the grouping order differs', () => {

@@ -4,7 +4,7 @@ import {
   getSelectedIdsWithPresets,
 } from '../../eagle-selection/eagle-selection.sql';
 import type { ExpandedPresetSelection } from '../../eagle-selection/preset-selection.types';
-import { FLAT_FIELD } from '../query-dependencies/query-dependencies.constants';
+import { EAGLE_BOARD_ROW_COLUMN } from '../../eagle-board-row/eagle-board-row.constants';
 import { SqlParameterBinder } from '../../database/sql-parameters';
 import type { SqlStatement } from '../../database/sql.types';
 import type { SourceOptionsTable } from './filter-options.sql.types';
@@ -47,7 +47,7 @@ export const buildFilterOptionsStatement = (
 
   return {
     sql: `WITH selected_eagles AS MATERIALIZED (
-         SELECT eagle_row.${FLAT_FIELD.OTTER_ID}, eagle_row.${FLAT_FIELD.FANG}, eagle_row.${FLAT_FIELD.TANGLE}, eagle_row.${FLAT_FIELD.TANGLE_REASON}
+         SELECT eagle_row.${EAGLE_BOARD_ROW_COLUMN.OTTER_ID}, eagle_row.${EAGLE_BOARD_ROW_COLUMN.FANG}, eagle_row.${EAGLE_BOARD_ROW_COLUMN.TANGLE}, eagle_row.${EAGLE_BOARD_ROW_COLUMN.TANGLE_REASON}
            FROM board.eagle_row eagle_row
           WHERE ${selectionConditions.join(' AND ')}),
        selected_otters AS MATERIALIZED (

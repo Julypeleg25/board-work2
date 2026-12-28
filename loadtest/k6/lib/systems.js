@@ -16,7 +16,14 @@
 import http from 'k6/http';
 import { setTimeout } from 'k6/timers';
 import { payloadOf } from './gql.js';
-import { HERD_BOARD, HERD_BOARD_COUNT, HERD_CHANGES, HERD_EAGLES, HERD_OPTIONS, HERD_WATCH } from './herd-documents.js';
+import {
+  HERD_BOARD,
+  HERD_BOARD_COUNT,
+  HERD_CHANGES,
+  HERD_EAGLES,
+  HERD_OPTIONS,
+  HERD_WATCH,
+} from './herd-documents.js';
 
 // The board lab's baseline API (apps/board-api/src/graphql/schema.graphql): `input`, a typed tree, filter options
 // by a separate query, details by id list, and the version feed `eagleVersionUpdates`. The lab has no search-box
@@ -28,12 +35,16 @@ const LAB_OPTIONS = `query($i: HerdBoardQueryInput!) { herdBoardFilters(input: $
 const LAB_EAGLES = `query($ids: [String!]!) { eaglesByIds(ids: $ids) { id eagleEntity moose otterName fox { name } } }`;
 const LAB_VERSIONS = `subscription($ids: [String!]!) { eagleVersionUpdates(ids: $ids) { id updatedAt } }`;
 
+/** The character type the load test sends on every request to the candidate. */
+const HERD_CHARACTER_TYPE = 'OPERATIONAL';
+
 /** The mutation is rejected with this code until the socket's entityVersionChanges stream is registered. */
 const VERSION_STREAM_REQUIRED = 'ENTITY_VERSION_CHANGES_STREAM_REQUIRED';
 
 const chunk = (ids, size) => {
   const out = [];
-  for (let chunkStart = 0; chunkStart < ids.length; chunkStart += size) out.push(ids.slice(chunkStart, chunkStart + size));
+  for (let chunkStart = 0; chunkStart < ids.length; chunkStart += size)
+    out.push(ids.slice(chunkStart, chunkStart + size));
   return out;
 };
 
@@ -122,11 +133,16 @@ export const before = {
       queryLimit: 1,
     };
     http
-      .asyncRequest('POST', scenarioContext.httpUrl, JSON.stringify({ query: LAB_OPTIONS, variables: { i: input } }), {
-        headers: { 'content-type': 'application/json' },
-        timeout: '120s',
-        tags: { op: 'options' },
-      })
+      .asyncRequest(
+        'POST',
+        scenarioContext.httpUrl,
+        JSON.stringify({ query: LAB_OPTIONS, variables: { i: input } }),
+        {
+          headers: { 'content-type': 'application/json' },
+          timeout: '120s',
+          tags: { op: 'options' },
+        },
+      )
       .then((response) => {
         if (response.status === 200 && response.body && response.body.indexOf('"errors"') < 0)
           onFirst(Date.now() - started, response.body.length);
@@ -225,6 +241,7 @@ export const before = {
 
 /** The candidate's board query: the selection is sent inline and the service applies the display limit itself. */
 const herdQuery = (spec) => ({
+  characterType: HERD_CHARACTER_TYPE,
   selection: spec.selection,
   filters: spec.filters,
   groupBy: spec.groupBy,
@@ -258,7 +275,10 @@ export const after = {
   openBoardCount(socket, spec, boardId, onTotal, onError = () => {}) {
     return socket.operate(
       HERD_BOARD_COUNT,
-      { id: boardId, q: { selection: spec.selection, filters: spec.filters } },
+      {
+        id: boardId,
+        q: { characterType: HERD_CHARACTER_TYPE, selection: spec.selection, filters: spec.filters },
+      },
       {
         onNext: (raw) => {
           const payload = payloadOf(raw);
@@ -279,7 +299,7 @@ export const after = {
     let first = true;
     socket.operate(
       HERD_OPTIONS,
-      { q: { selection: spec.selection } },
+      { q: { characterType: HERD_CHARACTER_TYPE, selection: spec.selection } },
       {
         onNext: (raw) => {
           if (!first) return;
@@ -299,7 +319,7 @@ export const after = {
     scenarioContext.changesOpen = true;
     socket.operate(
       HERD_CHANGES,
-      {},
+      { characterType: HERD_CHARACTER_TYPE },
       {
         onNext: (raw) => {
           const changes = payloadOf(raw).data.entityVersionChanges;
@@ -310,7 +330,9 @@ export const after = {
   },
   /** Watches entities from the versions the client already holds; a different current version is pushed at once. */
   async watchEntities(socket, entities) {
-    const watch = [...new Map(entities.map((entity) => [entity.id, { id: entity.id, version: entity.version }])).values()];
+    const watch = [
+      ...new Map(entities.map((entity) => [entity.id, { id: entity.id, version: entity.version }])).values(),
+    ];
     for (let attempt = 0; attempt < 20; attempt += 1) {
       try {
         return await socket.request(HERD_WATCH, { watch });
@@ -331,7 +353,7 @@ export const after = {
     const worker = async () => {
       while (next < requests.length) {
         const part = requests[next++];
-        parts.push(await socket.request(HERD_EAGLES, { ids: part }));
+        parts.push(await socket.request(HERD_EAGLES, { characterType: HERD_CHARACTER_TYPE, ids: part }));
       }
     };
     await Promise.all(Array.from({ length: Math.min(4, requests.length) }, worker));
@@ -351,7 +373,10 @@ export const after = {
       const changed = changes.map((change) => change.id);
       if (changed.length) onChange(changed, bytes);
     });
-    return after.watchEntities(socket, scenarioContext.detailEntities || ids.map((id) => ({ id, version: null })));
+    return after.watchEntities(
+      socket,
+      scenarioContext.detailEntities || ids.map((id) => ({ id, version: null })),
+    );
   },
   async map(scenarioContext, socket, ids) {
     after.ensureChanges(scenarioContext, socket, () => {});

@@ -30,7 +30,9 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
   constructor(
     private readonly options: SharedQueryOptions<TQueryResult>,
     private readonly context: SharedQueryContext,
-  ) {}
+  ) {
+    this.context.queryChangeNotifier.registerQuery(this, options.initialDependencyKeys);
+  }
 
   get queryDependencies(): QueryDependencies {
     return this.options.queryDependencies;
@@ -59,17 +61,17 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
     this.fetchIfRequired();
   }
 
-  dispose(): void {
-    this.isDisposed = true;
-    clearTimeout(this.fetchRetryTimer);
-    this.fetchAbortController?.abort();
-    this.resultListeners.clear();
-    this.options.onDisposed();
-  }
-
   private markInvalidated(): void {
     this.invalidatedAt ??= performance.now();
     this.isInvalidated = true;
+  }
+
+  private dispose(): void {
+    this.isDisposed = true;
+    clearTimeout(this.fetchRetryTimer);
+    this.fetchAbortController?.abort();
+    this.context.queryChangeNotifier.unregisterQuery(this);
+    this.options.onDisposed();
   }
 
   private removeResultListener(listener: SharedQueryResultListener<TQueryResult>): void {
@@ -97,8 +99,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
   }
 
   private async fetchResultAndNotifyListeners(): Promise<void> {
-    const processedChangeBatchCountAtFetchStart =
-      this.context.queryChangeNotifier.getProcessedChangeBatchCount();
+    const receivedChangeCountBeforeFetch = this.context.queryChangeNotifier.getReceivedChangeCount();
     const fetchStartedAt = performance.now();
     this.fetchAbortController = new AbortController();
     this.isInvalidated = false;
@@ -106,7 +107,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
     try {
       const fetchResult = await this.options.fetchQueryResult(this.fetchAbortController.signal);
 
-      this.onQueryResultFetched(fetchResult, processedChangeBatchCountAtFetchStart);
+      this.onQueryResultFetched(fetchResult, receivedChangeCountBeforeFetch);
     } catch (error) {
       this.onQueryFetchFailed(error, fetchStartedAt);
     } finally {
@@ -135,12 +136,9 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
 
   private onQueryResultFetched(
     fetchResult: SharedQueryFetchResult<TQueryResult>,
-    processedChangeBatchCountAtFetchStart: number,
+    receivedChangeCountBeforeFetch: number,
   ): void {
-    this.invalidateResultOnNewDependencyKeys(
-      fetchResult.dependencyKeys,
-      processedChangeBatchCountAtFetchStart,
-    );
+    this.invalidateResultOnNewDependencyKeys(fetchResult.dependencyKeys, receivedChangeCountBeforeFetch);
 
     const hasResultChanged =
       this.latestResult === undefined || !deepEqual(this.latestResult, fetchResult.queryResult);
@@ -155,19 +153,18 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
 
   private invalidateResultOnNewDependencyKeys(
     dependencyKeys: readonly string[],
-    processedChangeBatchCountAtFetchStart: number,
+    receivedChangeCountBeforeFetch: number,
   ): void {
     const hasNewDependencyKeys = this.context.queryChangeNotifier.updateDependencyKeys(this, dependencyKeys);
     const hasChangedDuringFetch =
-      this.context.queryChangeNotifier.getProcessedChangeBatchCount() !==
-      processedChangeBatchCountAtFetchStart;
+      this.context.queryChangeNotifier.getReceivedChangeCount() !== receivedChangeCountBeforeFetch;
 
     if (hasNewDependencyKeys && hasChangedDuringFetch) this.markInvalidated();
   }
 
   private recordFetchMetrics(queryResult: TQueryResult, hasResultChanged: boolean): void {
     const kind = this.options.queryKind;
-    const itemCount = this.options.getResultItemCount?.(queryResult);
+    const itemCount = this.options.countResultItems?.(queryResult);
 
     sharedQueryFetchCountMetric.inc({ kind, outcome: hasResultChanged ? 'changed' : 'unchanged' });
     if (itemCount !== undefined) sharedQueryResultItemCountMetric.observe({ kind }, itemCount);

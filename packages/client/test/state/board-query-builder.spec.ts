@@ -1,4 +1,4 @@
-import { GroupOption, SortDirection, SortOption } from '@herd/models';
+import { CharacterType, GroupOption, SortDirection, SortOption } from '@herd/models';
 import { describe, expect, it } from 'vitest';
 import {
   boardLabel,
@@ -34,7 +34,8 @@ describe('parseIds', () => {
 
 describe('buildBoardQuery', () => {
   it('builds a query that selects the typed ids by the chosen kind', () => {
-    expect(buildBoardQuery(form)).toEqual({
+    expect(buildBoardQuery(form, CharacterType.NOT_FLYING)).toEqual({
+      characterType: CharacterType.NOT_FLYING,
       selection: { wolfIds: ['w1', 'w2'] },
       filters: {},
       groupBy: [],
@@ -43,12 +44,15 @@ describe('buildBoardQuery', () => {
   });
 
   it('adds the chosen grouping and sort', () => {
-    const query = buildBoardQuery({
-      ...form,
-      groupBy: GroupOption.FANG,
-      sort: SortOption.MOOSE_CODE,
-      direction: SortDirection.DESC,
-    });
+    const query = buildBoardQuery(
+      {
+        ...form,
+        groupBy: GroupOption.FANG,
+        sort: SortOption.MOOSE_CODE,
+        direction: SortDirection.DESC,
+      },
+      CharacterType.OPERATIONAL,
+    );
 
     expect(query).toMatchObject({
       groupBy: [GroupOption.FANG],
@@ -57,7 +61,7 @@ describe('buildBoardQuery', () => {
   });
 
   it('builds nothing when no id was typed', () => {
-    expect(buildBoardQuery({ ...form, ids: '  ' })).toBeNull();
+    expect(buildBoardQuery({ ...form, ids: '  ' }, CharacterType.OPERATIONAL)).toBeNull();
   });
 });
 

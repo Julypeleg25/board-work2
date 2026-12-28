@@ -1,4 +1,4 @@
-import { HerdMode } from '@herd/models';
+import { CharacterType } from '@herd/models';
 import { DEFAULT_SORT } from '../../../../src/api/graphql/graphql.constants';
 import { GraphQLError } from 'graphql';
 import { describe, expect, it, vi } from 'vitest';
@@ -15,7 +15,7 @@ import type { EntityVersionSubscriptions } from '../../../../src/eagles/entities
 import { FETCH_EAGLE_PLANNING_NAMES_SQL } from '../../../../src/eagles/lookup/eagle-planning-names.queries';
 import { createMockTransaction } from '../../../helpers/mock-database';
 
-const SELECTION_QUERY = { selection: { foxIds: ['f1'] } };
+const SELECTION_QUERY = { characterType: CharacterType.OPERATIONAL, selection: { foxIds: ['f1'] } };
 
 const createDatabaseQueryFetcher = (rows: unknown[] = []) => {
   const { raw, transaction } = createMockTransaction(rows);
@@ -180,20 +180,20 @@ describe('EagleLookupResolver', () => {
 
     return { resolver, raw, fetchQueryResult };
   };
-  const herdMode = Object.values(HerdMode)[0];
+  const characterType = CharacterType.EMPLOYMENT;
 
   it('finds bank eagle ids by the selection fields of the input', async () => {
     const { resolver, raw } = createResolver([{ id: '101' }]);
 
-    await expect(resolver.fetchBankEagleIds({ herdMode, foxIds: ['f1'] })).resolves.toEqual(['101']);
+    await expect(resolver.fetchBankEagleIds({ characterType, foxIds: ['f1'] })).resolves.toEqual(['101']);
     expect(raw).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('eagle_id'), [['f1']]);
   });
 
   it('answers a bank input without any selection without reading the database', async () => {
     const { resolver, fetchQueryResult } = createResolver();
 
-    await expect(resolver.fetchBankEagleIds({ herdMode, foxIds: [] })).resolves.toEqual([]);
-    await expect(resolver.fetchBankEagleIds({ herdMode })).resolves.toEqual([]);
+    await expect(resolver.fetchBankEagleIds({ characterType, foxIds: [] })).resolves.toEqual([]);
+    await expect(resolver.fetchBankEagleIds({ characterType })).resolves.toEqual([]);
     expect(fetchQueryResult).not.toHaveBeenCalled();
   });
 

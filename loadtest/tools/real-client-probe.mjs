@@ -16,6 +16,7 @@ const {
   getCachedEagleView,
 } = client;
 const out = process.env.PROBE_REPORT_FILE;
+const CHARACTER_TYPE = 'OPERATIONAL';
 const result = { status: 'RUNNING', connections: [], reconnects: 0, statuses: [], errors: [] };
 const subscriptions = new Subscription();
 let socket;
@@ -37,7 +38,7 @@ try {
     maxRetryDelayMs: 1000,
     requestTimeoutMs: 15_000,
   });
-  const api = new HerdApi(socket);
+  const api = new HerdApi(socket, CHARACTER_TYPE);
   subscriptions.add(socket.state$.subscribe((state) => result.connections.push({ at: Date.now(), state })));
   subscriptions.add(
     socket.reconnected$.subscribe(() => {
@@ -53,6 +54,7 @@ try {
   );
   let board;
   const query = {
+    characterType: CHARACTER_TYPE,
     selection: { eagleIds: [String(info.eagleId)] },
     filters: {},
     groupBy: ['CLAN'],

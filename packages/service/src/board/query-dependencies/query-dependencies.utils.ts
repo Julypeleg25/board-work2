@@ -11,26 +11,22 @@ import type { ChangeEvent } from '../../database/change-log/change-event.types';
 import { hasQueryImpact } from '../../database/change-log/change-event.utils';
 import { EAGLE_SELECTION_KEY_PREFIX } from '../../eagle-selection/eagle-selection-keys.constants';
 import { toEagleSelectionKeys } from '../../eagle-selection/eagle-selection-keys.utils';
-import {
-  FILTER_FIELDS,
-  FLAT_FIELD,
-  GROUP_FIELDS,
-  LABEL_SOURCE_TABLE,
-  SORT_FIELDS,
-} from './query-dependencies.constants';
-import type { FlatField, GroupFields, QueryDependencies } from './query-dependencies.types';
+import { FILTER_FIELDS, GROUP_FIELDS, LABEL_SOURCE_TABLE, SORT_FIELDS } from './query-dependencies.constants';
+import { EAGLE_BOARD_ROW_COLUMN } from '../../eagle-board-row/eagle-board-row.constants';
+import type { EagleBoardRowColumn } from '../../eagle-board-row/eagle-board-row.types';
+import type { GroupFields, QueryDependencies } from './query-dependencies.types';
 
-const getEagleSelectionFields = (selection: EagleSelection): Set<FlatField> => {
-  const selectionFields = new Set<FlatField>([FLAT_FIELD.EAGLE_ID]);
+const getEagleSelectionFields = (selection: EagleSelection): Set<EagleBoardRowColumn> => {
+  const selectionFields = new Set<EagleBoardRowColumn>([EAGLE_BOARD_ROW_COLUMN.EAGLE_ID]);
   const hasPresetIds = Boolean(selection.presetIds?.length);
 
-  if (hasPresetIds || selection.foxIds?.length) selectionFields.add(FLAT_FIELD.FOX_ID);
-  if (hasPresetIds || selection.owlIds?.length) selectionFields.add(FLAT_FIELD.FOX_OWL_ID);
-  if (hasPresetIds || selection.boarIds?.length) selectionFields.add(FLAT_FIELD.FOX_BOAR_ID);
-  if (selection.wolfIds?.length) selectionFields.add(FLAT_FIELD.WOLF_IDS);
-  if (selection.hawkIds?.length) selectionFields.add(FLAT_FIELD.HAWK_IDS);
-  if (selection.elephantIds?.length) selectionFields.add(FLAT_FIELD.ELEPHANT_IDS);
-  if (selection.campaignId !== undefined) selectionFields.add(FLAT_FIELD.CAMPAIGN_IDS);
+  if (hasPresetIds || selection.foxIds?.length) selectionFields.add(EAGLE_BOARD_ROW_COLUMN.FOX_ID);
+  if (hasPresetIds || selection.owlIds?.length) selectionFields.add(EAGLE_BOARD_ROW_COLUMN.FOX_OWL_ID);
+  if (hasPresetIds || selection.boarIds?.length) selectionFields.add(EAGLE_BOARD_ROW_COLUMN.FOX_BOAR_ID);
+  if (selection.wolfIds?.length) selectionFields.add(EAGLE_BOARD_ROW_COLUMN.WOLF_IDS);
+  if (selection.hawkIds?.length) selectionFields.add(EAGLE_BOARD_ROW_COLUMN.HAWK_IDS);
+  if (selection.elephantIds?.length) selectionFields.add(EAGLE_BOARD_ROW_COLUMN.ELEPHANT_IDS);
+  if (selection.campaignId !== undefined) selectionFields.add(EAGLE_BOARD_ROW_COLUMN.CAMPAIGN_IDS);
 
   return selectionFields;
 };
@@ -38,11 +34,15 @@ const getEagleSelectionFields = (selection: EagleSelection): Set<FlatField> => {
 export const getGroupFields = (groupOption: GroupOption, selection: EagleSelection): GroupFields => {
   switch (groupOption) {
     case GroupOption.WOLF:
-      return selection.wolfIds?.length ? [FLAT_FIELD.WOLF_IDS] : [FLAT_FIELD.WOLF_NAMES];
+      return selection.wolfIds?.length
+        ? [EAGLE_BOARD_ROW_COLUMN.WOLF_IDS]
+        : [EAGLE_BOARD_ROW_COLUMN.WOLF_NAMES];
     case GroupOption.HAWK:
-      return selection.hawkIds?.length ? [FLAT_FIELD.HAWK_IDS] : [FLAT_FIELD.HAWK_NAMES];
+      return selection.hawkIds?.length
+        ? [EAGLE_BOARD_ROW_COLUMN.HAWK_IDS]
+        : [EAGLE_BOARD_ROW_COLUMN.HAWK_NAMES];
     case GroupOption.BOAR:
-      return selection.boarIds?.length ? GROUP_FIELDS[groupOption] : [FLAT_FIELD.BOAR_NAME];
+      return selection.boarIds?.length ? GROUP_FIELDS[groupOption] : [EAGLE_BOARD_ROW_COLUMN.BOAR_NAME];
     default:
       return GROUP_FIELDS[groupOption];
   }
@@ -57,9 +57,9 @@ const isFilterActive = (filters: BoardFilters, filter: keyof BoardFilters): bool
   return filterValue !== undefined && !(Array.isArray(filterValue) && filterValue.length === 0);
 };
 
-const getBoardEagleFields = (query: BoardCountQuery): Set<FlatField> => {
+const getBoardEagleFields = (query: BoardCountQuery): Set<EagleBoardRowColumn> => {
   const boardEagleFields = getEagleSelectionFields(query.selection);
-  boardEagleFields.add(FLAT_FIELD.MOOSE_ID);
+  boardEagleFields.add(EAGLE_BOARD_ROW_COLUMN.MOOSE_ID);
 
   for (const filter of Object.keys(FILTER_FIELDS) as (keyof BoardFilters)[]) {
     if (!isFilterActive(query.filters, filter)) continue;
@@ -70,18 +70,23 @@ const getBoardEagleFields = (query: BoardCountQuery): Set<FlatField> => {
 };
 
 export const getCountQueryDependencies = (query: BoardCountQuery): QueryDependencies => ({
-  flatFields: getBoardEagleFields(query),
+  eagleBoardRowColumns: getBoardEagleFields(query),
+  selectedLabelKeys: new Set(),
   isFilterOptionsQuery: false,
 });
 
 export const getFilterOptionsQueryDependencies = (selection: EagleSelection): QueryDependencies => {
   const filterOptionsFields = getEagleSelectionFields(selection);
-  filterOptionsFields.add(FLAT_FIELD.OTTER_ID);
-  filterOptionsFields.add(FLAT_FIELD.FANG);
-  filterOptionsFields.add(FLAT_FIELD.TANGLE);
-  filterOptionsFields.add(FLAT_FIELD.TANGLE_REASON);
+  filterOptionsFields.add(EAGLE_BOARD_ROW_COLUMN.OTTER_ID);
+  filterOptionsFields.add(EAGLE_BOARD_ROW_COLUMN.FANG);
+  filterOptionsFields.add(EAGLE_BOARD_ROW_COLUMN.TANGLE);
+  filterOptionsFields.add(EAGLE_BOARD_ROW_COLUMN.TANGLE_REASON);
 
-  return { flatFields: filterOptionsFields, isFilterOptionsQuery: true };
+  return {
+    eagleBoardRowColumns: filterOptionsFields,
+    selectedLabelKeys: new Set(),
+    isFilterOptionsQuery: true,
+  };
 };
 
 const getSelectedLabelKeys = ({ groupBy, selection }: BoardQuery): Set<string> =>
@@ -103,7 +108,7 @@ export const getBoardQueryDependencies = (query: BoardQuery): QueryDependencies 
   }
 
   return {
-    flatFields: boardFields,
+    eagleBoardRowColumns: boardFields,
     selectedLabelKeys: getSelectedLabelKeys(query),
     isFilterOptionsQuery: false,
   };
@@ -116,17 +121,14 @@ const isQueryImpactedBySourceRowChange = (
   const { sourceTable } = change;
   if (sourceTable !== LABEL_SOURCE_TABLE.WOLF && sourceTable !== LABEL_SOURCE_TABLE.HAWK) return true;
 
-  const { selectedLabelKeys } = queryDependencies;
-  if (!selectedLabelKeys) return false;
-
-  return change.changeKeys.some((changeKey) => selectedLabelKeys.has(changeKey));
+  return change.changeKeys.some((changeKey) => queryDependencies.selectedLabelKeys.has(changeKey));
 };
 
 const isQueryImpactedByEagleChange = (change: ChangeEvent, queryDependencies: QueryDependencies): boolean => {
   if (!change.changedFields) return true;
 
   return change.changedFields.some((changedField) =>
-    queryDependencies.flatFields.has(changedField as FlatField),
+    queryDependencies.eagleBoardRowColumns.has(changedField as EagleBoardRowColumn),
   );
 };
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_EXPANDED_PRESET_SELECTION } from '../../src/eagle-selection/preset-selection.constants';
-import { fetchPresetSelection } from '../../src/eagle-selection/preset-selection';
+import { fetchPresetSelection } from '../../src/eagle-selection/preset-selection.queries';
 import { createMockTransaction } from '../helpers/mock-database';
 
 describe('fetchPresetSelection', () => {

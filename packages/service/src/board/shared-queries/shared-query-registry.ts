@@ -75,7 +75,7 @@ export class SharedQueryRegistry {
       normalizedQuery,
       queryDependencies: getBoardQueryDependencies(normalizedQuery),
       getDependencyKeys: getEagleSelectionDependencyKeys,
-      getResultItemCount: (boardResult) => boardResult.limitedCount,
+      countResultItems: (boardResult) => boardResult.limitedCount,
       fetchQueryResult: (cancellationSignal) =>
         this.boardQueryFetcher.fetchBoardResult(normalizedQuery, cancellationSignal),
     });
@@ -105,7 +105,7 @@ export class SharedQueryRegistry {
       normalizedQuery,
       queryDependencies: getFilterOptionsQueryDependencies(normalizedQuery.selection),
       getDependencyKeys: getFilterOptionsDependencyKeys,
-      getResultItemCount: countFilterOptions,
+      countResultItems: countFilterOptions,
       fetchQueryResult: (cancellationSignal) =>
         this.boardQueryFetcher.fetchFilterOptions(normalizedQuery, cancellationSignal),
     });
@@ -132,29 +132,26 @@ export class SharedQueryRegistry {
       normalizedQuery: { selection },
       queryDependencies,
       getDependencyKeys,
-      getResultItemCount,
+      countResultItems,
       fetchQueryResult,
     } = queryDefinition;
-    const query: SharedQuery<TQueryResult> = new SharedQuery(
+    const query = new SharedQuery(
       {
         queryKind,
         queryKey,
         queryDependencies,
-        getResultItemCount,
+        initialDependencyKeys: getDependencyKeys(selection),
+        countResultItems,
         fetchQueryResult: async (cancellationSignal) => {
           const { queryResult, expandedPresetSelection } = await fetchQueryResult(cancellationSignal);
 
           return { queryResult, dependencyKeys: getDependencyKeys(selection, expandedPresetSelection) };
         },
-        onDisposed: () => {
-          queries.delete(queryKey);
-          this.queryChangeNotifier.unregisterQuery(query);
-        },
+        onDisposed: () => queries.delete(queryKey),
       },
       this.sharedQueryContext,
     );
 
-    this.queryChangeNotifier.registerQuery(query, getDependencyKeys(selection));
     queries.set(queryKey, query);
 
     return query;

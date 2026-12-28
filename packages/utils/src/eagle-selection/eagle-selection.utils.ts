@@ -15,5 +15,6 @@ const normalizeEagleSelection = (selection: EagleSelection): EagleSelection =>
   }) satisfies Record<keyof EagleSelection, unknown>;
 
 export const normalizeEagleSelectionQuery = (query: EagleSelectionQuery): EagleSelectionQuery => ({
+  characterType: query.characterType,
   selection: normalizeEagleSelection(query.selection),
 });

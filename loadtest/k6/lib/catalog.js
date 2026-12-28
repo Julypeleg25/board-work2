@@ -67,7 +67,11 @@ function selectionOf(input) {
  * by size) | overlap (20 load boards, so many clients open the same boards) | mix (load + golden)
  */
 export function buildPool(load, golden, catalog) {
-  const loadBoards = load.boards.map((boardDefinition) => ({ key: boardDefinition.key, size: boardDefinition.size, selection: selectionOf(boardDefinition.input) }));
+  const loadBoards = load.boards.map((boardDefinition) => ({
+    key: boardDefinition.key,
+    size: boardDefinition.size,
+    selection: selectionOf(boardDefinition.input),
+  }));
   const goldenBoards = golden.boards.map((boardDefinition) => ({
     key: boardDefinition.key,
     size: boardDefinition.expectedRows,
@@ -79,7 +83,9 @@ export function buildPool(load, golden, catalog) {
     case 'small':
       return loadBoards.filter((boardDefinition) => boardDefinition.size < 15000);
     case 'medium':
-      return loadBoards.filter((boardDefinition) => boardDefinition.size >= 15000 && boardDefinition.size < 30000);
+      return loadBoards.filter(
+        (boardDefinition) => boardDefinition.size >= 15000 && boardDefinition.size < 30000,
+      );
     case 'large':
       return loadBoards.filter((boardDefinition) => boardDefinition.size >= 30000);
     case 'overlap':
@@ -103,7 +109,8 @@ export function boardSpec(pool, virtualUser, index, settings) {
   let groupBy = [];
   const groupingMode = settings.grouping;
   const roll = random();
-  if (groupingMode === 'one' || (groupingMode === 'mix' && roll >= 0.45 && roll < 0.85)) groupBy = [pickGroup()];
+  if (groupingMode === 'one' || (groupingMode === 'mix' && roll >= 0.45 && roll < 0.85))
+    groupBy = [pickGroup()];
   else if (groupingMode === 'two' || (groupingMode === 'mix' && roll >= 0.85)) {
     const first = pickGroup();
     let second = pickGroup();

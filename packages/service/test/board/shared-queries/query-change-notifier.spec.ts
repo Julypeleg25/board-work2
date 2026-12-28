@@ -1,12 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FLAT_FIELD } from '../../../src/board/query-dependencies/query-dependencies.constants';
-import type { QueryDependencies } from '../../../src/board/query-dependencies/query-dependencies.types';
+import { EAGLE_BOARD_ROW_COLUMN } from '../../../src/eagle-board-row/eagle-board-row.constants';
+import type { EagleBoardRowColumn } from '../../../src/eagle-board-row/eagle-board-row.types';
 import { QueryChangeNotifier } from '../../../src/board/shared-queries/query-change-notifier';
 import { QUERY_IMPACT } from '../../../src/database/change-log/change-event.constants';
 import { createChange } from '../../helpers/test-data';
 
-const createQuery = (flatFields: string[] = [FLAT_FIELD.FANG]) => ({
-  queryDependencies: { flatFields: new Set(flatFields), isFilterOptionsQuery: false } as QueryDependencies,
+const createQuery = (eagleBoardRowColumns: EagleBoardRowColumn[] = [EAGLE_BOARD_ROW_COLUMN.FANG]) => ({
+  queryDependencies: {
+    eagleBoardRowColumns: new Set(eagleBoardRowColumns),
+    selectedLabelKeys: new Set<string>(),
+    isFilterOptionsQuery: false,
+  },
   invalidate: vi.fn(),
 });
 
@@ -21,14 +25,17 @@ describe('QueryChangeNotifier', () => {
     expect(query.invalidate).toHaveBeenCalledExactlyOnceWith();
   });
 
-  it('counts every change notification, also one that affects no query', () => {
+  it('counts every received change, also one that affects no query', () => {
     const notifier = new QueryChangeNotifier();
-    expect(notifier.getProcessedChangeBatchCount()).toBe(0);
+    expect(notifier.getReceivedChangeCount()).toBe(0);
 
     notifier.notifyImpactedQueries([createChange({ changeKeys: ['fox:f1'] })]);
-    notifier.notifyImpactedQueries([createChange({ changeKeys: ['fox:f2'] })]);
+    notifier.notifyImpactedQueries([
+      createChange({ changeKeys: ['fox:f2'] }),
+      createChange({ changeKeys: ['fox:f3'] }),
+    ]);
 
-    expect(notifier.getProcessedChangeBatchCount()).toBe(2);
+    expect(notifier.getReceivedChangeCount()).toBe(3);
   });
 
   it('leaves queries registered under other keys alone', () => {
@@ -43,11 +50,11 @@ describe('QueryChangeNotifier', () => {
 
   it('leaves a query alone when the change touches none of the columns it reads', () => {
     const notifier = new QueryChangeNotifier();
-    const query = createQuery([FLAT_FIELD.FANG]);
+    const query = createQuery([EAGLE_BOARD_ROW_COLUMN.FANG]);
     notifier.registerQuery(query, ['fox:f1']);
 
     notifier.notifyImpactedQueries([
-      createChange({ changeKeys: ['fox:f1'], changedFields: [FLAT_FIELD.REMARK] }),
+      createChange({ changeKeys: ['fox:f1'], changedFields: [EAGLE_BOARD_ROW_COLUMN.REMARK] }),
     ]);
 
     expect(query.invalidate).not.toHaveBeenCalled();

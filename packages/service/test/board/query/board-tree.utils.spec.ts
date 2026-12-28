@@ -1,29 +1,33 @@
 import { GroupOption, TOP_LEVEL_GROUP_PARENT_ID } from '@herd/models';
 import { describe, expect, it } from 'vitest';
-import { buildBoardTree, buildChildGroupId } from '../../../src/board/query/board-tree.utils';
+import { buildBoardTree } from '../../../src/board/query/board-tree.utils';
 
-describe('buildChildGroupId', () => {
+describe('group ids', () => {
   it('keeps a missing value, a literal tilde, its escaped text and empty text in distinct groups', () => {
     const groupValues = [null, '~', '%7E', ''];
-    const groupIds = groupValues.map((value) =>
-      buildChildGroupId(TOP_LEVEL_GROUP_PARENT_ID, GroupOption.FANG, value),
+    const { rootGroupIds } = buildBoardTree(
+      { total: 4, rows: groupValues.map((value, index) => ({ id: String(index), g0: value, n0: 1 })) },
+      [GroupOption.FANG],
     );
 
-    expect(new Set(groupIds).size).toBe(groupValues.length);
+    expect(new Set(rootGroupIds).size).toBe(groupValues.length);
   });
 
   it('escapes the separators so a value cannot imitate a nested path', () => {
-    const groupId = buildChildGroupId(TOP_LEVEL_GROUP_PARENT_ID, GroupOption.FOX_NAME, 'A/FANG=B');
+    const { rootGroupIds } = buildBoardTree({ total: 1, rows: [{ id: 'a', g0: 'A/FANG=B', n0: 1 }] }, [
+      GroupOption.FOX_NAME,
+    ]);
 
-    expect(groupId).toBe('FOX_NAME=A%2FFANG%3DB');
+    expect(rootGroupIds).toEqual(['FOX_NAME=A%2FFANG%3DB']);
   });
 
   it('nests under the parent group', () => {
-    const parentId = buildChildGroupId(TOP_LEVEL_GROUP_PARENT_ID, GroupOption.FOX_NAME, 'Den A');
-
-    expect(buildChildGroupId(parentId, GroupOption.HUNT_STATUS, 'FULL')).toBe(
-      'FOX_NAME=Den%20A/HUNT_STATUS=FULL',
+    const { groups } = buildBoardTree(
+      { total: 1, rows: [{ id: 'a', g0: 'Den A', g1: 'FULL', n0: 1, n1: 1 }] },
+      [GroupOption.FOX_NAME, GroupOption.HUNT_STATUS],
     );
+
+    expect(groups['FOX_NAME=Den%20A'].childIds).toEqual(['FOX_NAME=Den%20A/HUNT_STATUS=FULL']);
   });
 });
 

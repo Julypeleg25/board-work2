@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { EagleSelection } from '@herd/models';
+import { CharacterType, type EagleSelection } from '@herd/models';
 import { normalizeEagleSelectionQuery } from '../../src/index';
 
 const normalizeSelection = (selection: EagleSelection): EagleSelection =>
-  normalizeEagleSelectionQuery({ selection }).selection;
+  normalizeEagleSelectionQuery({ characterType: CharacterType.OPERATIONAL, selection }).selection;
 
 describe('normalizeEagleSelectionQuery', () => {
   it('sorts each id list and removes duplicate ids', () => {

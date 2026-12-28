@@ -113,7 +113,7 @@ export const selectFilterOptionsRequests = createEqualSelector(sameRequests)(
       requests.set(filterOptionsQueryKey, {
         key: filterOptionsQueryKey,
         queryKey: filterOptionsQueryKey,
-        query: { selection: query.selection },
+        query: { characterType: query.characterType, selection: query.selection },
       });
     }
     return [...requests.values()];

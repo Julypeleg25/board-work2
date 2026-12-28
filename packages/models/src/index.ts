@@ -1,4 +1,5 @@
-export * from './herd/herd-mode.constants';
+export * from './character-type/character-type.constants';
+export * from './character-type/character-type.schemas';
 
 export * from './eagle-selection/eagle-selection.schemas';
 export type * from './eagle-selection/eagle-selection.types';

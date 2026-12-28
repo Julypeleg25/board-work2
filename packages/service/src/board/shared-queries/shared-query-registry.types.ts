@@ -10,7 +10,7 @@ export interface SharedQueryCounts {
 
 export interface SharedQueryDefinition<TQueryResult> extends Pick<
   SharedQueryOptions<TQueryResult>,
-  'queryKind' | 'queryDependencies' | 'getResultItemCount'
+  'queryKind' | 'queryDependencies' | 'countResultItems'
 > {
   readonly normalizedQuery: EagleSelectionQuery;
   getDependencyKeys(

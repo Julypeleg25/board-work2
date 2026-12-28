@@ -1,4 +1,5 @@
 import {
+  CharacterType,
   GroupOption,
   SortDirection,
   SortOption,
@@ -9,6 +10,7 @@ import {
 } from '@herd/models';
 
 export const createBoardQuery = (overrides: Partial<BoardQuery> = {}): BoardQuery => ({
+  characterType: CharacterType.OPERATIONAL,
   selection: { foxIds: ['fox-1'] },
   filters: {},
   groupBy: [],
