@@ -1541,6 +1541,10 @@ files with browser-download names (`down (1).sql`, `up (10).sql`, `up.sql`), and
 Nothing was changed. Needed from the owner: the real migration folders, or the order and direction of the
 14 files, so the layout can be rebuilt.
 
+Closed (owner decision, 2026-12-28): the Board migrations no longer go through Hasura. They are Knex
+migrations applied by `packages/eagles-db` (see `eagles-db-service-design.md`). `hasura/`,
+`scripts/hasura-migrations.mjs` and the Hasura case of `scripts/test/database.spec.mjs` are removed.
+
 ## 39. Inputs the service requires but never reads
 
 Found on 2026-12-27.
@@ -1585,6 +1589,5 @@ A list, so nothing is lost. Details are under each number.
 - 30: whether selection sharing is put back (owner decides 2026-12-27).
 - 35: how the real client uses the Board API.
 - 36: the real client's performance changes and their original code.
-- 38: the Hasura migration files are not usable as they are.
 - 39: `characterType` is required but no SQL reads it (`herdEnvironment` was removed).
 - 40: whether the real models library holds zod schemas, and whether the real client uses the shared query keys.

@@ -1,4 +1,6 @@
 -- Synthetic Herd database: 20-board-initial-build.sql
+-- A local tool: recomputes every flat row after the fixture was loaded into an installed board, in committed
+-- batches and without locking the source tables. The build of a deployment is migration 0005 of eagles-db.
 \set ON_ERROR_STOP on
 SELECT EXISTS (SELECT 1 FROM pg_stat_activity
   WHERE application_name LIKE 'herd-board%' AND pid <> pg_backend_pid()) AS board_service_is_connected \gset
@@ -11,7 +13,6 @@ CALL board.rebuild();
 DO $$ BEGIN LOOP EXIT WHEN board.sync_queued_eagles() = 0; COMMIT; END LOOP; END $$;
 TRUNCATE board.change_log;
 
--- The indexes on board.eagle_row are created next, by 22-board-row-indexes.sql.
 ANALYZE board.eagle_row;
 SELECT * FROM board.health;
 SELECT * FROM board.missing_and_leftover_rows();

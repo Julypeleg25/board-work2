@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { compareCatalog } from './catalog.mjs';
 
@@ -7,10 +7,11 @@ export const root = fileURLToPath(new URL('../', import.meta.url));
 export const sequence = JSON.parse(
   readFileSync(new URL('../db/install-sequence.json', import.meta.url), 'utf8'),
 );
-const container = 'herd-standalone-test-db';
+const container = process.env.HERD_TEST_DB_CONTAINER ?? 'herd-standalone-test-db';
 const label = 'herd.disposable';
 const marker = 'herd-disposable-test';
 const port = Number(process.env.HERD_TEST_DB_PORT ?? 55433);
+const runnerEntry = 'packages/eagles-db/dist/main.js';
 
 function docker(args, input) {
   return execFileSync('docker', args, {
@@ -66,24 +67,24 @@ export function runFile(file) {
   return sql(readFileSync(new URL('../' + file, import.meta.url), 'utf8'));
 }
 
-export function install(section) {
-  for (const file of section) {
-    if (file === 'db/board/14-board-source-indexes.sql') {
-      const reusable = sql(`SELECT c.relname FROM pg_index i
-        JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_am am ON am.oid=c.relam
-        JOIN pg_opclass op ON op.oid=i.indclass[0]
-        WHERE i.indrelid='herd.eagle'::regclass AND i.indisvalid AND i.indisready
-          AND NOT i.indisunique AND i.indnatts=1 AND i.indexprs IS NULL AND i.indpred IS NULL
-          AND am.amname='gin' AND op.opcname='jsonb_ops'
-          AND i.indkey[0]=(SELECT attnum FROM pg_attribute WHERE attrelid=i.indrelid AND attname='elephantIds')
-          AND obj_description(c.oid,'pg_class') IS DISTINCT FROM 'board install: 14-board-source-indexes.sql'
-        ORDER BY c.relname LIMIT 1`);
-      if (reusable) {
-        console.log('Reused source-owned equivalent index ' + reusable);
-        continue;
-      }
-    }
-    runFile(file); // One psql autocommit session per file, including concurrent index creation.
+// The board is the Knex migrations of the eagles-db package, applied by its runner as in a deployment: each
+// one once. It connects through the published loopback port.
+export function migrateBoard() {
+  if (!existsSync(root + runnerEntry)) throw new Error('eagles-db is not built: run npm run build:eagles-db');
+  execFileSync(process.execPath, [runnerEntry, 'migrate'], {
+    cwd: root,
+    env: { ...process.env, HERD_EAGLES_DB_PRIMARY_URL_0: `postgres://postgres@127.0.0.1:${port}/postgres` },
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 120_000,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  console.log('Migrated the board schema with eagles-db');
+}
+
+export function install(files) {
+  for (const file of files) {
+    runFile(file);
     console.log('Installed ' + file);
   }
 }
@@ -160,14 +161,13 @@ export async function main(args = process.argv.slice(2)) {
   switch (command) {
     case 'install':
       if (!flags.includes('--board-only')) install(sequence.source);
-      if (!flags.includes('--source-only')) install(sequence.board);
+      if (!flags.includes('--source-only')) migrateBoard();
       break;
     case 'seed':
       runFile('db/seed/herd-fixture.sql');
       break;
     case 'build':
       runFile('db/board/20-board-initial-build.sql');
-      runFile('db/board/22-board-row-indexes.sql');
       break;
     case 'check':
       check(flags.includes('--catalog-only'));

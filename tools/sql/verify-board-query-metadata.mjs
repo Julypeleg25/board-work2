@@ -21,10 +21,13 @@ const BOARD_RESULT_LIMIT = 10_000;
 
 // Line ends are normalized: a Windows checkout has CRLF, and the section markers below are written with LF.
 const readBoardSql = (fileName) =>
-  readFileSync(new URL(`../../db/board/${fileName}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-const tableSql = readBoardSql('10-board-tables.sql');
-const rowSyncSql = readBoardSql('11-board-row-sync.sql');
-const triggerSql = readBoardSql('12-board-source-triggers.sql');
+  readFileSync(new URL(`../../packages/eagles-db/sql/${fileName}`, import.meta.url), 'utf8').replaceAll(
+    '\r\n',
+    '\n',
+  );
+const tableSql = readBoardSql('migrations/0001-board-tables.sql');
+const rowSyncSql = readBoardSql('migrations/0002-board-row-sync.sql');
+const triggerSql = readBoardSql('migrations/0003-board-source-triggers.sql');
 
 const referencedFields = (sql) =>
   [...sql.matchAll(/\beagle_row\.([a-z_][a-z0-9_]*)/g)].map((match) => match[1]);
