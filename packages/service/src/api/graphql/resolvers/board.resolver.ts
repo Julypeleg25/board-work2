@@ -22,7 +22,7 @@ export class BoardResolver {
 
     return subscribeToQueryUpdates<BoardResultEvent>(BOARD_QUERY_KIND.BOARD, (listener) =>
       this.sharedQueryRegistry.subscribeToBoardResults(query, (queryResult) =>
-        listener({ kind: 'snapshot', boardId, result: queryResult }),
+        listener({ boardId, result: queryResult }),
       ),
     );
   }
@@ -38,7 +38,7 @@ export class BoardResolver {
 
     return subscribeToQueryUpdates<BoardCountEvent>(BOARD_QUERY_KIND.COUNT, (listener) =>
       this.sharedQueryRegistry.subscribeToBoardCount(query, (queryResult) =>
-        listener({ kind: 'count', boardId, total: queryResult }),
+        listener({ boardId, total: queryResult }),
       ),
     );
   }

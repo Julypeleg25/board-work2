@@ -1,8 +1,7 @@
 import type { BoardFilters } from '@herd/models';
 import { toSortedUniqueList } from '../common/sorted-list.utils';
-import type { TimeCriticalBoardFilters } from './board-filters.types';
 
-export const isTimeCriticalFilterActive = (filters: BoardFilters): filters is TimeCriticalBoardFilters =>
+export const isTimeCriticalFilterActive = (filters: BoardFilters): boolean =>
   filters.isTimeCritical !== undefined &&
   Boolean(
     filters.roleAndStep?.length ||

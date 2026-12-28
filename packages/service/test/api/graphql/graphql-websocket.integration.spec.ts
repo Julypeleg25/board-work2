@@ -23,7 +23,7 @@ interface UpdateEntityVersionSubscriptionsData {
 }
 
 const BOARD_COUNT_SUBSCRIPTION = `subscription BoardCount($boardId: ID!, $query: BoardCountQueryInput!) {
-  boardCount(boardId: $boardId, query: $query) { kind boardId total }
+  boardCount(boardId: $boardId, query: $query) { boardId total }
 }`;
 const ENTITY_VERSION_CHANGES_SUBSCRIPTION = `subscription EntityVersionChanges { entityVersionChanges { id version } }`;
 const UPDATE_ENTITY_VERSION_SUBSCRIPTIONS_MUTATION = `mutation UpdateEntityVersionSubscriptions(
@@ -153,7 +153,7 @@ describe('GraphQL WebSocket API', () => {
     const firstEvent = await readFirstResult(subscribeToBoardCount([FIXTURE_FOX_ID]));
 
     expect(firstEvent).toEqual({
-      data: { boardCount: { kind: 'count', boardId: BOARD_ID, total: FIXTURE_FOX_EAGLE_COUNT } },
+      data: { boardCount: { boardId: BOARD_ID, total: FIXTURE_FOX_EAGLE_COUNT } },
     });
   });
 

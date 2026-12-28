@@ -153,16 +153,12 @@ input BoardCountQueryInput {
 
 "One message of a board stream: the complete result (group ids are relative to the board root)."
 type BoardResultEvent {
-  "Always snapshot"
-  kind: String!
   boardId: ID!
   result: JSON!
 }
 
 "A closed board's exact total: sent on subscribe and only when the total changes."
 type BoardCountEvent {
-  "Always count"
-  kind: String!
   boardId: ID!
   total: Int!
 }

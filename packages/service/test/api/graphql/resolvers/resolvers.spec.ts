@@ -59,7 +59,7 @@ describe('BoardResolver', () => {
       sort: DEFAULT_SORT,
     });
     await expect(stream.next()).resolves.toEqual({
-      value: { kind: 'snapshot', boardId: 'board-1', result: boardResult },
+      value: { boardId: 'board-1', result: boardResult },
       done: false,
     });
 
@@ -74,7 +74,7 @@ describe('BoardResolver', () => {
     registry.subscribeToBoardCount.mock.calls[0][1](4 as never);
 
     await expect(stream.next()).resolves.toEqual({
-      value: { kind: 'count', boardId: 'board-1', total: 4 },
+      value: { boardId: 'board-1', total: 4 },
       done: false,
     });
   });

@@ -31,10 +31,10 @@ const opened = (boardId: string, boardQuery = query) =>
 const closed = (boardId: string) => BoardsActions.boardClosed({ boardId });
 const boardResult = (boardId: string, total: number) =>
   BoardsActions.boardEventReceived({
-    event: { kind: 'snapshot', boardId, result: createBoardResult({ total }) },
+    event: { boardId, result: createBoardResult({ total }) },
   });
 const counted = (boardId: string, total: number) =>
-  SavedBoardsActions.countEventReceived({ event: { kind: 'count', boardId, total } });
+  SavedBoardsActions.countEventReceived({ event: { boardId, total } });
 
 describe('saved boards reducer', () => {
   it('saves an opened board as open, with the keys of its query', () => {

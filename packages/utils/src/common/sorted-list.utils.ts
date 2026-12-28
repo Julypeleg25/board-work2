@@ -1,6 +1,6 @@
-import type { QueryListValue } from './sorted-list.types';
+import type { ListItem } from './sorted-list.types';
 
-export const compareListValues = (left: QueryListValue, right: QueryListValue): number => {
+const compareItems = (left: ListItem, right: ListItem): number => {
   if (left === right) return 0;
   if (left === null) return -1;
   if (right === null) return 1;
@@ -8,6 +8,6 @@ export const compareListValues = (left: QueryListValue, right: QueryListValue): 
   return left < right ? -1 : 1;
 };
 
-export const toSortedUniqueList = <Value extends QueryListValue>(
-  values: readonly Value[] | undefined,
-): Value[] | undefined => (values?.length ? [...new Set(values)].sort(compareListValues) : undefined);
+export const toSortedUniqueList = <Item extends ListItem>(
+  items: readonly Item[] | undefined,
+): Item[] | undefined => (items?.length ? [...new Set(items)].sort(compareItems) : undefined);

@@ -24,11 +24,11 @@ import { isDefiniteWatchRejection } from '../subscriptions/retry-policy';
 import { type ConnectionState, HerdGraphQLError, type HerdSocket, type Variables } from './herd-socket';
 
 export const BOARD_SUBSCRIPTION = `subscription Board($boardId: ID!, $query: BoardQueryInput!) {
-  board(boardId: $boardId, query: $query) { kind boardId result }
+  board(boardId: $boardId, query: $query) { boardId result }
 }`;
 
 export const BOARD_COUNT_SUBSCRIPTION = `subscription BoardCount($boardId: ID!, $query: BoardCountQueryInput!) {
-  boardCount(boardId: $boardId, query: $query) { kind boardId total }
+  boardCount(boardId: $boardId, query: $query) { boardId total }
 }`;
 
 export const BOARD_FILTER_OPTIONS_SUBSCRIPTION = `subscription BoardFilterOptions($query: FilterOptionsQueryInput!) {

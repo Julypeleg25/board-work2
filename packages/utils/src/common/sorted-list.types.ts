@@ -1,1 +1,1 @@
-export type QueryListValue = string | number | boolean | null;
+export type ListItem = string | number | boolean | null;

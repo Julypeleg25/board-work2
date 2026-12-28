@@ -120,7 +120,7 @@ export const buildFilterConditions = (filters: BoardFilters, parameters: SqlPara
       `eagle_row.${FLAT_FIELD.CLAN} LIKE ${parameters.bind(toContainsPattern(filters.clan))}`,
     );
   }
-  if (isTimeCriticalFilterActive(filters)) {
+  if (filters.isTimeCritical !== undefined && isTimeCriticalFilterActive(filters)) {
     filterConditions.push(
       `eagle_row.${FLAT_FIELD.IS_TIME_CRITICAL} = ${parameters.bind(filters.isTimeCritical)}`,
     );

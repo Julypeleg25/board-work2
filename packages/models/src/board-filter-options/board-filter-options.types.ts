@@ -1,6 +1,6 @@
 interface BoardFilterOption {
-  id: string;
-  name: string | null;
+  readonly id: string;
+  readonly name: string | null;
 }
 
 export interface BoardFilterOptions {

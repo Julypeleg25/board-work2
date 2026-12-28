@@ -28,7 +28,7 @@ const reduce = (actions: readonly Action[], state: BoardsState = initialBoardsSt
 const opened = (boardId: string, boardQuery = query) =>
   BoardsActions.boardOpened({ boardId, rootLabel: `Label ${boardId}`, query: boardQuery });
 const received = (boardId: string, result = groupedResult) =>
-  BoardsActions.boardEventReceived({ event: { kind: 'snapshot', boardId, result } });
+  BoardsActions.boardEventReceived({ event: { boardId, result } });
 
 describe('boards reducer', () => {
   describe('opening and closing', () => {

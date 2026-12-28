@@ -1,7 +1,7 @@
 import type { EagleSelection, EagleSelectionQuery } from '@herd/models';
 import { toSortedUniqueList } from '../common/sorted-list.utils';
 
-export const normalizeEagleSelection = (selection: EagleSelection): EagleSelection =>
+const normalizeEagleSelection = (selection: EagleSelection): EagleSelection =>
   ({
     foxIds: toSortedUniqueList(selection.foxIds),
     owlIds: toSortedUniqueList(selection.owlIds),

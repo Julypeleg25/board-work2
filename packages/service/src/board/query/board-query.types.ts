@@ -37,7 +37,8 @@ export interface BoardRowsResult {
   readonly rows: readonly BoardSqlRow[];
 }
 
-export interface MutableBoardGroup extends Omit<BoardGroup, 'childIds' | 'eagleIds'> {
+export interface MutableBoardGroup extends Omit<BoardGroup, 'eagleCount' | 'childIds' | 'eagleIds'> {
+  eagleCount: number;
   childIds: string[];
   eagleIds: string[];
 }

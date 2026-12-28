@@ -4,8 +4,8 @@ export interface EntityVersionChange {
 }
 
 export interface EntityVersionSubscriptionRequest {
-  id: string;
-  version?: string | null;
+  readonly id: string;
+  readonly version?: string | null;
 }
 
 export interface EntityVersionSubscriptionResponse {
