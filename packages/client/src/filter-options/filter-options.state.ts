@@ -1,5 +1,5 @@
 import { createActionGroup, createFeature, createReducer, createSelector, on, props } from '@ngrx/store';
-import type { FilterOptions, SelectionQuery } from '@herd/contract';
+import type { BoardFilterOptions, EagleSelectionQuery } from '@herd/models';
 import { BoardsActions } from '../state/boards.actions';
 import { SavedBoardsActions } from '../state/saved-boards.state';
 import type { BoardEntry } from '../state/boards.reducer';
@@ -7,7 +7,7 @@ import { selectBoard, selectBoards } from '../state/boards.selectors';
 import { createEqualSelector, selectorPerKey } from '../state/memo';
 
 export interface FilterOptionsEntry {
-  options?: FilterOptions;
+  options?: BoardFilterOptions;
   state: 'LOADING' | 'READY' | 'FAILED';
   reason?: string;
 }
@@ -18,7 +18,7 @@ export const FilterOptionsActions = createActionGroup({
   source: 'Filter Options',
   events: {
     Requested: props<{ selectionKey: string }>(),
-    Loaded: props<{ selectionKey: string; options: FilterOptions }>(),
+    Loaded: props<{ selectionKey: string; options: BoardFilterOptions }>(),
     Failed: props<{ selectionKey: string; reason: string }>(),
     Released: props<{ selectionKey: string }>(),
   },
@@ -91,7 +91,7 @@ export const selectBoardFilterOptions = selectorPerKey((boardId: string) =>
 export interface FilterOptionsRequest {
   key: string;
   queryKey: string;
-  query: SelectionQuery;
+  query: EagleSelectionQuery;
 }
 
 const sameRequests = (

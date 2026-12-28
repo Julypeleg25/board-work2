@@ -1,13 +1,13 @@
-import { setTimeout as delay } from 'node:timers/promises';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Knex } from 'knex';
 import { DATABASE_READ_POOL } from '../database.tokens';
 import { getErrorInfo } from '../../common/logging/error-info.utils';
 import { SERVICE_SHUTDOWN_SIGNAL } from '../../common/shutdown.tokens';
+import { delayUntilShutdown } from '../../common/shutdown.utils';
 import { SYNC_QUEUE_STATS_INTERVAL_MS } from './eagle-sync-queue-monitor.constants';
 import { FETCH_SYNC_QUEUE_STATS_SQL } from './eagle-sync-queue.queries';
 import type { EagleSyncQueueStats } from './eagle-sync-queue.types';
-import type { SingleQueryRow } from '../sql.types';
+import { fetchRows } from '../sql.utils';
 
 const logger = new Logger('EagleSyncQueueMonitor');
 
@@ -33,17 +33,16 @@ export class EagleSyncQueueMonitor {
     while (!this.shutdownSignal.aborted) {
       await this.updateSyncQueueStats();
 
-      await delay(SYNC_QUEUE_STATS_INTERVAL_MS, undefined, { signal: this.shutdownSignal }).catch(
-        () => undefined,
-      );
+      await delayUntilShutdown(SYNC_QUEUE_STATS_INTERVAL_MS, this.shutdownSignal);
     }
   }
 
   private async updateSyncQueueStats(): Promise<void> {
     try {
-      const {
-        rows: [syncQueueStats],
-      } = await this.readDatabasePool.raw<SingleQueryRow<EagleSyncQueueStats>>(FETCH_SYNC_QUEUE_STATS_SQL);
+      const [syncQueueStats] = await fetchRows<EagleSyncQueueStats>(this.readDatabasePool, {
+        sql: FETCH_SYNC_QUEUE_STATS_SQL,
+        bindings: [],
+      });
 
       if (!this.syncQueueStats?.failedRowCount && syncQueueStats.failedRowCount) {
         logger.warn({ message: 'Eagle sync queue has rows that failed to sync', ...syncQueueStats });

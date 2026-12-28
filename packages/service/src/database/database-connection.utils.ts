@@ -1,10 +1,11 @@
 import type { Knex } from 'knex';
 import type { Client } from 'pg';
+import type { DatabaseConnectionCallback, DatabaseQueryCallback } from './database-connection.types';
 
 export const withDatabaseConnection = async <Result>(
   database: Knex,
   cancellationSignal: AbortSignal,
-  callback: (connection: Client) => Promise<Result>,
+  callback: DatabaseConnectionCallback<Result>,
 ): Promise<Result> => {
   const connection: Client = await database.client.acquireConnection();
 
@@ -22,3 +23,12 @@ export const withDatabaseConnection = async <Result>(
     await database.client.releaseConnection(connection);
   }
 };
+
+export const withReadOnlyTransaction = <Result>(
+  database: Knex,
+  cancellationSignal: AbortSignal,
+  queryCallback: DatabaseQueryCallback<Result>,
+): Promise<Result> =>
+  withDatabaseConnection(database, cancellationSignal, (connection) =>
+    database.transaction(queryCallback, { isolationLevel: 'repeatable read', readOnly: true, connection }),
+  );

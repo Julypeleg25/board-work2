@@ -1,12 +1,10 @@
 import { Logger } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardQueryFetcher } from '../../../src/board/query/board-query-fetcher';
-import type { ExpandedPresetSelection } from '../../../src/board/query/board-query.types';
+import { EMPTY_EXPANDED_PRESET_SELECTION } from '../../../src/eagle-selection/preset-selection.constants';
+import type { ExpandedPresetSelection } from '../../../src/eagle-selection/preset-selection.types';
 import { SharedQueryRegistry } from '../../../src/board/shared-queries/shared-query-registry';
-import {
-  countFilterOptions,
-  countSelectionValues,
-} from '../../../src/board/shared-queries/shared-query-registry.utils';
+import { countFilterOptions } from '../../../src/board/shared-queries/shared-query-registry.utils';
 import { CHANGE_KIND, QUERY_IMPACT } from '../../../src/database/change-log/change-event.constants';
 import type { DatabaseChangeMonitor } from '../../../src/database/change-log/database-change-monitor';
 import { flushPromises } from '../../helpers/flush-promises';
@@ -19,8 +17,7 @@ import {
 
 const EMPTY_BOARD_RESULT = {
   total: 0,
-  limit: 10_000,
-  truncated: false,
+  limitedCount: 0,
   eagleIds: [],
   rootGroupIds: [],
   groups: {},
@@ -30,11 +27,12 @@ const createRegistry = () => {
   const state = {
     isChangePollingAvailable: true,
     boardCount: 2,
-    countExpandedPresetSelection: undefined as ExpandedPresetSelection | undefined,
+    countExpandedPresetSelection: EMPTY_EXPANDED_PRESET_SELECTION as ExpandedPresetSelection,
   };
   const boardQueryFetcher = {
     fetchBoardResult: vi.fn(async (_query: unknown, _signal: AbortSignal) => ({
       queryResult: EMPTY_BOARD_RESULT,
+      expandedPresetSelection: EMPTY_EXPANDED_PRESET_SELECTION,
     })),
     fetchBoardCount: vi.fn(async (_query: unknown, _signal: AbortSignal) => ({
       queryResult: state.boardCount,
@@ -42,6 +40,7 @@ const createRegistry = () => {
     })),
     fetchFilterOptions: vi.fn(async (_query: unknown, _signal: AbortSignal) => ({
       queryResult: EMPTY_FILTER_OPTIONS,
+      expandedPresetSelection: EMPTY_EXPANDED_PRESET_SELECTION,
     })),
   };
   const databaseChangeMonitor = {
@@ -56,11 +55,6 @@ const createRegistry = () => {
 };
 
 describe('shared query registry utils', () => {
-  it('counts the ids of a selection across its id lists, ignoring the campaign id', () => {
-    expect(countSelectionValues({ foxIds: ['a', 'b'], wolfIds: ['c'], campaignId: 4 })).toBe(3);
-    expect(countSelectionValues({})).toBe(0);
-  });
-
   it('counts the options of all filters together', () => {
     expect(countFilterOptions(EMPTY_FILTER_OPTIONS)).toBe(0);
     expect(countFilterOptions({ ...EMPTY_FILTER_OPTIONS, fangs: ['bite', 'claw'], tangles: ['knot'] })).toBe(

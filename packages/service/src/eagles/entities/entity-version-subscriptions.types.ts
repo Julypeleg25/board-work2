@@ -1,6 +1,6 @@
 export type EntitySubscriberSocket = object;
 
-export type CurrentEntityVersion = string | null | undefined;
+export type KnownEntityVersion = string | null | undefined;
 
 export interface EntityVersionChangeListener {
   setPendingEntityVersion(entityId: string, version: string | null): void;
@@ -11,5 +11,5 @@ export interface EntityVersionChangeListener {
 
 export interface EntityVersionSubscriber {
   readonly versionChangeListener: EntityVersionChangeListener;
-  readonly currentVersionsByEntityId: Map<string, CurrentEntityVersion>;
+  readonly knownVersionByEntityId: Map<string, KnownEntityVersion>;
 }

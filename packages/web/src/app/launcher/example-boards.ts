@@ -1,5 +1,5 @@
 import { type BoardForm } from '@herd/client';
-import { GroupOption, SortOption } from '@herd/contract';
+import { GroupOption, SortOption } from '@herd/models';
 
 export interface ExampleBoard {
   readonly name: string;

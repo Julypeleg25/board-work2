@@ -39,7 +39,7 @@ import { DATABASE_CHANGE_MONITOR_POOL, DATABASE_READ_POOL } from '../database/da
         }),
     },
   ],
-  exports: [DATABASE_READ_POOL, DATABASE_CHANGE_MONITOR_POOL],
+  exports: [SERVICE_CONFIG, DATABASE_READ_POOL, DATABASE_CHANGE_MONITOR_POOL],
 })
 export class DatabaseModule implements OnApplicationShutdown {
   constructor(

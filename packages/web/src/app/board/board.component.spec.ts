@@ -2,7 +2,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { provideStore, Store } from '@ngrx/store';
-import { BoardQuery } from '@herd/contract';
+import { BoardQuery } from '@herd/models';
 import {
   BoardsActions,
   boardsFeature,

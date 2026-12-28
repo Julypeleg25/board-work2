@@ -1,38 +1,30 @@
 import { z } from 'zod';
 import {
   boardQuerySchema,
-  DEFAULT_SORT,
-  filtersSchema,
-  idSchema,
-  selectionQuerySchema,
-  sortSchema,
-} from '@herd/contract';
+  boardFiltersSchema,
+  HerdMode,
+  eagleSelectionQuerySchema,
+  boardSortSchema,
+} from '@herd/models';
+import { DEFAULT_SORT } from './graphql.constants';
 
-export const boardCountQueryInputSchema = selectionQuerySchema.extend({
-  filters: filtersSchema.nullish().transform((filters) => filters ?? {}),
+export const boardCountQueryInputSchema = eagleSelectionQuerySchema.extend({
+  filters: boardFiltersSchema.nullish().transform((filters) => filters ?? {}),
 });
 
 export const boardQueryInputSchema = boardCountQueryInputSchema.extend({
   groupBy: boardQuerySchema.shape.groupBy,
-  sort: sortSchema.nullish().transform((sort) => sort ?? DEFAULT_SORT),
+  sort: boardSortSchema.nullish().transform((sort) => sort ?? DEFAULT_SORT),
 });
 
-export const filterOptionsQueryInputSchema = selectionQuerySchema;
-
-export const entitySubscriptionChangesInputSchema = z.object({
-  entitiesToWatch: z
-    .array(
-      z.object({
-        id: idSchema,
-        version: z.string().nullish(),
-      }),
-    )
-    .nullish()
-    .transform((entities) => entities ?? []),
-  entityIdsToUnwatch: z
-    .array(idSchema)
-    .nullish()
-    .transform((entityIds) => entityIds ?? []),
-});
-
-export const entityIdsInputSchema = z.array(idSchema);
+export const eagleBankInputSchema = z
+  .object({
+    herdMode: z.enum(HerdMode),
+    foxIds: z.array(z.string()).optional(),
+    owlIds: z.array(z.string()).optional(),
+    boarIds: z.array(z.string()).optional(),
+    presetIds: z.array(z.string()).optional(),
+    wolfIds: z.array(z.string()).optional(),
+    hawkIds: z.array(z.string()).optional(),
+  })
+  .transform(({ herdMode: _herdMode, ...selection }) => selection);

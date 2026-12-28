@@ -1,14 +1,16 @@
 import {
-  DEFAULT_SORT,
   HerdEnvironment,
   type BoardCountQuery,
   type BoardQuery,
-  type FilterOptions,
-} from '@herd/contract';
+  type BoardFilterOptions,
+} from '@herd/models';
+import { DEFAULT_SORT } from '../../src/api/graphql/graphql.constants';
 import { CHANGE_KIND, QUERY_IMPACT } from '../../src/database/change-log/change-event.constants';
 import type { ChangeEvent } from '../../src/database/change-log/change-event.types';
 
-export const EMPTY_FILTER_OPTIONS: FilterOptions = {
+export const TEST_BOARD_RESULT_LIMIT = 500;
+
+export const EMPTY_FILTER_OPTIONS: BoardFilterOptions = {
   otters: [],
   fangs: [],
   tangles: [],

@@ -10,9 +10,9 @@ import type {
   EntityVersionChange,
   EntityVersionSubscriptionResponse,
   EntityVersionSubscriptionRequest,
-  FilterOptions,
-  SelectionQuery,
-} from '@herd/contract';
+  BoardFilterOptions,
+  EagleSelectionQuery,
+} from '@herd/models';
 import type { EagleView } from '../eagle-views/eagle-views.constants';
 import type {
   EagleViewChange,
@@ -110,8 +110,8 @@ export class HerdApi {
     );
   }
 
-  boardFilterOptions(query: SelectionQuery): Observable<FilterOptions> {
-    return this.subscribeUntilDisposed<FilterOptions>(
+  boardFilterOptions(query: EagleSelectionQuery): Observable<BoardFilterOptions> {
+    return this.subscribeUntilDisposed<BoardFilterOptions>(
       BOARD_FILTER_OPTIONS_SUBSCRIPTION,
       { query: { herdEnvironment: query.herdEnvironment, selection: query.selection } },
       'boardFilterOptions',

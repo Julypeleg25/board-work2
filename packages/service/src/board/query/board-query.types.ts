@@ -1,4 +1,6 @@
-import type { BoardGroup } from '@herd/contract';
+import type { BoardGroup } from '@herd/models';
+import type { Knex } from 'knex';
+import type { ExpandedPresetSelection } from '../../eagle-selection/preset-selection.types';
 import type {
   BOARD_QUERY_KIND,
   GROUP_KEY_COLUMN_PREFIX,
@@ -7,16 +9,15 @@ import type {
 
 export type BoardQueryKind = (typeof BOARD_QUERY_KIND)[keyof typeof BOARD_QUERY_KIND];
 
-export interface ExpandedPresetSelection {
-  readonly foxIds: readonly string[];
-  readonly owlIds: readonly string[];
-  readonly boarIds: readonly string[];
-}
-
 export interface BoardQueryFetchResult<TQueryResult> {
   readonly queryResult: TQueryResult;
-  readonly expandedPresetSelection?: ExpandedPresetSelection;
+  readonly expandedPresetSelection: ExpandedPresetSelection;
 }
+
+export type PresetQueryCallback<TQueryResult> = (
+  transaction: Knex.Transaction,
+  expandedPresetSelection: ExpandedPresetSelection,
+) => Promise<TQueryResult>;
 
 export interface BoardCountRow {
   readonly total: number;
@@ -36,14 +37,14 @@ export interface BoardRowsResult {
   readonly rows: readonly BoardSqlRow[];
 }
 
-export interface BoardGroupBuildState extends Omit<BoardGroup, 'childIds' | 'eagleIds'> {
+export interface MutableBoardGroup extends Omit<BoardGroup, 'childIds' | 'eagleIds'> {
   childIds: string[];
   eagleIds: string[];
 }
 
 export type BoardGroupLevel = Pick<
-  BoardGroupBuildState,
+  MutableBoardGroup,
   'parentId' | 'depth' | 'option' | 'key' | 'fullEagleCount'
 >;
 
-export type BoardGroupsById = Record<string, BoardGroupBuildState>;
+export type BoardGroupsById = Record<string, MutableBoardGroup>;

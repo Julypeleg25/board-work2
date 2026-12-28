@@ -1,0 +1,14 @@
+{
+  "name": "@herd/utils",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pure functions shared across the herd app.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@herd/models": "0.1.0"
+  }
+}

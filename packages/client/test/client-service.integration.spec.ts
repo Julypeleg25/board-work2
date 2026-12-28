@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Action, ActionReducer, MemoizedSelector } from '@ngrx/store';
 import { BehaviorSubject, distinctUntilChanged, firstValueFrom, map, Observable, Subscription } from 'rxjs';
-import { BoardQuery, BoardEvent } from '@herd/contract';
+import { BoardQuery, BoardEvent } from '@herd/models';
 import { filter, timeout } from 'rxjs';
 import {
   boardEventActions,

@@ -48,7 +48,7 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
         this.sharedQueryRegistry.onDatabaseChanges(changes);
         this.entityVersionSubscriptions.onDatabaseChanges(changes);
       },
-      onResumeFetches: () => {
+      onPollingAvailable: () => {
         this.sharedQueryRegistry.resumePendingFetches();
         this.entityVersionSubscriptions.resumePendingFetches();
       },

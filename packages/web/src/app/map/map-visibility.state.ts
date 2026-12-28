@@ -7,7 +7,7 @@ import {
   on,
   props,
 } from '@ngrx/store';
-import { type BoardResult, ROOT_GROUP_ID } from '@herd/contract';
+import { type BoardResult, TOP_LEVEL_GROUP_PARENT_ID } from '@herd/models';
 import {
   selectBoards,
   type BoardEntry,
@@ -134,7 +134,7 @@ function changesFor(eagleIds: readonly string[], show: boolean): VisibilityChang
 }
 
 export function folderIdOf(boardId: string, groupId: string): string {
-  return groupId === ROOT_GROUP_ID ? boardId : `${boardId}/${groupId}`;
+  return groupId === TOP_LEVEL_GROUP_PARENT_ID ? boardId : `${boardId}/${groupId}`;
 }
 
 export function folderContents(boardId: string, result: BoardResult, groupId: string): FolderContents {
@@ -161,7 +161,7 @@ export function folderContents(boardId: string, result: BoardResult, groupId: st
       for (let index = group.childIds.length - 1; index >= 0; index -= 1) pending.push(group.childIds[index]);
     }
   };
-  if (groupId === ROOT_GROUP_ID) {
+  if (groupId === TOP_LEVEL_GROUP_PARENT_ID) {
     for (const eagleId of result.eagleIds) eagleIds.add(eagleId);
     visit(result.rootGroupIds);
   } else {
@@ -193,7 +193,7 @@ export const selectFolderEyes = selectorPerKey((boardId: string) =>
       eyes[groupId] = open;
       return open;
     };
-    visit(ROOT_GROUP_ID, result.rootGroupIds, result.eagleIds);
+    visit(TOP_LEVEL_GROUP_PARENT_ID, result.rootGroupIds, result.eagleIds);
     return eyes;
   }),
 );

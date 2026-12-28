@@ -4,7 +4,6 @@ import {
   CHANGE_POLL_DURATION_BUCKETS_SECONDS,
   FETCH_DURATION_BUCKETS_SECONDS,
   RESULT_ITEM_COUNT_BUCKETS,
-  SELECTION_VALUE_COUNT_BUCKETS,
 } from './metrics.constants';
 import { metricsRegistry } from './metrics.registry';
 
@@ -52,14 +51,6 @@ export const sharedQueryResultItemCountMetric = new Histogram({
   help: 'Number of items in each fetched shared query result, by query kind: eagles for a board, options for filter options.',
   labelNames: ['kind'] as const,
   buckets: RESULT_ITEM_COUNT_BUCKETS,
-  registers: [metricsRegistry],
-});
-
-export const sharedQuerySelectionValueCountMetric = new Histogram({
-  name: 'eagles_bff_shared_query_selection_values',
-  help: 'Number of selected ids in the selection of each newly created shared query, by query kind.',
-  labelNames: ['kind'] as const,
-  buckets: SELECTION_VALUE_COUNT_BUCKETS,
   registers: [metricsRegistry],
 });
 

@@ -91,7 +91,7 @@ describe('EaglesLifecycle', () => {
       createLifecycle();
     lifecycle.onApplicationBootstrap();
 
-    databaseChangeMonitor.start.mock.calls[0][0].onResumeFetches();
+    databaseChangeMonitor.start.mock.calls[0][0].onPollingAvailable();
 
     expect(sharedQueryRegistry.resumePendingFetches).toHaveBeenCalledTimes(1);
     expect(entityVersionSubscriptions.resumePendingFetches).toHaveBeenCalledTimes(1);

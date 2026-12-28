@@ -1,4 +1,4 @@
-import type { EagleEntity } from '@herd/contract';
+import type { EagleEntity } from '@herd/models';
 import { EagleView } from './eagle-views.constants';
 import type { EagleViewData } from '../models/eagle-views';
 

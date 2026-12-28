@@ -7,5 +7,6 @@ interface DatabaseConfig {
 
 export interface ServiceConfig {
   readonly port: number;
+  readonly boardResultLimit: number;
   readonly database: DatabaseConfig;
 }

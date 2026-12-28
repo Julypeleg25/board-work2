@@ -5,16 +5,7 @@ import {
   IDLE_TRANSACTION_TIMEOUT_MS,
   WORK_MEM,
 } from './database-pool.constants';
-
-interface DatabasePoolConfig {
-  readonly url: string;
-  readonly maxConnections: number;
-  readonly acquireTimeoutMs: number;
-  readonly statementTimeoutMs: number;
-  readonly applicationName: string;
-}
-
-type InitConnectionCallback = (error: Error | null, connection: Client) => void;
+import type { DatabasePoolConfig, InitConnectionCallback } from './database-pool.types';
 
 const initializeConnection = (connection: Client, done: InitConnectionCallback): void => {
   connection.query(

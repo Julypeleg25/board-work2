@@ -1,9 +1,9 @@
 import type { ErrorInfo } from './logging.types';
 
 const getStringProperty = (error: Error, propertyName: string): string | undefined => {
-  const value: unknown = Reflect.get(error, propertyName);
+  const propertyValue: unknown = Reflect.get(error, propertyName);
 
-  return typeof value === 'string' ? value : undefined;
+  return typeof propertyValue === 'string' ? propertyValue : undefined;
 };
 
 export const getErrorInfo = (error: unknown): ErrorInfo => {

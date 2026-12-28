@@ -2,10 +2,10 @@ import type {
   BoardQuery,
   GroupOption,
   HerdEnvironment,
-  Selection,
+  EagleSelection,
   SortDirection,
   SortOption,
-} from '@herd/contract';
+} from '@herd/models';
 
 export const SELECTION_KINDS = [
   'wolfIds',
@@ -55,7 +55,7 @@ export const buildBoardQuery = (form: BoardForm): BoardQuery | null => {
   if (ids.length === 0) {
     return null;
   }
-  const selection: Selection = { [form.kind]: ids };
+  const selection: EagleSelection = { [form.kind]: ids };
   return {
     herdEnvironment: form.herdEnvironment,
     selection,

@@ -1,14 +1,20 @@
-import { DEFAULT_SORT, HerdEnvironment } from '@herd/contract';
+import { HerdEnvironment, HerdMode } from '@herd/models';
 import { GraphQLError } from 'graphql';
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import { z, type ZodType } from 'zod';
 import {
   boardCountQueryInputSchema,
   boardQueryInputSchema,
-  entityIdsInputSchema,
-  entitySubscriptionChangesInputSchema,
+  eagleBankInputSchema,
 } from '../../../src/api/graphql/graphql-input.schemas';
+import { DEFAULT_SORT } from '../../../src/api/graphql/graphql.constants';
 import { parseGraphQLInput } from '../../../src/api/graphql/graphql-input.utils';
+
+const getIssues = (schema: ZodType, input: unknown) => {
+  const parseResult = schema.safeParse(input);
+
+  return (parseResult.error?.issues ?? []).map(({ path, message }) => `${path.join('.')}: ${message}`);
+};
 
 const getInputError = (parse: () => unknown): GraphQLError => {
   try {
@@ -63,48 +69,33 @@ describe('GraphQL input schemas', () => {
     }
   });
 
-  it('drops null selection fields, so equal queries look the same', () => {
-    const query = parseGraphQLInput(boardCountQueryInputSchema, {
-      ...selectionQuery,
-      selection: { foxIds: ['f1'], owlIds: null },
-    });
-
-    expect(query.selection).toEqual({ foxIds: ['f1'] });
-  });
-
-  it('rejects an empty id in a board selection', () => {
+  it('rejects a null selection field as a client error that names the field', () => {
     const error = getInputError(() =>
-      parseGraphQLInput(boardCountQueryInputSchema, { ...selectionQuery, selection: { foxIds: [''] } }),
+      parseGraphQLInput(boardCountQueryInputSchema, {
+        ...selectionQuery,
+        selection: { foxIds: ['f1'], owlIds: null },
+      }),
     );
 
     expect(error.extensions.code).toBe('BAD_USER_INPUT');
-    expect(error.message).toContain('selection.foxIds.0');
+    expect(error.message).toContain('selection.owlIds');
+  });
+});
+
+describe('eagleBankInputSchema', () => {
+  it('keeps only the selection fields, without the herd mode', () => {
+    expect(eagleBankInputSchema.parse({ herdMode: HerdMode.ACTIVE, foxIds: ['f1'], hawkIds: [] })).toEqual({
+      foxIds: ['f1'],
+      hawkIds: [],
+    });
   });
 
-  it('treats missing or null entity subscription lists as empty lists', () => {
-    expect(
-      parseGraphQLInput(entitySubscriptionChangesInputSchema, {
-        entitiesToWatch: null,
-        entityIdsToUnwatch: undefined,
-      }),
-    ).toEqual({ entitiesToWatch: [], entityIdsToUnwatch: [] });
+  it('accepts elephant ids but does not select by them', () => {
+    expect(eagleBankInputSchema.parse({ herdMode: HerdMode.ACTIVE, elephantIds: ['el1'] })).toEqual({});
   });
 
-  it('accepts watched entities with a version, a null version or none', () => {
-    const entitiesToWatch = [{ id: '101', version: 'v1' }, { id: '102', version: null }, { id: '103' }];
-
-    expect(
-      parseGraphQLInput(entitySubscriptionChangesInputSchema, {
-        entitiesToWatch,
-        entityIdsToUnwatch: ['104'],
-      }),
-    ).toEqual({ entitiesToWatch, entityIdsToUnwatch: ['104'] });
-  });
-
-  it('rejects empty entity ids', () => {
-    expect(() => parseGraphQLInput(entityIdsInputSchema, ['101', ''])).toThrow(GraphQLError);
-    expect(() =>
-      parseGraphQLInput(entitySubscriptionChangesInputSchema, { entitiesToWatch: [{ id: '' }] }),
-    ).toThrow(GraphQLError);
+  it('requires a herd mode, and does not accept a herd environment in its place', () => {
+    expect(getIssues(eagleBankInputSchema, { foxIds: ['f1'] })).toHaveLength(1);
+    expect(getIssues(eagleBankInputSchema, { herdMode: HerdEnvironment.LIVE })).toHaveLength(1);
   });
 });

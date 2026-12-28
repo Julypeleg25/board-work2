@@ -2,10 +2,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
-import type { BoardCountEvent, EntityVersionChange, EntityVersionSubscriptionResponse } from '@herd/contract';
+import type { BoardCountEvent, EntityVersionChange, EntityVersionSubscriptionResponse } from '@herd/models';
 import { createClient, type ExecutionResult } from 'graphql-ws';
 import WebSocket from 'ws';
-import { EagleEntityRepository } from '../../../src/eagles/entities/eagle-entity.repository';
+import { fetchEagleVersions } from '../../../src/eagles/entities/eagle-entity.queries';
 import { createTestKnex, ID, loadHerdFixture, TEST_DATABASE_URL } from '../../fixtures/herd-fixture';
 
 type OperationResult<TData> = ExecutionResult<TData, unknown>;
@@ -158,9 +158,7 @@ describe('GraphQL WebSocket API', () => {
   });
 
   it('delivers the current version of a fixture eagle watched through a mutation on the same socket', async () => {
-    const currentVersions = await db.transaction((transaction) =>
-      new EagleEntityRepository().fetchEagleVersions([ID.e1], transaction),
-    );
+    const currentVersions = await db.transaction((transaction) => fetchEagleVersions([ID.e1], transaction));
     const versionChanges = client.iterate<EntityVersionChangesData>({
       query: ENTITY_VERSION_CHANGES_SUBSCRIPTION,
     });
@@ -189,13 +187,22 @@ describe('GraphQL WebSocket API', () => {
     });
   });
 
-  it('delivers the input validation message, not the internal error message, for an empty selection id', async () => {
-    const result = await readFirstResult(subscribeToBoardCount(['']));
+  it('delivers the input validation message, not the internal error message, for an invalid filter', async () => {
+    const result = await readFirstResult(
+      client.iterate<BoardCountData>({
+        query: BOARD_COUNT_SUBSCRIPTION,
+        variables: {
+          boardId: BOARD_ID,
+          query: { herdEnvironment: 'LOCAL', selection: {}, filters: { latestEventAt: ['yes'] } },
+        },
+      }),
+    );
 
     expect(result.data).toBeUndefined();
     expect(result.errors).toEqual([
       expect.objectContaining({
-        message: 'selection.foxIds.0: source identifiers must not be empty',
+        message:
+          "filters.latestEventAt: filters.latestEventAt must be ['true'], ['false'] or two ISO times with an offset",
         extensions: { code: 'BAD_USER_INPUT' },
       }),
     ]);

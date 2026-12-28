@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Store } from '@ngrx/store';
-import { type GroupOption, HerdEnvironment, SortDirection, SortOption } from '@herd/contract';
+import { type GroupOption, HerdEnvironment, SortDirection, SortOption } from '@herd/models';
 import {
   type BoardForm,
   boardLabel,
@@ -12,7 +12,13 @@ import {
   SelectionKind,
 } from '@herd/client';
 import { EXAMPLE_BOARDS, type ExampleBoard } from './example-boards';
-import { GROUP_OPTION_LABELS, GROUP_OPTIONS, HERD_ENVIRONMENTS, SORT_OPTION_LABELS, SORT_OPTIONS } from '../query-options';
+import {
+  GROUP_OPTION_LABELS,
+  GROUP_OPTIONS,
+  HERD_ENVIRONMENTS,
+  SORT_OPTION_LABELS,
+  SORT_OPTIONS,
+} from '../query-options';
 
 @Component({
   selector: 'herd-launcher',

@@ -1,4 +1,4 @@
-import { isQueryImpactedByChange } from '../query/query-dependencies.utils';
+import { isQueryImpactedByChange } from '../query-dependencies/query-dependencies.utils';
 import { QUERY_IMPACT } from '../../database/change-log/change-event.constants';
 import { hasQueryImpact } from '../../database/change-log/change-event.utils';
 import type { ChangeEvent } from '../../database/change-log/change-event.types';
@@ -7,10 +7,10 @@ import type { ChangeNotifiedQuery } from './query-change-notifier.types';
 export class QueryChangeNotifier {
   private readonly queriesByDependencyKey = new Map<string, Set<ChangeNotifiedQuery>>();
   private readonly dependencyKeysByQuery = new Map<ChangeNotifiedQuery, readonly string[]>();
-  private changeNotificationCount = 0;
+  private processedChangeBatchCount = 0;
 
-  getChangeNotificationCount(): number {
-    return this.changeNotificationCount;
+  getProcessedChangeBatchCount(): number {
+    return this.processedChangeBatchCount;
   }
 
   registerQuery(query: ChangeNotifiedQuery, dependencyKeys: readonly string[]): void {
@@ -54,7 +54,7 @@ export class QueryChangeNotifier {
   }
 
   notifyImpactedQueries(changes: readonly ChangeEvent[]): void {
-    this.changeNotificationCount += 1;
+    this.processedChangeBatchCount += 1;
 
     const impactedQueries = new Set<ChangeNotifiedQuery>();
 

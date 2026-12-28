@@ -1,4 +1,4 @@
-import { GroupOption, HerdEnvironment, SortDirection, SortOption } from '@herd/contract';
+import { GroupOption, HerdEnvironment, SortDirection, SortOption } from '@herd/models';
 import { describe, expect, it } from 'vitest';
 import {
   boardLabel,

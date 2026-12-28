@@ -10,12 +10,14 @@ ARG SOURCE_REVISION=unknown
 LABEL org.opencontainers.image.revision=${SOURCE_REVISION}
 WORKDIR /herd
 COPY package.json package-lock.json ./
-COPY packages/contract/package.json packages/contract/
+COPY packages/models/package.json packages/models/
+COPY packages/utils/package.json packages/utils/
 COPY packages/service/package.json packages/service/
 COPY packages/client/package.json packages/client/
 COPY packages/web/package.json packages/web/
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund --workspace @herd/service --workspace @herd/contract
-COPY --from=build /herd/packages/contract/dist packages/contract/dist
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund --workspace @herd/service --workspace @herd/models --workspace @herd/utils
+COPY --from=build /herd/packages/models/dist packages/models/dist
+COPY --from=build /herd/packages/utils/dist packages/utils/dist
 COPY --from=build /herd/packages/service/dist packages/service/dist
 ENV NODE_ENV=production PORT=3000
 EXPOSE 3000

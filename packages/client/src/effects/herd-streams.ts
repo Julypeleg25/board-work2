@@ -20,7 +20,7 @@ import {
   timer,
   throwError,
 } from 'rxjs';
-import { boardQuerySchema } from '@herd/contract';
+import { boardQuerySchema } from '@herd/models';
 import { BoardsActions } from '../state/boards.actions';
 import type { BoardSubscriptionRequest } from '../state/boards.selectors';
 import {

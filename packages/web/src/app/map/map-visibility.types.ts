@@ -1,4 +1,4 @@
-import type { BoardResult } from '@herd/contract';
+import type { BoardResult } from '@herd/models';
 
 export interface MapVisibilityState {
   shownOnMap: Readonly<Record<string, boolean>>;

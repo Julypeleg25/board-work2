@@ -5,16 +5,18 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(new URL('../../packages/service/package.json', import.meta.url));
-const { BlockedState, GroupOption, SortOption, SortDirection, filtersSchema } = require('@herd/contract');
-const { buildBoardStatement, buildCountStatement } = require('./dist/board/query/board-query.sql');
-const { buildGroupValueSql, buildEagleSortSql } = require('./dist/board/query/board-grouping.sql');
-const { FLAT_FIELD, GROUP_FIELDS, SORT_FIELDS } = require('./dist/board/query/query-dependencies.constants');
+const { BlockedState, GroupOption, SortOption, SortDirection, boardFiltersSchema } = require('@herd/models');
+const { buildBoardStatement, buildCountStatement } = require('./dist/board/sql/board-query.sql');
+const { buildGroupKeySql, buildEagleSortSql } = require('./dist/board/sql/board-grouping.sql');
+const { FLAT_FIELD, GROUP_FIELDS, SORT_FIELDS } = require('./dist/board/query-dependencies/query-dependencies.constants');
 const {
   getGroupFields,
-  getBoardDependencies,
-  getCountDependencies,
-} = require('./dist/board/query/query-dependencies.utils');
+  getBoardQueryDependencies,
+  getCountQueryDependencies,
+} = require('./dist/board/query-dependencies/query-dependencies.utils');
 const { EAGLE_ENTITY_DATA_SQL } = require('./dist/eagles/entities/eagle-entity.queries');
+
+const BOARD_RESULT_LIMIT = 10_000;
 
 // Line ends are normalized: a Windows checkout has CRLF, and the section markers below are written with LF.
 const readBoardSql = (fileName) =>
@@ -65,7 +67,7 @@ for (const option of Object.values(GroupOption)) {
         return '?';
       },
     };
-    const expression = buildGroupValueSql(option, selection, binder);
+    const expression = buildGroupKeySql(option, selection, binder);
     const columns = getGroupFields(option, selection);
     requireCoverage(expression, columns, option);
     for (const column of columns) {
@@ -76,8 +78,8 @@ for (const option of Object.values(GroupOption)) {
       const sort = { field, direction: SortDirection.ASC };
       requireCoverage(buildEagleSortSql(sort), ['eagle_id', SORT_FIELDS[field]], field);
       const query = { herdEnvironment: 'LOCAL', selection, filters: {}, groupBy: [option], sort };
-      const statement = buildBoardStatement(query, expandedPresetSelection);
-      requireCoverage(statement.sql, getBoardDependencies(query).flatFields, `${option}/${field}`);
+      const statement = buildBoardStatement(query, expandedPresetSelection, BOARD_RESULT_LIMIT);
+      requireCoverage(statement.sql, getBoardQueryDependencies(query).flatFields, `${option}/${field}`);
       checked += 1;
     }
   }
@@ -132,12 +134,12 @@ const filterCases = [
   { boarFilter: ['metadata'] },
 ];
 for (const rawFilters of filterCases) {
-  const filters = filtersSchema.parse(rawFilters);
+  const filters = boardFiltersSchema.parse(rawFilters);
   const context = `filters ${JSON.stringify(rawFilters)}`;
   const countQuery = { herdEnvironment: 'LOCAL', selection: selections[0], filters };
   requireCoverage(
     buildCountStatement(countQuery, expandedPresetSelection).sql,
-    getCountDependencies(countQuery).flatFields,
+    getCountQueryDependencies(countQuery).flatFields,
     `${context} (count)`,
   );
   const boardQuery = {
@@ -146,8 +148,8 @@ for (const rawFilters of filterCases) {
     sort: { field: SortOption.EAGLE_ID, direction: SortDirection.ASC },
   };
   requireCoverage(
-    buildBoardStatement(boardQuery, expandedPresetSelection).sql,
-    getBoardDependencies(boardQuery).flatFields,
+    buildBoardStatement(boardQuery, expandedPresetSelection, BOARD_RESULT_LIMIT).sql,
+    getBoardQueryDependencies(boardQuery).flatFields,
     `${context} (board)`,
   );
   checked += 1;

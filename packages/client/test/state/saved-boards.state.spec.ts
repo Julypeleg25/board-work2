@@ -1,5 +1,7 @@
 import '@angular/compiler';
-import { boardCountCacheKey, boardQueryCacheKey, countQueryOf, GroupOption } from '@herd/contract';
+import { GroupOption } from '@herd/models';
+import { getBoardCountQueryKey, getBoardQueryKey } from '@herd/utils';
+import { toBoardCountQuery } from '../../src/state/saved-boards.state';
 import type { Action } from '@ngrx/store';
 import { describe, expect, it } from 'vitest';
 import { BoardsActions, MAX_OPEN_BOARDS } from '../../src/state/boards.actions';
@@ -40,8 +42,8 @@ describe('saved boards reducer', () => {
       boardId: 'b1',
       rootLabel: 'Label b1',
       query,
-      boardQueryKey: boardQueryCacheKey(query),
-      countQueryKey: boardCountCacheKey(countQueryOf(query)),
+      boardQueryKey: getBoardQueryKey(query),
+      countQueryKey: getBoardCountQueryKey(toBoardCountQuery(query)),
       open: true,
       acknowledgedTotal: undefined,
       latestTotal: undefined,
@@ -128,7 +130,7 @@ describe('saved boards reducer', () => {
     it('keeps the totals when only grouping or sort changed, because the count is the same', () => {
       expect(reduce([changed(regroupedQuery)], state).boards.b1).toMatchObject({
         query: regroupedQuery,
-        boardQueryKey: boardQueryCacheKey(regroupedQuery),
+        boardQueryKey: getBoardQueryKey(regroupedQuery),
         acknowledgedTotal: 7,
       });
     });
@@ -159,8 +161,8 @@ describe('saved boards reducer', () => {
       rootLabel: 'Label',
       query,
       acknowledgedTotal: 3,
-      boardQueryKey: boardQueryCacheKey(query),
-      countQueryKey: boardCountCacheKey(countQueryOf(query)),
+      boardQueryKey: getBoardQueryKey(query),
+      countQueryKey: getBoardCountQueryKey(toBoardCountQuery(query)),
       open: false,
       countRequestPending: true,
     });
@@ -207,8 +209,8 @@ describe('saved boards selectors', () => {
       {
         key: 'b1',
         boardId: 'b1',
-        query: countQueryOf(regroupedQuery),
-        queryKey: boardCountCacheKey(countQueryOf(regroupedQuery)),
+        query: toBoardCountQuery(regroupedQuery),
+        queryKey: getBoardCountQueryKey(toBoardCountQuery(regroupedQuery)),
       },
     ]);
   });

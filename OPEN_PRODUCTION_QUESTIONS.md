@@ -6,7 +6,7 @@ question when it is known.
 
 ## 1. Should filter options include eagles that have no otter?
 
-**Where:** `packages/service/src/board/filter-options/filter-options.sql.ts`
+**Where:** `packages/service/src/board/sql/filter-options.sql.ts`
 
 The filter options query builds the lists a user can filter by (otters, fangs, tangles, tangle reasons) from the
 eagles in the current selection. It joins each eagle to its otter with a plain `JOIN`, so an eagle whose
@@ -191,8 +191,6 @@ match the kit's question numbers and are not used here unless said.
 Nothing in the list below has been run against a real PostgreSQL primary with a streaming standby. Check each
 on the first real environment.
 
-- The read database position query (`pg_control_checkpoint()` and `pg_last_wal_replay_lsn()`), which no longer
-  needs the `pg_read_all_stats` role.
 - Change polling by snapshot (`pg_current_snapshot()`), including a restart of the service while changes arrive.
 - Shutdown while a row sync batch is running.
 - The changed `board.delete_expired_change_log_rows` function.
@@ -201,7 +199,8 @@ on the first real environment.
 Added (INT audit, 2026-12-13, reconstructed from photographs so single digits may be wrong), primary only:
 
 - `wal_level` replica, `synchronous_commit` on, `synchronous_standby_names` empty: replication is
-  asynchronous, so the standby can be behind and the read-position check is needed.
+  asynchronous, so the standby can be behind. The read-position check this once justified was removed on
+  2026-12-25 (question 28).
 - `checkpoint_timeout` 300 s, `max_wal_size` 4096 MB, `max_wal_senders` 10.
 - `pg_stat_replication` returned two rows with every selected column NULL. Two WAL senders are connected; the
   role used may not see their details, so lag was not measured.
@@ -276,14 +275,17 @@ answers question 14 directly.
 
 ## 9. After a database failover, does the standby report the same timeline as the primary straight away?
 
-The service names the database history it follows by system id plus timeline. The primary's timeline comes from
-its current WAL file name; the standby's comes from `pg_control_checkpoint()`, which is the timeline of its last
-restartpoint. Every read is refused with "Database WAL history is not current" unless the two match
-(`packages/service/src/database/database-query-fetcher/database-query-fetcher.ts`, `throwIfWalSourceChanged`).
+**Status: closed on 2026-12-24.** The code this question is about no longer exists. The text below is kept as
+history.
 
-Not verified: after a failover the standby may keep reporting the old timeline until its next restartpoint
-(minutes, by `checkpoint_timeout`). If so, a service that restarts after the failover would fail every read for
-that long while readiness still says ok, because readiness does not compare the two.
+The service used to name the database history it followed by system id plus timeline. The primary's timeline
+came from its current WAL file name; the standby's came from `pg_control_checkpoint()`, which is the timeline
+of its last restartpoint. Every read was refused with "Database WAL history is not current" unless the two
+matched (`throwIfWalSourceChanged`, now removed).
+
+Not verified at the time: after a failover the standby may keep reporting the old timeline until its next
+restartpoint (minutes, by `checkpoint_timeout`). If so, a service that restarted after the failover would have
+failed every read for that long while readiness still said ok.
 
 **To find out:** on a real primary and standby, promote, restart the service, and compare the two timelines over
 the first minutes.
@@ -304,7 +306,7 @@ What is lost: see question 13.
 
 ## 10. Does anything in production call `bankEagleIds`, `eagleIdsByMooseCode` or `eaglePlanningNames`?
 
-These three GraphQL queries exist in the service (`packages/service/src/api/graphql/eagle-lookup.resolver.ts`,
+These three GraphQL queries exist in the service (`packages/service/src/api/graphql/resolvers/eagle-lookup.resolver.ts`,
 with two repositories and their SQL under `packages/service/src/eagles/lookup/`). Nothing in this repo calls
 them: not the client package, not the web app, not the load test.
 
@@ -350,7 +352,7 @@ The client in this repo is a stand-in: the actual repo's client will be used, wi
 
 ## 12. What should `bankEagleIds` read, and should it use `elephantIds`?
 
-**Where:** `packages/service/src/api/graphql/eagle-lookup.resolver.ts` (`fetchBankEagleIds`),
+**Where:** `packages/service/src/api/graphql/resolvers/eagle-lookup.resolver.ts` (`fetchBankEagleIds`),
 `eagleBankInputSchema` in `packages/contract/src/validation/board-query.schemas.ts`.
 
 The name stays: "bank" is a domain word (there is a source table `herd.bankEagle`). Two things could not be
@@ -376,10 +378,12 @@ Answered (owner, 2026-12-13): the bank query returns eagle ids only, from the bo
 
 ## 13. How often does the database timeline change?
 
-**Where:** `packages/service/src/database/change-log/database-change-monitor.ts` (`walSourceChanged`).
+**Status: no longer affects the service (2026-12-24).** The service does not read the timeline and keeps
+running after a failover. What stays open is the DBA question of how often a failover happens. The text below
+is kept as history.
 
-The INT primary reports timeline 3610. When the service sees the system id or timeline change, it stops polling
-for changes for good and stays not ready until it is restarted.
+The INT primary reports timeline 3610. The service used to stop polling for changes for good, and stay not
+ready until restarted, when it saw the system id or timeline change (`walSourceChanged`, now removed).
 
 **To find out:** what raises the timeline in INT and in production (failovers, restores, a managed database's
 maintenance), and how often. Reading the timeline twice, a week apart, answers the second part.
@@ -400,10 +404,9 @@ a managed database, a failover cluster or a single server. No standby connection
 and 9 have nothing new.
 
 Changed (owner decision, 2026-12-24): the service no longer notices a timeline change and no longer stops
-polling for one. After a failover it keeps running. Not checked: what a failover does to the one position
-check that remains (question 28). If the new primary's WAL position is lower than the last one the service
-recorded, reads keep waiting only until the next change is polled, which records a new position. Still a DBA
-question: how often a failover happens.
+polling for one. After a failover it keeps running. The one position check that remained then was removed on
+2026-12-25 (question 28), so a failover cannot make reads wait. Still a DBA question: how often a failover
+happens.
 
 ## 14. Why are eagles in the sync queue in INT, and what empties it?
 
@@ -841,6 +844,11 @@ database URL, `HERD_PG_URL`.
 
 ## 28. Does the service keep a connection to the primary, and how many read replicas does it read from?
 
+**Current state (2026-12-25):** the service connects only to `HERD_PG_URL`, with a read pool and a change
+monitor pool. It has no primary connection and reads no WAL position. The entries below are the history, in
+order; the last one ("Removed") is what the code does now. Still open for the DBA: the replay lag of each
+replica, and whether `HERD_PG_URL` leads to one replica or to several.
+
 Found (WAL review, 2026-12-24): question 27 says the service's database connection points to a read replica.
 The service code still opens two pools on `HERD_PG_PRIMARY_URL`: the change monitor pool and the write pool
 (`ChangeLogCleanup`, `EagleRowSync`). The change monitor reads `pg_current_wal_insert_lsn()`, which fails on a
@@ -871,10 +879,10 @@ Done (owner decision, 2026-12-24): the WAL position code is removed from the ser
   changed" error and the liveness failure for it, the position passed along with every change notification,
   the position each board query and each entity version kept so it never read an older state than before, and
   the position `eaglesByIds` waited for.
-- Kept: the change monitor remembers the primary's WAL position of its last poll that found changes
+- Kept (removed on 2026-12-25, see "Removed" below): the change monitor remembers the primary's WAL position of its last poll that found changes
   (`getLatestChangeLsn`). Before every query, the fetcher asks the replica whether it has replayed that
   position, retries for up to `WAL_POSITION_RETRY_TIMEOUT_MS`, then fails with `read_database_lagging`
-  (`packages/service/src/database/database-query-fetcher/database-query-fetcher.ts`,
+  (`packages/service/src/database/database-query-fetcher.ts`,
   `packages/service/src/database/wal/wal-lsn.queries.ts`). Without it, a board refetched from a replica that
   has not replayed the change stays wrong until the next change to that board.
 - Not changed: the change monitor still polls the primary. If no primary connection is allowed, the monitor
@@ -885,7 +893,8 @@ Done (owner decision, 2026-12-24): the WAL position code is removed from the ser
 
 Changed (owner decision, 2026-12-24, later the same day): the change monitor polls the replica, not the
 primary, and records the replica's replay position (`pg_last_wal_replay_lsn()`) as the position the queries
-wait for. Its pool now uses `HERD_PG_URL`. This replaces the "Not changed" point above.
+wait for (the position was dropped on 2026-12-25, see "Removed" below). Its pool now uses `HERD_PG_URL`. This
+replaces the "Not changed" point above.
 
 - Found on the local standby (PostgreSQL 14.13): on a replica `pg_current_snapshot()` returns an empty list of
   running transactions (primary `15264:15287:15264`, standby `15264:15296:` at the same moment). The old poll
@@ -893,7 +902,7 @@ wait for. Its pool now uses `HERD_PG_URL`. This replaces the "Not changed" point
   a poll and committed later.
 - The poll now reads every `board.change_log` row from the oldest transaction that was running at the previous
   poll, and reports each row once by its `sequence`
-  (`packages/service/src/database/change-log/read-change-log.ts`). Checked locally: a change held in a
+  (`packages/service/src/database/change-log/fetch-change-log.ts`). Checked locally: a change held in a
   transaction for 5 s while the stream ran reached the open board 0.3 s after its commit.
 - Cost: while one transaction stays open on the primary, every poll reads again all change-log rows written
   since it started. **To find out:** how long the replicator's longest transaction runs, and how many
@@ -1082,6 +1091,8 @@ report the real names next to them and rename nothing.
 11. Still open from question 20: the values `BLOCKED`, `NOT_BLOCKED`, `EMPTY` and the type name `BlockedState`.
     What does the client send?
 12. Which fields of the `board` result does the client read (`eagleIds`, `groups`, `rootGroupIds`, counts)?
+    The result carries `total` and `limitedCount` (the number of eagles actually returned; the limit is the
+    `HERD_BOARD_RESULT_LIMIT` environment setting, default 10,000, and is not sent). Owner, 2026-12-27.
     Anything the service sends and the client never reads can be removed.
 
 **C. Boards, counts and filter options**
@@ -1414,6 +1425,20 @@ Found on 2026-12-27.
 3. `EagleBankInput` declares its id lists as `[String!]` while `SelectionInput` declares the same ids as
    `[ID!]`. Which does the real client send?
 
+## 40. What the real models and utils libraries may hold
+
+The contract package becomes the models library and the utils library of the real repository. Two things in it
+depend on how those libraries are used there.
+
+1. Do validation schemas (zod) belong in the real models library? Today the contract holds the schemas of
+   the board query, the selection and the filters, and the types `BoardQuery`, `Selection` and `Filters`
+   are derived from them. Only the service validates with them. If the models library holds plain types only,
+   the schemas move to the service and those types are written by hand.
+2. Does the real client build its cache keys with shared functions? The contract holds `getBoardQueryKey`,
+   `getBoardCountQueryKey` and `getFilterOptionsQueryKey`, and only the stand-in client calls them. The
+   service never compares its own key with the client's. If the real client has its own keys, these three
+   leave the contract, and query normalisation (used by them and by the service) moves to the service.
+
 ## 37. Open on 2026-12-27
 
 A list, so nothing is lost. Details are under each number.
@@ -1433,3 +1458,4 @@ A list, so nothing is lost. Details are under each number.
 - 36: the real client's performance changes and their original code.
 - 38: the Hasura migration files are not usable as they are.
 - 39: `herdEnvironment` and `herdMode` are required but never read.
+- 40: whether the real models library holds zod schemas, and whether the real client uses the shared query keys.

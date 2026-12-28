@@ -1,11 +1,15 @@
-import { GroupOption, SortOption, type BoardQuery } from '@herd/contract';
+import { GroupOption, SortOption, type BoardFilterOptions, type BoardQuery } from '@herd/models';
+import type { Knex } from 'knex';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { FilterOptionsRepository } from '../src/board/filter-options/filter-options.repository';
-import { BoardQueryRepository } from '../src/board/query/board-query.repository';
-import { fetchPresetSelection } from '../src/board/query/preset-selection';
-import { EagleEntityRepository } from '../src/eagles/entities/eagle-entity.repository';
-import { EaglePlanningNamesRepository } from '../src/eagles/lookup/eagle-planning-names.repository';
-import { EagleSearchRepository } from '../src/eagles/lookup/eagle-search.repository';
+import { buildFilterOptionsStatement } from '../src/board/sql/filter-options.sql';
+import { buildBoardStatement, buildCountStatement } from '../src/board/sql/board-query.sql';
+import type { BoardCountRow, BoardRowsResult } from '../src/board/query/board-query.types';
+import type { ExpandedPresetSelection } from '../src/eagle-selection/preset-selection.types';
+import { fetchRows } from '../src/database/sql.utils';
+import { fetchPresetSelection } from '../src/eagle-selection/preset-selection';
+import { fetchEaglesByIds, fetchEagleVersions } from '../src/eagles/entities/eagle-entity.queries';
+import { fetchEaglePlanningNames } from '../src/eagles/lookup/eagle-planning-names.queries';
+import { fetchEagleIdsBySelection } from '../src/eagles/lookup/eagle-search.queries';
 import { createTestKnex, loadHerdFixture } from './fixtures/herd-fixture';
 
 const db = createTestKnex();
@@ -23,18 +27,31 @@ beforeAll(() => loadHerdFixture(db));
 
 afterAll(() => db.destroy());
 
+const fetchBoardRows = async (
+  boardQuery: BoardQuery,
+  transaction: Knex.Transaction,
+  presets: ExpandedPresetSelection,
+): Promise<BoardRowsResult> =>
+  (await fetchRows<BoardRowsResult>(transaction, buildBoardStatement(boardQuery, presets, 10_000)))[0];
+
+const fetchBoardCount = async (
+  boardQuery: BoardQuery,
+  transaction: Knex.Transaction,
+  presets: ExpandedPresetSelection,
+): Promise<number> =>
+  (await fetchRows<BoardCountRow>(transaction, buildCountStatement(boardQuery, presets)))[0].total;
+
 describe('repository SQL against the installed schema', () => {
   it('keeps ids that differ only by leading zeros apart, reads null and empty attackable ids as no badgers, and keeps an eagle with a JSON null hornet list queued as failed', async () => {
-    const repository = new EagleEntityRepository();
     await db.transaction(async (transaction) => {
       await transaction.raw(`INSERT INTO herd.eagle(id,"featherCode","mooseId","isGrazing","isTimeCritical",pelt,"reducedEntity")
         VALUES ('0007','fixture-leading-zero','missing-moose',false,false,'{}','{}'),
                ('7','fixture-short-id',NULL,false,false,'{}','{}')`);
-      const entities = await repository.fetchEaglesByIds(['0007', '7'], transaction);
+      const entities = await fetchEaglesByIds(['0007', '7'], transaction);
       expect(entities.map(({ id }) => id).sort()).toEqual(['0007', '7']);
       for (const value of [null, []]) {
         await transaction('herd.eagle').where({ id: '0007' }).update({ attackableIds: value });
-        const [entity] = await repository.fetchEaglesByIds(['0007'], transaction);
+        const [entity] = await fetchEaglesByIds(['0007'], transaction);
         expect(entity.badgers).toEqual([]);
         expect(entity.mooseLocation).toEqual({ longitude: null, latitude: null });
       }
@@ -110,23 +127,19 @@ describe('repository SQL against the installed schema', () => {
     await db.transaction(async (transaction) => {
       const presets = await fetchPresetSelection(undefined, transaction);
       for (const [filters, expected] of cases) {
-        const repository = new BoardQueryRepository();
-        const result = await repository.fetchBoardRows(query({ filters }), transaction, presets);
+        const result = await fetchBoardRows(query({ filters }), transaction, presets);
         expect(result.rows.map(({ id }) => id).sort(), JSON.stringify(filters)).toEqual(expected);
-        expect(await repository.fetchBoardCount(query({ filters }), transaction, presets)).toBe(
-          expected.length,
-        );
+        expect(await fetchBoardCount(query({ filters }), transaction, presets)).toBe(expected.length);
       }
     });
   });
 
   it('executes every supported grouping and sort over a nonempty known fixture', async () => {
-    const repository = new BoardQueryRepository();
     await db.transaction(async (transaction) => {
       const presets = await fetchPresetSelection(undefined, transaction);
       for (const group of Object.values(GroupOption)) {
         for (const field of Object.values(SortOption)) {
-          const result = await repository.fetchBoardRows(
+          const result = await fetchBoardRows(
             query({ groupBy: [group], sort: { field, direction: 'ASC' } }),
             transaction,
             presets,
@@ -135,7 +148,7 @@ describe('repository SQL against the installed schema', () => {
           expect(result.rows.map(({ id }) => id).sort()).toEqual(['101', '102']);
         }
       }
-      expect(await repository.fetchBoardCount(query(), transaction, presets)).toBe(2);
+      expect(await fetchBoardCount(query(), transaction, presets)).toBe(2);
     });
   });
 
@@ -143,21 +156,15 @@ describe('repository SQL against the installed schema', () => {
     await db.transaction(async (transaction) => {
       const selection = { presetIds: ['p1'] };
       const presets = await fetchPresetSelection(selection.presetIds, transaction);
-      const board = await new BoardQueryRepository().fetchBoardRows(
-        query({ selection }),
-        transaction,
-        presets,
-      );
+      const board = await fetchBoardRows(query({ selection }), transaction, presets);
       expect(board.rows.map(({ id }) => id)).toEqual(['103']);
-      const options = await new FilterOptionsRepository().fetchFilterOptions(
-        { wolfIds: ['701'] },
+      const [options] = await fetchRows<BoardFilterOptions>(
         transaction,
-        presets,
+        buildFilterOptionsStatement({ wolfIds: ['701'] }, presets),
       );
       expect(options.wolves).toContainEqual({ id: '701', name: 'Pack A' });
-      const search = new EagleSearchRepository();
-      expect((await search.fetchEagleIdsBySelection(selection, transaction)).sort()).toEqual(['103']);
-      expect(await new EaglePlanningNamesRepository().fetchEaglePlanningNames('101', transaction)).toEqual({
+      expect((await fetchEagleIdsBySelection(selection, transaction)).sort()).toEqual(['103']);
+      expect(await fetchEaglePlanningNames('101', transaction)).toEqual({
         wolfNames: ['Pack A'],
         hawkNames: ['Hawk One'],
         campaignNames: [],
@@ -166,16 +173,15 @@ describe('repository SQL against the installed schema', () => {
   });
 
   it('keeps entity and version SQL aligned and observes a badger content change', async () => {
-    const repository = new EagleEntityRepository();
     const before = await db.transaction(async (transaction) => {
-      const [entity] = await repository.fetchEaglesByIds(['101'], transaction);
-      expect(entity.version).toBe((await repository.fetchEagleVersions(['101'], transaction)).get('101'));
+      const [entity] = await fetchEaglesByIds(['101'], transaction);
+      expect(entity.version).toBe((await fetchEagleVersions(['101'], transaction)).get('101'));
       expect(entity.pelt.stepAndRole).toEqual({ trailStepNumber: '2' });
       expect(entity.badgers).toHaveLength(2);
       return entity.version;
     });
     await db.raw(`UPDATE herd.badger SET pelt='{"part":"updated"}', "updatedAt"=now() WHERE id='bd1'`);
-    const after = await db.transaction((transaction) => repository.fetchEaglesByIds(['101'], transaction));
+    const after = await db.transaction((transaction) => fetchEaglesByIds(['101'], transaction));
     expect(after[0].version).not.toBe(before);
   });
 });

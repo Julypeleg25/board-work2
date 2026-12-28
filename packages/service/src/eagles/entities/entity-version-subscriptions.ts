@@ -1,9 +1,8 @@
-import type { EntityVersionSubscriptionRequest } from '@herd/contract';
+import type { EntityVersionSubscriptionRequest } from '@herd/models';
 import { Injectable } from '@nestjs/common';
 import { GraphQLError } from 'graphql';
 import { DatabaseChangeMonitor } from '../../database/change-log/database-change-monitor';
-import { DatabaseQueryFetcher } from '../../database/database-query-fetcher/database-query-fetcher';
-import { EagleEntityRepository } from './eagle-entity.repository';
+import { DatabaseQueryFetcher } from '../../database/database-query-fetcher';
 import { CHANGE_KIND, QUERY_IMPACT } from '../../database/change-log/change-event.constants';
 import { hasQueryImpact } from '../../database/change-log/change-event.utils';
 import type { ChangeEvent } from '../../database/change-log/change-event.types';
@@ -13,7 +12,7 @@ import type {
   EntityVersionSubscriber,
   EntitySubscriberSocket,
   EntityVersionChangeListener,
-  CurrentEntityVersion,
+  KnownEntityVersion,
 } from './entity-version-subscriptions.types';
 
 @Injectable()
@@ -22,14 +21,11 @@ export class EntityVersionSubscriptions {
   private readonly subscribersByEntityId = new Map<string, Set<EntityVersionSubscriber>>();
   private readonly versionFetcher: EntityVersionFetcher;
 
-  constructor(
-    databaseQueryFetcher: DatabaseQueryFetcher,
-    eagleEntityRepository: EagleEntityRepository,
-    databaseChangeMonitor: DatabaseChangeMonitor,
-  ) {
+  constructor(databaseQueryFetcher: DatabaseQueryFetcher, databaseChangeMonitor: DatabaseChangeMonitor) {
     this.versionFetcher = new EntityVersionFetcher(
-      { databaseQueryFetcher, eagleEntityRepository, databaseChangeMonitor },
-      (versionByEntityId, entityIds) => this.notifyChangedVersions(versionByEntityId, entityIds),
+      { databaseQueryFetcher, databaseChangeMonitor },
+      (fetchedVersionByEntityId, fetchedEntityIds) =>
+        this.sendChangedEntityVersionsToSubscribers(fetchedVersionByEntityId, fetchedEntityIds),
     );
   }
 
@@ -41,7 +37,7 @@ export class EntityVersionSubscriptions {
     let count = 0;
 
     for (const subscriber of this.subscribersBySocket.values()) {
-      count += subscriber.currentVersionsByEntityId.size;
+      count += subscriber.knownVersionByEntityId.size;
     }
 
     return count;
@@ -50,7 +46,7 @@ export class EntityVersionSubscriptions {
   addUpdateStream(socket: EntitySubscriberSocket, versionChangeListener: EntityVersionChangeListener): void {
     this.subscribersBySocket.set(socket, {
       versionChangeListener,
-      currentVersionsByEntityId: new Map(),
+      knownVersionByEntityId: new Map(),
     });
   }
 
@@ -59,7 +55,7 @@ export class EntityVersionSubscriptions {
 
     this.subscribersBySocket.delete(socket);
 
-    for (const entityId of subscriber.currentVersionsByEntityId.keys()) {
+    for (const entityId of subscriber.knownVersionByEntityId.keys()) {
       this.removeEntitySubscriber(entityId, subscriber);
     }
   }
@@ -84,7 +80,7 @@ export class EntityVersionSubscriptions {
     subscriber.versionChangeListener.removePendingEntityVersions(entityIdsToWatch);
 
     for (const entityId of entityIdsToUnwatch) {
-      subscriber.currentVersionsByEntityId.delete(entityId);
+      subscriber.knownVersionByEntityId.delete(entityId);
       this.removeEntitySubscriber(entityId, subscriber);
     }
 
@@ -92,7 +88,7 @@ export class EntityVersionSubscriptions {
 
     this.versionFetcher.requestEntityVersions(entityIdsToWatch);
 
-    return subscriber.currentVersionsByEntityId.size;
+    return subscriber.knownVersionByEntityId.size;
   }
 
   onDatabaseChanges(changes: readonly ChangeEvent[]): void {
@@ -130,7 +126,7 @@ export class EntityVersionSubscriptions {
   private addEntitySubscriber(
     subscriber: EntityVersionSubscriber,
     entityId: string,
-    currentVersion: CurrentEntityVersion,
+    knownVersion: KnownEntityVersion,
   ): void {
     let subscribers = this.subscribersByEntityId.get(entityId);
     if (!subscribers) {
@@ -139,7 +135,7 @@ export class EntityVersionSubscriptions {
     }
 
     subscribers.add(subscriber);
-    subscriber.currentVersionsByEntityId.set(entityId, currentVersion);
+    subscriber.knownVersionByEntityId.set(entityId, knownVersion);
   }
 
   private removeEntitySubscriber(entityId: string, subscriber: EntityVersionSubscriber): void {
@@ -150,22 +146,22 @@ export class EntityVersionSubscriptions {
     this.versionFetcher.removeRequestedEntity(entityId);
   }
 
-  private notifyChangedVersions(
-    versionByEntityId: ReadonlyMap<string, string>,
-    entityIds: ReadonlySet<string>,
+  private sendChangedEntityVersionsToSubscribers(
+    fetchedVersionByEntityId: ReadonlyMap<string, string>,
+    fetchedEntityIds: ReadonlySet<string>,
   ): void {
     const changedSubscribers = new Set<EntityVersionSubscriber>();
 
-    for (const entityId of entityIds) {
+    for (const entityId of fetchedEntityIds) {
       const subscribers = this.subscribersByEntityId.get(entityId)!;
-      const version = versionByEntityId.get(entityId) ?? null;
+      const version = fetchedVersionByEntityId.get(entityId) ?? null;
 
       for (const subscriber of subscribers) {
-        if (subscriber.currentVersionsByEntityId.get(entityId) === version) continue;
+        if (subscriber.knownVersionByEntityId.get(entityId) === version) continue;
 
         changedSubscribers.add(subscriber);
         subscriber.versionChangeListener.setPendingEntityVersion(entityId, version);
-        subscriber.currentVersionsByEntityId.set(entityId, version);
+        subscriber.knownVersionByEntityId.set(entityId, version);
       }
     }
 

@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { getErrorInfo } from '../../common/logging/error-info.utils';
 import { FAILED_FETCH_RETRY_DELAY_MS } from '../../common/fetch-retry.constants';
+import { fetchEagleVersions } from './eagle-entity.queries';
 import type { EntityVersionFetchDependencies, EntityVersionsListener } from './entity-version-fetcher.types';
 
 const logger = new Logger('EntityVersionFetcher');
@@ -56,12 +57,12 @@ export class EntityVersionFetcher {
   }
 
   private async fetchAndNotifyEntityVersions(): Promise<void> {
-    const entityIds = this.selectEntityIdsForFetch();
+    const entityIds = this.markQueuedEntityIdsAsFetching();
 
     try {
       const versionByEntityId = await this.dependencies.databaseQueryFetcher.fetchQueryResult(
         'entity_versions',
-        (transaction) => this.dependencies.eagleEntityRepository.fetchEagleVersions(entityIds, transaction),
+        (transaction) => fetchEagleVersions(entityIds, transaction),
       );
 
       this.onEntityVersionsFetched(versionByEntityId, this.fetchingEntityIds);
@@ -87,7 +88,7 @@ export class EntityVersionFetcher {
     });
   }
 
-  private selectEntityIdsForFetch(): string[] {
+  private markQueuedEntityIdsAsFetching(): string[] {
     const entityIds = [...this.queuedEntityIds];
 
     for (const entityId of entityIds) this.fetchingEntityIds.add(entityId);

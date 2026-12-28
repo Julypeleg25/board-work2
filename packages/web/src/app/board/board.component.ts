@@ -18,7 +18,7 @@ import {
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
 import { map, switchMap } from 'rxjs';
-import { GroupOption } from '@herd/contract';
+import { GroupOption } from '@herd/models';
 import {
   type BoardRow,
   BoardsActions,

@@ -4,15 +4,16 @@
   "version": "0.1.0",
   "description": "Refactored herd board: shared board computation, dependency-aware refresh, normalized client state, Angular board app.",
   "workspaces": [
-    "packages/contract",
+    "packages/models",
+    "packages/utils",
     "packages/service",
     "packages/client",
     "packages/web"
   ],
   "scripts": {
     "build": "npm run build:service && tsc -b packages/client && npm run check:query-metadata && npm run build -w @herd/web",
-    "build:service": "tsc -b packages/contract packages/service && node scripts/copy-assets.mjs",
-    "typecheck": "tsc -b packages/contract packages/service packages/client --pretty && tsc -p packages/contract/tsconfig.test.json --pretty && tsc -p packages/service/tsconfig.test.json --pretty && npm run check:query-metadata",
+    "build:service": "tsc -b packages/models packages/utils packages/service && node scripts/copy-assets.mjs",
+    "typecheck": "tsc -b packages/models packages/utils packages/service packages/client --pretty && tsc -p packages/models/tsconfig.test.json --pretty && tsc -p packages/utils/tsconfig.test.json --pretty && tsc -p packages/service/tsconfig.test.json --pretty && npm run check:query-metadata",
     "check:query-metadata": "node tools/sql/verify-board-query-metadata.mjs",
     "test": "vitest run",
     "test:watch": "vitest",

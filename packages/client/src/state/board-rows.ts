@@ -1,4 +1,4 @@
-import { BoardResult } from '@herd/contract';
+import { BoardResult } from '@herd/models';
 
 export interface BoardGroupRow {
   kind: 'group';

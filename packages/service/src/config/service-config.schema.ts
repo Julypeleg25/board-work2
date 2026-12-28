@@ -6,4 +6,5 @@ export const serviceEnvironmentSchema = z.object({
   HERD_PG_MAX_CONNECTIONS: z.coerce.number().int().min(1).default(8),
   HERD_PG_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(1).default(30_000),
   HERD_PG_ACQUIRE_TIMEOUT_MS: z.coerce.number().int().min(1).default(10_000),
+  HERD_BOARD_RESULT_LIMIT: z.coerce.number().int().min(1).default(10_000),
 });

@@ -16,6 +16,7 @@ export const loadServiceConfig = (): ServiceConfig => {
 
   return {
     port: settings.PORT,
+    boardResultLimit: settings.HERD_BOARD_RESULT_LIMIT,
     database: {
       url: settings.HERD_PG_URL,
       maxConnections: settings.HERD_PG_MAX_CONNECTIONS,

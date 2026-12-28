@@ -1,14 +1,12 @@
 import type { DatabaseChangeMonitor } from '../../database/change-log/database-change-monitor';
-import type { DatabaseQueryFetcher } from '../../database/database-query-fetcher/database-query-fetcher';
-import type { EagleEntityRepository } from './eagle-entity.repository';
+import type { DatabaseQueryFetcher } from '../../database/database-query-fetcher';
 
 export interface EntityVersionFetchDependencies {
   readonly databaseQueryFetcher: DatabaseQueryFetcher;
-  readonly eagleEntityRepository: EagleEntityRepository;
   readonly databaseChangeMonitor: DatabaseChangeMonitor;
 }
 
 export type EntityVersionsListener = (
-  versionByEntityId: ReadonlyMap<string, string>,
-  entityIds: ReadonlySet<string>,
+  fetchedVersionByEntityId: ReadonlyMap<string, string>,
+  fetchedEntityIds: ReadonlySet<string>,
 ) => void;

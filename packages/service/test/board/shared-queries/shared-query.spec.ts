@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOARD_QUERY_KIND } from '../../../src/board/query/board-query.constants';
-import type { QueryDependencies } from '../../../src/board/query/query-dependencies.types';
+import type { QueryDependencies } from '../../../src/board/query-dependencies/query-dependencies.types';
 import { SharedQuery } from '../../../src/board/shared-queries/shared-query';
 import type { SharedQueryFetchResult } from '../../../src/board/shared-queries/shared-query.types';
 import { FAILED_FETCH_RETRY_DELAY_MS } from '../../../src/common/fetch-retry.constants';
@@ -14,14 +14,14 @@ interface PendingQueryFetch extends PendingFetch<SharedQueryFetchResult<string>>
 
 const fetched = (
   queryResult: string,
-  dependencyKeys?: readonly string[],
+  dependencyKeys: readonly string[] = [],
 ): SharedQueryFetchResult<string> => ({ queryResult, dependencyKeys });
 
 const createSharedQuery = () => {
   const pendingFetches: PendingQueryFetch[] = [];
   const onDisposed = vi.fn();
   const updateDependencyKeys = vi.fn().mockReturnValue(false);
-  const state = { isQueryFetchAllowed: true, changeNotificationCount: 0 };
+  const state = { isQueryFetchAllowed: true, processedChangeBatchCount: 0 };
   const sharedQuery = new SharedQuery<string>(
     {
       queryKind: BOARD_QUERY_KIND.COUNT,
@@ -34,7 +34,7 @@ const createSharedQuery = () => {
     {
       queryChangeNotifier: {
         updateDependencyKeys,
-        getChangeNotificationCount: () => state.changeNotificationCount,
+        getProcessedChangeBatchCount: () => state.processedChangeBatchCount,
       },
       getIsQueryFetchAllowed: () => state.isQueryFetchAllowed,
     },
@@ -198,7 +198,7 @@ describe('SharedQuery', () => {
       updateDependencyKeys.mockReturnValueOnce(true);
       sharedQuery.addResultListener(listener);
 
-      state.changeNotificationCount += 1;
+      state.processedChangeBatchCount += 1;
       pendingFetches[0].resolve(fetched('result', ['preset:p1', 'fox:f2']));
       await flushPromises();
 
@@ -226,7 +226,7 @@ describe('SharedQuery', () => {
       const { sharedQuery, pendingFetches, state } = createSharedQuery();
       sharedQuery.addResultListener(vi.fn());
 
-      state.changeNotificationCount += 1;
+      state.processedChangeBatchCount += 1;
       pendingFetches[0].resolve(fetched('result', ['preset:p1']));
       await flushPromises();
 

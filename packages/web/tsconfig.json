@@ -15,7 +15,8 @@
     "lib": ["ES2022", "DOM"],
     "baseUrl": ".",
     "paths": {
-      "@herd/contract": ["../contract/src/index.ts"],
+      "@herd/models": ["../models/src/index.ts"],
+      "@herd/utils": ["../utils/src/index.ts"],
       "@herd/client": ["../client/src/index.ts"]
     }
   },

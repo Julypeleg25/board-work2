@@ -12,9 +12,9 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(new URL('../../packages/service/package.json', import.meta.url));
 const { createDatabasePool } = require('./dist/database/database-pool.factory');
-const { buildBoardStatement, buildCountStatement } = require('./dist/board/query/board-query.sql');
+const { buildBoardStatement, buildCountStatement } = require('./dist/board/sql/board-query.sql');
 const { FilterOptionsRepository } = require('./dist/board/filter-options/filter-options.repository');
-const { normalizeBoardQuery } = require('@herd/contract');
+const { normalizeBoardQuery } = require('@herd/utils');
 
 const args = Object.fromEntries(
   process.argv
@@ -138,7 +138,7 @@ try {
         if (groupBy.length === 0 && (board.input.groupBy ?? []).length === 0 && limit === 500) continue;
         const query = queryOf(board.input, limit, groupBy);
         const expanded = await presets.expand(query.selection.presetIds);
-        const boardPlan = await explain(buildBoardStatement(query, expanded));
+        const boardPlan = await explain(buildBoardStatement(query, expanded, limit));
         const countPlan = await explain(buildCountStatement(query, expanded));
         const optionsMs = await timeOptions(query);
         const total = (

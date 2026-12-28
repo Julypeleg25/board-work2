@@ -1,10 +1,11 @@
 import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DatabaseQueryCallback } from '../../../src/database/database-query-fetcher/database-query-fetcher.types';
+import type { DatabaseQueryCallback } from '../../../src/database/database-connection.types';
 import { FAILED_FETCH_RETRY_DELAY_MS } from '../../../src/common/fetch-retry.constants';
 import { EntityVersionFetcher } from '../../../src/eagles/entities/entity-version-fetcher';
 import type { EntityVersionFetchDependencies } from '../../../src/eagles/entities/entity-version-fetcher.types';
 import { flushPromises } from '../../helpers/flush-promises';
+import { createMockTransaction } from '../../helpers/mock-database';
 import type { PendingFetch } from '../../helpers/pending-fetch';
 
 interface PendingVersionFetch extends PendingFetch<Record<string, string>> {
@@ -25,23 +26,23 @@ const createFetcher = () => {
       fetchedVersions.push({ versions: Object.fromEntries(versionByEntityId), entityIds: [...entityIds] });
     },
   );
-  const fetchEagleVersions = vi.fn();
+  const { raw, transaction } = createMockTransaction();
+  raw.mockResolvedValue({ rows: [] });
   const dependencies = {
     databaseQueryFetcher: {
       fetchQueryResult: (queryName: string, queryCallback: DatabaseQueryCallback<unknown>) => {
         expect(queryName).toBe('entity_versions');
-        void queryCallback({} as never);
+        void queryCallback(transaction);
 
         return new Promise((resolve, reject) =>
           pendingFetches.push({
-            entityIds: fetchEagleVersions.mock.calls.at(-1)![0],
+            entityIds: raw.mock.calls.at(-1)![1][0],
             resolve: (versionByEntityId) => resolve(new Map(Object.entries(versionByEntityId))),
             reject,
           }),
         );
       },
     },
-    eagleEntityRepository: { fetchEagleVersions },
     databaseChangeMonitor: { getIsChangePollingAvailable: () => state.isChangePollingAvailable },
   } as unknown as EntityVersionFetchDependencies;
   const versionFetcher = new EntityVersionFetcher(dependencies, onEntityVersionsFetched);

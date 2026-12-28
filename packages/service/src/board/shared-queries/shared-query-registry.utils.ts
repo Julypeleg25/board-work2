@@ -1,20 +1,10 @@
 import { createHash } from 'node:crypto';
-import {
-  type FilterOptions,
-  type Selection,
-  type SelectionQuery,
-  stringifyWithSortedKeys,
-} from '@herd/contract';
+import { type BoardFilterOptions, type EagleSelectionQuery } from '@herd/models';
+import { stringifyWithSortedKeys } from '@herd/utils';
 import type { SharedQuery } from './shared-query';
 import type { SharedQueryCounts } from './shared-query-registry.types';
 
-export const countSelectionValues = (selection: Selection): number =>
-  Object.values(selection).reduce<number>(
-    (valueCount, fieldValue) => valueCount + (Array.isArray(fieldValue) ? fieldValue.length : 0),
-    0,
-  );
-
-export const countFilterOptions = (filterOptions: FilterOptions): number =>
+export const countFilterOptions = (filterOptions: BoardFilterOptions): number =>
   Object.values(filterOptions).reduce((optionCount, options) => optionCount + options.length, 0);
 
 export const countQueriesAndListeners = <TQueryResult extends NonNullable<unknown>>(
@@ -27,5 +17,5 @@ export const countQueriesAndListeners = <TQueryResult extends NonNullable<unknow
   return { queryCount: queries.size, listenerCount };
 };
 
-export const getQueryKey = (normalizedQuery: SelectionQuery): string =>
+export const getQueryKey = (normalizedQuery: EagleSelectionQuery): string =>
   createHash('sha256').update(stringifyWithSortedKeys(normalizedQuery)).digest('base64url');

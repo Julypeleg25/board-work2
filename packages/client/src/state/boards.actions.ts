@@ -1,5 +1,5 @@
 import { createActionGroup, props } from '@ngrx/store';
-import type { BoardQuery, BoardResultEvent } from '@herd/contract';
+import type { BoardQuery, BoardResultEvent } from '@herd/models';
 
 export const MAX_OPEN_BOARDS = 10;
 

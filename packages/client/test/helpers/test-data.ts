@@ -1,26 +1,26 @@
 import {
-  DEFAULT_SORT,
   GroupOption,
   HerdEnvironment,
+  SortDirection,
+  SortOption,
   type BoardGroup,
   type BoardQuery,
   type BoardResult,
   type EagleEntity,
-} from '@herd/contract';
+} from '@herd/models';
 
 export const createBoardQuery = (overrides: Partial<BoardQuery> = {}): BoardQuery => ({
   herdEnvironment: HerdEnvironment.LIVE,
   selection: { foxIds: ['fox-1'] },
   filters: {},
   groupBy: [],
-  sort: DEFAULT_SORT,
+  sort: { field: SortOption.EAGLE_ID, direction: SortDirection.ASC },
   ...overrides,
 });
 
 export const createBoardResult = (overrides: Partial<BoardResult> = {}): BoardResult => ({
   total: 0,
-  limit: 10_000,
-  truncated: false,
+  limitedCount: 0,
   eagleIds: [],
   rootGroupIds: [],
   groups: {},

@@ -2,36 +2,29 @@ import {
   type BoardCountQuery,
   type BoardQuery,
   type BoardResult,
-  type FilterOptions,
-  type SelectionQuery,
-  hasSelectionFields,
-  normalizeBoardCountQuery,
-  normalizeBoardQuery,
-  normalizeSelectionQuery,
-} from '@herd/contract';
+  type BoardFilterOptions,
+  type EagleSelectionQuery,
+} from '@herd/models';
+import { normalizeBoardCountQuery, normalizeBoardQuery, normalizeEagleSelectionQuery } from '@herd/utils';
 import { Injectable } from '@nestjs/common';
-import { sharedQuerySelectionValueCountMetric } from '../../common/metrics/metrics';
 import { DatabaseChangeMonitor } from '../../database/change-log/database-change-monitor';
 import type { ChangeEvent } from '../../database/change-log/change-event.types';
 import { BoardQueryFetcher } from '../query/board-query-fetcher';
 import { BOARD_QUERY_KIND } from '../query/board-query.constants';
 import type { BoardQueryKind } from '../query/board-query.types';
 import {
-  getBoardDependencies,
-  getCountDependencies,
-  getFilterOptionsDependencies,
-} from '../query/query-dependencies.utils';
-import { ALL_FILTER_OPTIONS_KEY } from '../query/selection-keys.constants';
-import { getSelectionDependencyKeys } from '../query/selection-keys.utils';
+  getBoardQueryDependencies,
+  getCountQueryDependencies,
+  getFilterOptionsQueryDependencies,
+} from '../query-dependencies/query-dependencies.utils';
+import {
+  getFilterOptionsDependencyKeys,
+  getEagleSelectionDependencyKeys,
+} from '../../eagle-selection/eagle-selection-keys.utils';
 import { QueryChangeNotifier } from './query-change-notifier';
 import { SharedQuery } from './shared-query';
 import type { SharedQueryCounts, SharedQueryDefinition } from './shared-query-registry.types';
-import {
-  countFilterOptions,
-  countQueriesAndListeners,
-  countSelectionValues,
-  getQueryKey,
-} from './shared-query-registry.utils';
+import { countFilterOptions, countQueriesAndListeners, getQueryKey } from './shared-query-registry.utils';
 import type { SharedQueryContext, SharedQueryResultListener } from './shared-query.types';
 
 @Injectable()
@@ -40,7 +33,7 @@ export class SharedQueryRegistry {
   private readonly queriesByKind = {
     [BOARD_QUERY_KIND.BOARD]: new Map<string, SharedQuery<BoardResult>>(),
     [BOARD_QUERY_KIND.COUNT]: new Map<string, SharedQuery<number>>(),
-    [BOARD_QUERY_KIND.FILTER_OPTIONS]: new Map<string, SharedQuery<FilterOptions>>(),
+    [BOARD_QUERY_KIND.FILTER_OPTIONS]: new Map<string, SharedQuery<BoardFilterOptions>>(),
   } satisfies Record<BoardQueryKind, unknown>;
   private readonly sharedQueryContext: SharedQueryContext;
 
@@ -59,7 +52,9 @@ export class SharedQueryRegistry {
   }
 
   resumePendingFetches(): void {
-    for (const query of this.getAllQueries()) query.resumePendingFetch();
+    for (const queries of Object.values(this.queriesByKind)) {
+      for (const query of queries.values()) query.resumePendingFetch();
+    }
   }
 
   getQueryAndListenerCounts(): Record<BoardQueryKind, SharedQueryCounts> {
@@ -78,10 +73,9 @@ export class SharedQueryRegistry {
     return this.subscribeToQuery(this.queriesByKind[BOARD_QUERY_KIND.BOARD], listener, {
       queryKind: BOARD_QUERY_KIND.BOARD,
       normalizedQuery,
-      queryDependencies: getBoardDependencies(normalizedQuery),
-      getDependencyKeys: (expandedPresetSelection) =>
-        getSelectionDependencyKeys(normalizedQuery.selection, expandedPresetSelection),
-      getResultItemCount: (boardResult) => Math.min(boardResult.total, boardResult.limit),
+      queryDependencies: getBoardQueryDependencies(normalizedQuery),
+      getDependencyKeys: getEagleSelectionDependencyKeys,
+      getResultItemCount: (boardResult) => boardResult.limitedCount,
       fetchQueryResult: (cancellationSignal) =>
         this.boardQueryFetcher.fetchBoardResult(normalizedQuery, cancellationSignal),
     });
@@ -93,31 +87,24 @@ export class SharedQueryRegistry {
     return this.subscribeToQuery(this.queriesByKind[BOARD_QUERY_KIND.COUNT], listener, {
       queryKind: BOARD_QUERY_KIND.COUNT,
       normalizedQuery,
-      queryDependencies: getCountDependencies(normalizedQuery),
-      getDependencyKeys: (expandedPresetSelection) =>
-        getSelectionDependencyKeys(normalizedQuery.selection, expandedPresetSelection),
+      queryDependencies: getCountQueryDependencies(normalizedQuery),
+      getDependencyKeys: getEagleSelectionDependencyKeys,
       fetchQueryResult: (cancellationSignal) =>
         this.boardQueryFetcher.fetchBoardCount(normalizedQuery, cancellationSignal),
     });
   }
 
   subscribeToFilterOptions(
-    query: SelectionQuery,
-    listener: SharedQueryResultListener<FilterOptions>,
+    query: EagleSelectionQuery,
+    listener: SharedQueryResultListener<BoardFilterOptions>,
   ): () => void {
-    const normalizedQuery = normalizeSelectionQuery(query);
+    const normalizedQuery = normalizeEagleSelectionQuery(query);
 
     return this.subscribeToQuery(this.queriesByKind[BOARD_QUERY_KIND.FILTER_OPTIONS], listener, {
       queryKind: BOARD_QUERY_KIND.FILTER_OPTIONS,
       normalizedQuery,
-      queryDependencies: getFilterOptionsDependencies(normalizedQuery.selection),
-      getDependencyKeys: (expandedPresetSelection) => {
-        const selectionKeys = getSelectionDependencyKeys(normalizedQuery.selection, expandedPresetSelection);
-
-        return hasSelectionFields(normalizedQuery.selection)
-          ? [...selectionKeys, ALL_FILTER_OPTIONS_KEY]
-          : selectionKeys;
-      },
+      queryDependencies: getFilterOptionsQueryDependencies(normalizedQuery.selection),
+      getDependencyKeys: getFilterOptionsDependencyKeys,
       getResultItemCount: countFilterOptions,
       fetchQueryResult: (cancellationSignal) =>
         this.boardQueryFetcher.fetchFilterOptions(normalizedQuery, cancellationSignal),
@@ -142,7 +129,7 @@ export class SharedQueryRegistry {
   ): SharedQuery<TQueryResult> {
     const {
       queryKind,
-      normalizedQuery,
+      normalizedQuery: { selection },
       queryDependencies,
       getDependencyKeys,
       getResultItemCount,
@@ -157,9 +144,7 @@ export class SharedQueryRegistry {
         fetchQueryResult: async (cancellationSignal) => {
           const { queryResult, expandedPresetSelection } = await fetchQueryResult(cancellationSignal);
 
-          return expandedPresetSelection
-            ? { queryResult, dependencyKeys: getDependencyKeys(expandedPresetSelection) }
-            : { queryResult };
+          return { queryResult, dependencyKeys: getDependencyKeys(selection, expandedPresetSelection) };
         },
         onDisposed: () => {
           queries.delete(queryKey);
@@ -169,21 +154,9 @@ export class SharedQueryRegistry {
       this.sharedQueryContext,
     );
 
-    this.queryChangeNotifier.registerQuery(query, getDependencyKeys());
+    this.queryChangeNotifier.registerQuery(query, getDependencyKeys(selection));
     queries.set(queryKey, query);
-    sharedQuerySelectionValueCountMetric.observe(
-      { kind: queryKind },
-      countSelectionValues(normalizedQuery.selection),
-    );
 
     return query;
-  }
-
-  private getAllQueries(): (SharedQuery<BoardResult> | SharedQuery<number> | SharedQuery<FilterOptions>)[] {
-    return [
-      ...this.queriesByKind[BOARD_QUERY_KIND.BOARD].values(),
-      ...this.queriesByKind[BOARD_QUERY_KIND.COUNT].values(),
-      ...this.queriesByKind[BOARD_QUERY_KIND.FILTER_OPTIONS].values(),
-    ];
   }
 }

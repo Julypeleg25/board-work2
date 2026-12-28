@@ -1,8 +1,9 @@
 import { Logger } from '@nestjs/common';
+import type { Knex } from 'knex';
 import { GraphQLError } from 'graphql';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHANGE_KIND, QUERY_IMPACT } from '../../../src/database/change-log/change-event.constants';
-import type { DatabaseQueryCallback } from '../../../src/database/database-query-fetcher/database-query-fetcher.types';
+import type { DatabaseQueryCallback } from '../../../src/database/database-connection.types';
 import type { EntityVersionFetchDependencies } from '../../../src/eagles/entities/entity-version-fetcher.types';
 import { EntityVersionSubscriptions } from '../../../src/eagles/entities/entity-version-subscriptions';
 import { flushPromises } from '../../helpers/flush-promises';
@@ -12,23 +13,24 @@ const createSubscriptions = (initialVersions: Record<string, string> = {}) => {
   const versions = new Map(Object.entries(initialVersions));
   const fetches: (readonly string[])[] = [];
   const state = { isChangePollingAvailable: true };
+  const transaction = {
+    raw: async (_sql: string, [entityIds]: [readonly string[]]) => {
+      fetches.push(entityIds);
+
+      return {
+        rows: entityIds.filter((id) => versions.has(id)).map((id) => ({ id, version: versions.get(id)! })),
+      };
+    },
+  } as unknown as Knex.Transaction;
   const dependencies = {
     databaseQueryFetcher: {
       fetchQueryResult: (_queryName: string, queryCallback: DatabaseQueryCallback<Map<string, string>>) =>
-        queryCallback({} as never),
-    },
-    eagleEntityRepository: {
-      fetchEagleVersions: async (entityIds: readonly string[]) => {
-        fetches.push(entityIds);
-
-        return new Map(entityIds.filter((id) => versions.has(id)).map((id) => [id, versions.get(id)!]));
-      },
+        queryCallback(transaction),
     },
     databaseChangeMonitor: { getIsChangePollingAvailable: () => state.isChangePollingAvailable },
   } as unknown as EntityVersionFetchDependencies;
   const subscriptions = new EntityVersionSubscriptions(
     dependencies.databaseQueryFetcher,
-    dependencies.eagleEntityRepository,
     dependencies.databaseChangeMonitor,
   );
   const openStream = () => {

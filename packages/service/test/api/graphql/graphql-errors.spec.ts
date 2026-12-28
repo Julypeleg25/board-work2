@@ -8,7 +8,7 @@ import {
 const INTERNAL_ERROR = { message: 'Request failed', extensions: { code: 'INTERNAL_SERVER_ERROR' } };
 
 describe('GraphQL error formatting', () => {
-  const clientError = new GraphQLError('ids.0: source identifiers must not be empty', {
+  const clientError = new GraphQLError('filters.polygons.0: every polygon needs at least 3 corners', {
     extensions: { code: 'BAD_USER_INPUT' },
   });
   const internalError = new GraphQLError('relation "board.eagle_row" does not exist', {

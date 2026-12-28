@@ -1,5 +1,5 @@
 import { createSelector } from '@ngrx/store';
-import { BoardQuery, BoardResult } from '@herd/contract';
+import { BoardQuery, BoardResult } from '@herd/models';
 import { BoardEntry, boardsFeature } from './boards.reducer';
 import { BoardRow, flattenBoardRows } from './board-rows';
 import { createEqualSelector, EMPTY, selectorPerKey } from './memo';

@@ -1,4 +1,4 @@
-import { GroupOption, HerdEnvironment, SortOption } from '@herd/contract';
+import { GroupOption, HerdEnvironment, SortOption } from '@herd/models';
 
 export const GROUP_OPTIONS: readonly GroupOption[] = Object.values(GroupOption);
 export const SORT_OPTIONS: readonly SortOption[] = Object.values(SortOption);

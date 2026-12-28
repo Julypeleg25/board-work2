@@ -1,10 +1,7 @@
 import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/common';
 import { DatabaseChangeMonitor } from '../../database/change-log/database-change-monitor';
 import { SERVICE_SHUTDOWN_SIGNAL } from '../../common/shutdown.tokens';
-
-interface HealthCheckResponse {
-  status: 'ok';
-}
+import type { HealthCheckResponse } from './health.controller.types';
 
 @Controller()
 export class HealthController {

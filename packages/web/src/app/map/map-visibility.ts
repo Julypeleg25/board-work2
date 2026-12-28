@@ -1,4 +1,4 @@
-import { type BoardResult, ROOT_GROUP_ID } from '@herd/contract';
+import { type BoardResult, TOP_LEVEL_GROUP_PARENT_ID } from '@herd/models';
 import { setMapRecordValue } from './map-record.utils';
 import type {
   ExplicitAction,
@@ -23,10 +23,11 @@ export function eagleFolders(boardId: string, result: BoardResult): Map<string, 
       add(eagleId, boardId);
       let current: typeof group | undefined = group;
       while (current) {
-        if (current.id !== ROOT_GROUP_ID) {
+        if (current.id !== TOP_LEVEL_GROUP_PARENT_ID) {
           add(eagleId, `${boardId}/${current.id}`);
         }
-        current = current.parentId === ROOT_GROUP_ID ? undefined : result.groups[current.parentId];
+        current =
+          current.parentId === TOP_LEVEL_GROUP_PARENT_ID ? undefined : result.groups[current.parentId];
       }
     }
   }

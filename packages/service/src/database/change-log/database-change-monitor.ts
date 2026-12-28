@@ -1,9 +1,9 @@
-import { setTimeout as delay } from 'node:timers/promises';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Knex } from 'knex';
-import { withDatabaseConnection } from '../database-connection.utils';
+import { withReadOnlyTransaction } from '../database-connection.utils';
 import { DATABASE_CHANGE_MONITOR_POOL } from '../database.tokens';
 import { SERVICE_SHUTDOWN_SIGNAL } from '../../common/shutdown.tokens';
+import { delayUntilShutdown } from '../../common/shutdown.utils';
 import { FAILED_FETCH_RETRY_DELAY_MS } from '../../common/fetch-retry.constants';
 import { getErrorInfo } from '../../common/logging/error-info.utils';
 import {
@@ -55,7 +55,7 @@ export class DatabaseChangeMonitor {
       } catch (error) {
         if (this.shutdownSignal.aborted) return;
 
-        this.updatePollingAvailability(false);
+        this.setIsPollingAvailable(false);
         logger.error({
           message: 'Database change polling failed',
           retryDelayMs: FAILED_FETCH_RETRY_DELAY_MS,
@@ -67,23 +67,15 @@ export class DatabaseChangeMonitor {
         finishPollTimer();
       }
 
-      await delay(pollDelayMs, undefined, { signal: this.shutdownSignal }).catch(() => undefined);
+      await delayUntilShutdown(pollDelayMs, this.shutdownSignal);
     }
   }
 
   private async pollChanges(): Promise<void> {
-    const { changes, nextCursor } = await withDatabaseConnection(
+    const { changes, nextCursor } = await withReadOnlyTransaction(
       this.changeMonitorDatabasePool,
       this.shutdownSignal,
-      (connection) =>
-        this.changeMonitorDatabasePool.transaction(
-          (transaction) => fetchChangeLog(transaction, this.cursor),
-          {
-            isolationLevel: 'repeatable read',
-            readOnly: true,
-            connection,
-          },
-        ),
+      (transaction) => fetchChangeLog(transaction, this.cursor),
     );
 
     if (changes.length > 0) {
@@ -100,14 +92,14 @@ export class DatabaseChangeMonitor {
     }
 
     this.cursor = nextCursor;
-    this.updatePollingAvailability(true);
+    this.setIsPollingAvailable(true);
   }
 
-  private updatePollingAvailability(isAvailable: boolean): void {
+  private setIsPollingAvailable(isAvailable: boolean): void {
     if (this.isPollingAvailable === isAvailable) return;
 
     this.isPollingAvailable = isAvailable;
 
-    if (isAvailable) this.listeners.onResumeFetches();
+    if (isAvailable) this.listeners.onPollingAvailable();
   }
 }

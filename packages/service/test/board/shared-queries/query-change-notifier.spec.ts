@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FLAT_FIELD } from '../../../src/board/query/query-dependencies.constants';
-import type { QueryDependencies } from '../../../src/board/query/query-dependencies.types';
+import { FLAT_FIELD } from '../../../src/board/query-dependencies/query-dependencies.constants';
+import type { QueryDependencies } from '../../../src/board/query-dependencies/query-dependencies.types';
 import { QueryChangeNotifier } from '../../../src/board/shared-queries/query-change-notifier';
 import { QUERY_IMPACT } from '../../../src/database/change-log/change-event.constants';
 import { createChange } from '../../helpers/test-data';
@@ -23,12 +23,12 @@ describe('QueryChangeNotifier', () => {
 
   it('counts every change notification, also one that affects no query', () => {
     const notifier = new QueryChangeNotifier();
-    expect(notifier.getChangeNotificationCount()).toBe(0);
+    expect(notifier.getProcessedChangeBatchCount()).toBe(0);
 
     notifier.notifyImpactedQueries([createChange({ changeKeys: ['fox:f1'] })]);
     notifier.notifyImpactedQueries([createChange({ changeKeys: ['fox:f2'] })]);
 
-    expect(notifier.getChangeNotificationCount()).toBe(2);
+    expect(notifier.getProcessedChangeBatchCount()).toBe(2);
   });
 
   it('leaves queries registered under other keys alone', () => {

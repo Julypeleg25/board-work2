@@ -1,116 +1,96 @@
-import { GroupOption } from '@herd/contract';
+import { GroupOption } from '@herd/models';
 import { describe, expect, it, vi } from 'vitest';
-import type { FilterOptionsRepository } from '../../../src/board/filter-options/filter-options.repository';
+import { buildFilterOptionsStatement } from '../../../src/board/sql/filter-options.sql';
 import { BoardQueryFetcher } from '../../../src/board/query/board-query-fetcher';
-import { BOARD_QUERY_KIND, MAX_BOARD_RESULT_ITEMS } from '../../../src/board/query/board-query.constants';
-import type { BoardQueryRepository } from '../../../src/board/query/board-query.repository';
-import type { DatabaseQueryFetcher } from '../../../src/database/database-query-fetcher/database-query-fetcher';
-import type { DatabaseQueryCallback } from '../../../src/database/database-query-fetcher/database-query-fetcher.types';
+import { BOARD_QUERY_KIND } from '../../../src/board/query/board-query.constants';
+import { EMPTY_EXPANDED_PRESET_SELECTION } from '../../../src/eagle-selection/preset-selection.constants';
+import { buildBoardStatement, buildCountStatement } from '../../../src/board/sql/board-query.sql';
+import type { DatabaseQueryFetcher } from '../../../src/database/database-query-fetcher';
+import type { DatabaseQueryCallback } from '../../../src/database/database-connection.types';
 import { createMockTransaction } from '../../helpers/mock-database';
-import { createBoardQuery, createCountQuery, EMPTY_FILTER_OPTIONS } from '../../helpers/test-data';
+import {
+  createBoardQuery,
+  createCountQuery,
+  EMPTY_FILTER_OPTIONS,
+  TEST_BOARD_RESULT_LIMIT,
+} from '../../helpers/test-data';
+import type { ServiceConfig } from '../../../src/config/service-config.types';
 
-const createFetcher = (presetRows: unknown[][] = []) => {
-  const { raw, transaction } = createMockTransaction(...presetRows);
-  const boardQueryRepository = { fetchBoardRows: vi.fn(), fetchBoardCount: vi.fn() };
-  const filterOptionsRepository = { fetchFilterOptions: vi.fn() };
+const createFetcher = (...rowsByDatabaseCall: unknown[][]) => {
+  const { raw, transaction } = createMockTransaction(...rowsByDatabaseCall);
   const fetchQueryResult = vi.fn(
     (_queryName: string, queryCallback: DatabaseQueryCallback<unknown>, _cancellationSignal?: AbortSignal) =>
       queryCallback(transaction),
   );
   const boardQueryFetcher = new BoardQueryFetcher(
-    boardQueryRepository as unknown as BoardQueryRepository,
-    filterOptionsRepository as unknown as FilterOptionsRepository,
+    { boardResultLimit: TEST_BOARD_RESULT_LIMIT } as ServiceConfig,
     { fetchQueryResult } as unknown as DatabaseQueryFetcher,
   );
 
-  return {
-    boardQueryFetcher,
-    boardQueryRepository,
-    filterOptionsRepository,
-    fetchQueryResult,
-    transaction,
-    presetQuery: raw,
-  };
+  return { boardQueryFetcher, fetchQueryResult, databaseCall: raw };
 };
 
 describe('BoardQueryFetcher', () => {
-  it('fetches the count under the "count" query name with the cancellation signal', async () => {
-    const { boardQueryFetcher, boardQueryRepository, fetchQueryResult } = createFetcher();
+  it('runs the count statement under the "count" query name with the cancellation signal', async () => {
+    const { boardQueryFetcher, fetchQueryResult, databaseCall } = createFetcher([{ total: 7 }]);
     const { signal } = new AbortController();
-    boardQueryRepository.fetchBoardCount.mockResolvedValue(7);
+    const query = createCountQuery();
+    const statement = buildCountStatement(query, EMPTY_EXPANDED_PRESET_SELECTION);
 
-    const fetchResult = await boardQueryFetcher.fetchBoardCount(createCountQuery(), signal);
+    const fetchResult = await boardQueryFetcher.fetchBoardCount(query, signal);
 
-    expect(fetchResult).toEqual({ queryResult: 7, expandedPresetSelection: undefined });
+    expect(fetchResult).toEqual({ queryResult: 7, expandedPresetSelection: EMPTY_EXPANDED_PRESET_SELECTION });
     expect(fetchQueryResult).toHaveBeenCalledWith(BOARD_QUERY_KIND.COUNT, expect.any(Function), signal);
+    expect(databaseCall).toHaveBeenCalledExactlyOnceWith(statement.sql, statement.bindings);
   });
 
-  it('builds the board tree from the fetched rows', async () => {
-    const { boardQueryFetcher, boardQueryRepository } = createFetcher();
-    boardQueryRepository.fetchBoardRows.mockResolvedValue({
-      total: 2,
-      rows: [
-        { id: 'e1', g0: 'bite', n0: 2 },
-        { id: 'e2', g0: 'bite', n0: 2 },
-      ],
-    });
+  it('runs the board statement and builds the board tree from its rows', async () => {
+    const { boardQueryFetcher, databaseCall } = createFetcher([
+      {
+        total: 2,
+        rows: [
+          { id: 'e1', g0: 'bite', n0: 2 },
+          { id: 'e2', g0: 'bite', n0: 2 },
+        ],
+      },
+    ]);
+    const query = createBoardQuery({ groupBy: [GroupOption.FANG] });
+    const statement = buildBoardStatement(query, EMPTY_EXPANDED_PRESET_SELECTION, TEST_BOARD_RESULT_LIMIT);
 
-    const { queryResult } = await boardQueryFetcher.fetchBoardResult(
-      createBoardQuery({ groupBy: [GroupOption.FANG] }),
-      new AbortController().signal,
-    );
+    const { queryResult } = await boardQueryFetcher.fetchBoardResult(query, new AbortController().signal);
 
+    expect(databaseCall).toHaveBeenCalledExactlyOnceWith(statement.sql, statement.bindings);
     expect(queryResult).toMatchObject({
       total: 2,
-      limit: MAX_BOARD_RESULT_ITEMS,
-      truncated: false,
+      limitedCount: 2,
       rootGroupIds: ['FANG=bite'],
     });
     expect(queryResult.groups['FANG=bite'].eagleIds).toEqual(['e1', 'e2']);
   });
 
-  it('fetches filter options under the "filter_options" query name', async () => {
-    const { boardQueryFetcher, filterOptionsRepository, fetchQueryResult } = createFetcher();
+  it('runs the filter-options statement under the "filter_options" query name', async () => {
     const filterOptions = { ...EMPTY_FILTER_OPTIONS, fangs: ['bite'] };
-    filterOptionsRepository.fetchFilterOptions.mockResolvedValue(filterOptions);
+    const { boardQueryFetcher, fetchQueryResult, databaseCall } = createFetcher([filterOptions]);
+    const query = createCountQuery();
+    const statement = buildFilterOptionsStatement(query.selection, EMPTY_EXPANDED_PRESET_SELECTION);
 
-    const fetchResult = await boardQueryFetcher.fetchFilterOptions(
-      createCountQuery(),
-      new AbortController().signal,
-    );
+    const fetchResult = await boardQueryFetcher.fetchFilterOptions(query, new AbortController().signal);
 
     expect(fetchResult.queryResult).toBe(filterOptions);
     expect(fetchQueryResult.mock.calls[0][0]).toBe(BOARD_QUERY_KIND.FILTER_OPTIONS);
-  });
-
-  it('reports no expanded preset selection when the selection has no preset', async () => {
-    const { boardQueryFetcher, boardQueryRepository, presetQuery } = createFetcher();
-    boardQueryRepository.fetchBoardCount.mockResolvedValue(0);
-
-    const fetchResult = await boardQueryFetcher.fetchBoardCount(
-      createCountQuery(),
-      new AbortController().signal,
-    );
-
-    expect(fetchResult.expandedPresetSelection).toBeUndefined();
-    expect(presetQuery).not.toHaveBeenCalled();
+    expect(databaseCall).toHaveBeenCalledExactlyOnceWith(statement.sql, statement.bindings);
   });
 
   it('expands presets in the same transaction as the query and reports the expanded selection', async () => {
     const expandedPresetSelection = { foxIds: ['f2'], owlIds: [], boarIds: ['b2'] };
-    const { boardQueryFetcher, boardQueryRepository, transaction } = createFetcher([
-      [expandedPresetSelection],
-    ]);
+    const { boardQueryFetcher, databaseCall } = createFetcher([expandedPresetSelection], [{ total: 3 }]);
     const query = createCountQuery({ selection: { foxIds: ['f1'], presetIds: ['p1'] } });
-    boardQueryRepository.fetchBoardCount.mockResolvedValue(3);
+    const statement = buildCountStatement(query, expandedPresetSelection);
 
     const fetchResult = await boardQueryFetcher.fetchBoardCount(query, new AbortController().signal);
 
-    expect(boardQueryRepository.fetchBoardCount).toHaveBeenCalledWith(
-      query,
-      transaction,
-      expandedPresetSelection,
-    );
-    expect(fetchResult.expandedPresetSelection).toEqual(expandedPresetSelection);
+    expect(fetchResult).toEqual({ queryResult: 3, expandedPresetSelection });
+    expect(databaseCall).toHaveBeenCalledTimes(2);
+    expect(databaseCall).toHaveBeenLastCalledWith(statement.sql, statement.bindings);
   });
 });

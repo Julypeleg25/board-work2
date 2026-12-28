@@ -49,14 +49,14 @@ describe('DatabaseChangeMonitor', () => {
     const transaction = vi.fn((callback: (transaction: Knex.Transaction) => unknown) =>
       callback({} as Knex.Transaction),
     );
-    const listeners = { onDatabaseChanges: vi.fn(), onResumeFetches: vi.fn() };
+    const listeners = { onDatabaseChanges: vi.fn(), onPollingAvailable: vi.fn() };
     const monitor = new DatabaseChangeMonitor(createPool(transaction), shutdownController.signal);
     const events: string[] = [];
     const availabilityAtResume: boolean[] = [];
     let pollIndex = 0;
 
     listeners.onDatabaseChanges.mockImplementation(() => events.push('changes'));
-    listeners.onResumeFetches.mockImplementation(() => {
+    listeners.onPollingAvailable.mockImplementation(() => {
       events.push('resume');
       availabilityAtResume.push(monitor.getIsChangePollingAvailable());
     });
@@ -97,7 +97,7 @@ describe('DatabaseChangeMonitor', () => {
 
     expect(monitor.getIsReady()).toBe(true);
     expect(availabilityAtResume).toEqual([true]);
-    expect(listeners.onResumeFetches).toHaveBeenCalledTimes(1);
+    expect(listeners.onPollingAvailable).toHaveBeenCalledTimes(1);
     expect(listeners.onDatabaseChanges).not.toHaveBeenCalled();
     expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
       isolationLevel: 'repeatable read',
@@ -155,7 +155,7 @@ describe('DatabaseChangeMonitor', () => {
       POLL_INTERVAL_MS,
     ]);
     expect(error).toHaveBeenCalledTimes(2);
-    expect(listeners.onResumeFetches).toHaveBeenCalledTimes(2);
+    expect(listeners.onPollingAvailable).toHaveBeenCalledTimes(2);
     expect(availabilityAtResume).toEqual([true, true]);
     expect(mocks.fetchChangeLog.mock.calls[3][1]).toEqual(cursor('10'));
   });
@@ -193,7 +193,7 @@ describe('DatabaseChangeMonitor', () => {
     });
     const monitor = new DatabaseChangeMonitor(createPool(transaction), shutdownController.signal);
 
-    await monitor.start({ onDatabaseChanges: vi.fn(), onResumeFetches: vi.fn() });
+    await monitor.start({ onDatabaseChanges: vi.fn(), onPollingAvailable: vi.fn() });
 
     expect(error).not.toHaveBeenCalled();
     expect(transaction).toHaveBeenCalledTimes(1);

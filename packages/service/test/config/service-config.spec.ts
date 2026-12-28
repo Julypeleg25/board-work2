@@ -9,6 +9,7 @@ const CONFIG_VARIABLES = [
   'HERD_PG_MAX_CONNECTIONS',
   'HERD_PG_STATEMENT_TIMEOUT_MS',
   'HERD_PG_ACQUIRE_TIMEOUT_MS',
+  'HERD_BOARD_RESULT_LIMIT',
 ] as const;
 
 const loadConfigFrom = (environment: Partial<Record<(typeof CONFIG_VARIABLES)[number], string>>) => {
@@ -23,6 +24,7 @@ describe('loadServiceConfig', () => {
   it('uses the defaults when only the database URL is set', () => {
     expect(loadConfigFrom({ HERD_PG_URL: DATABASE_URL })).toEqual({
       port: 3000,
+      boardResultLimit: 10_000,
       database: {
         url: DATABASE_URL,
         maxConnections: 8,
@@ -39,9 +41,11 @@ describe('loadServiceConfig', () => {
       HERD_PG_MAX_CONNECTIONS: '20',
       HERD_PG_STATEMENT_TIMEOUT_MS: '5000',
       HERD_PG_ACQUIRE_TIMEOUT_MS: '1500',
+      HERD_BOARD_RESULT_LIMIT: '250',
     });
 
     expect(config.port).toBe(8080);
+    expect(config.boardResultLimit).toBe(250);
     expect(config.database).toMatchObject({
       maxConnections: 20,
       statementTimeoutMs: 5000,

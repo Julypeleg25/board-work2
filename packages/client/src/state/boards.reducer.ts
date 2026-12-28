@@ -1,11 +1,6 @@
 import { createFeature, createReducer, on } from '@ngrx/store';
-import {
-  type BoardQuery,
-  type BoardResult,
-  type BoardResultEvent,
-  boardQueryCacheKey,
-  getFilterOptionsKey,
-} from '@herd/contract';
+import { type BoardQuery, type BoardResult, type BoardResultEvent } from '@herd/models';
+import { getBoardQueryKey, getBoardFilterOptionsQueryKey } from '@herd/utils';
 import { BoardsActions, MAX_OPEN_BOARDS } from './boards.actions';
 import { SavedBoardsActions } from './saved-boards.state';
 
@@ -38,15 +33,15 @@ export const boardsFeature = createFeature({
             boardId,
             rootLabel,
             query,
-            queryKey: boardQueryCacheKey(query),
-            filterOptionsQueryKey: getFilterOptionsKey(query),
+            queryKey: getBoardQueryKey(query),
+            filterOptionsQueryKey: getBoardFilterOptionsQueryKey(query),
             requestPending: true,
             expandedGroupIds: [],
           }),
     ),
     on(BoardsActions.boardQueryChanged, (state, { boardId, query }) => {
       const board: BoardEntry | undefined = state.boards[boardId];
-      const queryKey = boardQueryCacheKey(query);
+      const queryKey = getBoardQueryKey(query);
       if (!board || board.queryKey === queryKey) {
         return state;
       }
@@ -54,7 +49,7 @@ export const boardsFeature = createFeature({
         ...board,
         query,
         queryKey,
-        filterOptionsQueryKey: getFilterOptionsKey(query),
+        filterOptionsQueryKey: getBoardFilterOptionsQueryKey(query),
         result: undefined,
         requestPending: true,
         error: undefined,

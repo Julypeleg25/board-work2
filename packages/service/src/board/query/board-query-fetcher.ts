@@ -2,25 +2,32 @@ import type {
   BoardCountQuery,
   BoardQuery,
   BoardResult,
-  FilterOptions,
-  SelectionQuery,
-  Selection,
-} from '@herd/contract';
-import { Injectable } from '@nestjs/common';
-import type { Knex } from 'knex';
-import { DatabaseQueryFetcher } from '../../database/database-query-fetcher/database-query-fetcher';
-import { FilterOptionsRepository } from '../filter-options/filter-options.repository';
-import { BoardQueryRepository } from './board-query.repository';
+  BoardFilterOptions,
+  EagleSelectionQuery,
+  EagleSelection,
+} from '@herd/models';
+import { Inject, Injectable } from '@nestjs/common';
+import { SERVICE_CONFIG } from '../../config/config.tokens';
+import type { ServiceConfig } from '../../config/service-config.types';
+import { DatabaseQueryFetcher } from '../../database/database-query-fetcher';
+import { fetchRows } from '../../database/sql.utils';
+import { buildFilterOptionsStatement } from '../sql/filter-options.sql';
 import { BOARD_QUERY_KIND } from './board-query.constants';
-import type { BoardQueryFetchResult, BoardQueryKind, ExpandedPresetSelection } from './board-query.types';
-import { fetchPresetSelection } from './preset-selection';
-import { buildBoardTree } from './tree-assembler';
+import { buildBoardStatement, buildCountStatement } from '../sql/board-query.sql';
+import type {
+  BoardCountRow,
+  BoardQueryFetchResult,
+  BoardQueryKind,
+  BoardRowsResult,
+  PresetQueryCallback,
+} from './board-query.types';
+import { fetchPresetSelection } from '../../eagle-selection/preset-selection';
+import { buildBoardTree } from './board-tree.utils';
 
 @Injectable()
 export class BoardQueryFetcher {
   constructor(
-    private readonly boardQueryRepository: BoardQueryRepository,
-    private readonly filterOptionsRepository: FilterOptionsRepository,
+    @Inject(SERVICE_CONFIG) private readonly serviceConfig: ServiceConfig,
     private readonly databaseQueryFetcher: DatabaseQueryFetcher,
   ) {}
 
@@ -28,12 +35,18 @@ export class BoardQueryFetcher {
     query: BoardQuery,
     cancellationSignal: AbortSignal,
   ): Promise<BoardQueryFetchResult<BoardResult>> {
-    const fetchResult = await this.fetchSelectionResult(
+    const fetchResult = await this.fetchWithExpandedPresets(
       BOARD_QUERY_KIND.BOARD,
       query.selection,
       cancellationSignal,
-      (transaction, expandedPresetSelection) =>
-        this.boardQueryRepository.fetchBoardRows(query, transaction, expandedPresetSelection),
+      async (transaction, expandedPresetSelection) => {
+        const [boardRows] = await fetchRows<BoardRowsResult>(
+          transaction,
+          buildBoardStatement(query, expandedPresetSelection, this.serviceConfig.boardResultLimit),
+        );
+
+        return boardRows;
+      },
     );
 
     return {
@@ -46,42 +59,47 @@ export class BoardQueryFetcher {
     query: BoardCountQuery,
     cancellationSignal: AbortSignal,
   ): Promise<BoardQueryFetchResult<number>> {
-    return this.fetchSelectionResult(
+    return this.fetchWithExpandedPresets(
       BOARD_QUERY_KIND.COUNT,
       query.selection,
       cancellationSignal,
-      (transaction, expandedPresetSelection) =>
-        this.boardQueryRepository.fetchBoardCount(query, transaction, expandedPresetSelection),
+      async (transaction, expandedPresetSelection) => {
+        const [boardCount] = await fetchRows<BoardCountRow>(
+          transaction,
+          buildCountStatement(query, expandedPresetSelection),
+        );
+
+        return boardCount.total;
+      },
     );
   }
 
   fetchFilterOptions(
-    query: SelectionQuery,
+    query: EagleSelectionQuery,
     cancellationSignal: AbortSignal,
-  ): Promise<BoardQueryFetchResult<FilterOptions>> {
-    return this.fetchSelectionResult(
+  ): Promise<BoardQueryFetchResult<BoardFilterOptions>> {
+    return this.fetchWithExpandedPresets(
       BOARD_QUERY_KIND.FILTER_OPTIONS,
       query.selection,
       cancellationSignal,
-      (transaction, expandedPresetSelection) =>
-        this.filterOptionsRepository.fetchFilterOptions(
-          query.selection,
+      async (transaction, expandedPresetSelection) => {
+        const [filterOptions] = await fetchRows<BoardFilterOptions>(
           transaction,
-          expandedPresetSelection,
-        ),
+          buildFilterOptionsStatement(query.selection, expandedPresetSelection),
+        );
+
+        return filterOptions;
+      },
     );
   }
 
-  private async fetchSelectionResult<TQueryResult>(
+  private fetchWithExpandedPresets<TQueryResult>(
     queryKind: BoardQueryKind,
-    selection: Selection,
+    selection: EagleSelection,
     cancellationSignal: AbortSignal,
-    fetchQueryResult: (
-      transaction: Knex.Transaction,
-      expandedPresetSelection: ExpandedPresetSelection,
-    ) => Promise<TQueryResult>,
+    fetchQueryResult: PresetQueryCallback<TQueryResult>,
   ): Promise<BoardQueryFetchResult<TQueryResult>> {
-    const { queryResult, expandedPresetSelection } = await this.databaseQueryFetcher.fetchQueryResult(
+    return this.databaseQueryFetcher.fetchQueryResult(
       queryKind,
       async (transaction) => {
         const expandedPresetSelection = await fetchPresetSelection(selection.presetIds, transaction);
@@ -93,10 +111,5 @@ export class BoardQueryFetcher {
       },
       cancellationSignal,
     );
-
-    return {
-      queryResult,
-      expandedPresetSelection: selection.presetIds?.length ? expandedPresetSelection : undefined,
-    };
   }
 }

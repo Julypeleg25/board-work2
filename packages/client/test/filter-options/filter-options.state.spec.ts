@@ -1,5 +1,6 @@
 import '@angular/compiler';
-import { getFilterOptionsKey, type FilterOptions } from '@herd/contract';
+import { type BoardFilterOptions } from '@herd/models';
+import { getBoardFilterOptionsQueryKey } from '@herd/utils';
 import type { Action } from '@ngrx/store';
 import { describe, expect, it } from 'vitest';
 import {
@@ -17,7 +18,7 @@ import { boardsFeature, initialBoardsState } from '../../src/state/boards.reduce
 import { SavedBoardsActions } from '../../src/state/saved-boards.state';
 import { createBoardQuery } from '../helpers/test-data';
 
-const options: FilterOptions = {
+const options: BoardFilterOptions = {
   otters: [{ id: 'o1', name: 'River' }],
   fangs: ['bite'],
   tangles: [],
@@ -102,7 +103,7 @@ describe('filter options selectors', () => {
   const query = createBoardQuery();
   const filteredQuery = createBoardQuery({ filters: { fang: ['bite'] } });
   const otherSelectionQuery = createBoardQuery({ selection: { foxIds: ['fox-2'] } });
-  const selectionKey = getFilterOptionsKey(query);
+  const selectionKey = getBoardFilterOptionsQueryKey(query);
 
   const createState = (
     boardQueries: Record<string, typeof query>,
@@ -135,7 +136,7 @@ describe('filter options selectors', () => {
 
     expect(selectFilterOptionsRequests(state).map((request) => request.key)).toEqual([
       selectionKey,
-      getFilterOptionsKey(otherSelectionQuery),
+      getBoardFilterOptionsQueryKey(otherSelectionQuery),
     ]);
   });
 

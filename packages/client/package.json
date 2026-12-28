@@ -6,7 +6,8 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "dependencies": {
-    "@herd/contract": "0.1.0",
+    "@herd/models": "0.1.0",
+    "@herd/utils": "0.1.0",
     "graphql-ws": "^6.0.0",
     "zod": "4.6.6"
   },
