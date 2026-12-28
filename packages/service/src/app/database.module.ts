@@ -18,22 +18,15 @@ import { DATABASE_CHANGE_MONITOR_POOL, DATABASE_READ_POOL } from '../database/da
       provide: DATABASE_READ_POOL,
       inject: [SERVICE_CONFIG],
       useFactory: ({ database }: ServiceConfig) =>
-        createDatabasePool({
-          url: database.url,
-          maxConnections: database.maxConnections,
-          acquireTimeoutMs: database.acquireTimeoutMs,
-          statementTimeoutMs: database.statementTimeoutMs,
-          applicationName: DATABASE_POOL_NAMES.READ,
-        }),
+        createDatabasePool({ ...database, applicationName: DATABASE_POOL_NAMES.READ }),
     },
     {
       provide: DATABASE_CHANGE_MONITOR_POOL,
       inject: [SERVICE_CONFIG],
       useFactory: ({ database }: ServiceConfig) =>
         createDatabasePool({
-          url: database.url,
+          ...database,
           maxConnections: MAX_CHANGE_MONITOR_CONNECTIONS,
-          acquireTimeoutMs: database.acquireTimeoutMs,
           statementTimeoutMs: CHANGE_MONITOR_STATEMENT_TIMEOUT_MS,
           applicationName: DATABASE_POOL_NAMES.CHANGE_MONITOR,
         }),

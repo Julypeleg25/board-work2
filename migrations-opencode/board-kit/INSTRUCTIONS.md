@@ -182,7 +182,7 @@ First find the replicator: the program that writes the source tables. Its main f
 which program it is, or its code is not in this repository: STOP and ask. Do not look for another place to
 put the timer.
 
-Then look in the replicator for the answers to the questions below, and ask the owner all eight in one
+Then look in the replicator for the answers to the questions below, and ask the owner all nine in one
 message. For each one, say what you found and where; the owner confirms or corrects.
 
 1. "Is this the main file of the replicator, and is this its `init()` function?" Quote the function.
@@ -199,6 +199,12 @@ message. For each one, say what you found and where; the owner confirms or corre
 7. "With which call does the replicator write an error with its error object to its log?"
 8. "Does the replicator have code that runs when the program shuts down?" Quote it, or say that you found
    none and list what you searched for.
+9. "After every queue drain the timer reports three numbers of the queue of one reality: `queuedRows`,
+   `failedRows` and `oldestWaitingSeconds` (null when no row waits). With which calls does the replicator
+   record a number as a metric (a gauge), with the reality as a label? Under which three metric names shall
+   they be recorded, and which value is recorded when `oldestWaitingSeconds` is null?" Quote one existing
+   call that records a gauge. If the replicator records no metrics at all, say so and list what you
+   searched for; the owner then decides what is done with the numbers.
 
 After the answers:
 
@@ -283,7 +289,11 @@ Nothing in this part touches the database, and nothing is committed yet.
    ```ts
    for (const reality of REALITIES) {
      if (SWITCH_OF(reality)) {
-       startBoardMaintenance(KNEX_OF(reality), (message, error) => LOG_ERROR(`${message} (reality ${reality})`, error));
+       startBoardMaintenance(
+         KNEX_OF(reality),
+         (message, error) => LOG_ERROR(`${message} (reality ${reality})`, error),
+         (queueState) => RECORD_QUEUE_STATE(reality, queueState),
+       );
      }
    }
    ```
@@ -294,14 +304,22 @@ Nothing in this part touches the database, and nothing is committed yet.
    ```ts
    const stopBoardMaintenance = REALITIES
      .filter((reality) => SWITCH_OF(reality))
-     .map((reality) => startBoardMaintenance(KNEX_OF(reality), (message, error) => LOG_ERROR(`${message} (reality ${reality})`, error)));
+     .map((reality) =>
+       startBoardMaintenance(
+         KNEX_OF(reality),
+         (message, error) => LOG_ERROR(`${message} (reality ${reality})`, error),
+         (queueState) => RECORD_QUEUE_STATE(reality, queueState),
+       ),
+     );
    ```
 
    `REALITIES` is the list of realities of answer 2: an existing constant of the main file if there is
    one, otherwise the list written the way the code writes realities elsewhere. `SWITCH_OF(reality)` reads
    the switch of one reality (answer 6). `KNEX_OF(reality)` is the Knex connection of one reality (answer
    2), obtained the way the main file already obtains it. `LOG_ERROR` is the call of answer 7, written the
-   way the replicator writes it. If a placeholder cannot be filled without a guess: STOP and ask.
+   way the replicator writes it. `RECORD_QUEUE_STATE(reality, queueState)` records the three numbers of
+   `queueState` the way answer 9 describes, under the names the owner gave; if it needs more than one line,
+   write it as a function in the main file, next to `init()`, and add nothing else to that function. If a placeholder cannot be filled without a guess: STOP and ask.
 4. Do not call the two functions from the code that writes the source tables. Do not add shutdown code
    where there is none. Do not create a new database connection.
 5. Change nothing else in the replicator: no refactoring, no renaming, no new dependency.

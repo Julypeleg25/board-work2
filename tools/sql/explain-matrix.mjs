@@ -49,7 +49,6 @@ function queryOf(input, limit, groupBy) {
     ),
   );
   return normalizeBoardQuery({
-    herdEnvironment: 'LOCAL',
     selection,
     filters: {},
     groupBy,
@@ -110,7 +109,7 @@ async function timeOptions(query) {
     await db.transaction(
       async (transaction) =>
         options.fetchFilterOptions(
-          { herdEnvironment: 'LOCAL', selection: query.selection },
+          { selection: query.selection },
           transaction,
           await presets.expandPresetSelections(query.selection.presetIds, transaction),
         ),

@@ -225,7 +225,6 @@ export const before = {
 
 /** The candidate's board query: the selection is sent inline and the service applies the display limit itself. */
 const herdQuery = (spec) => ({
-  herdEnvironment: 'LOCAL',
   selection: spec.selection,
   filters: spec.filters,
   groupBy: spec.groupBy,
@@ -259,7 +258,7 @@ export const after = {
   openBoardCount(socket, spec, boardId, onTotal, onError = () => {}) {
     return socket.operate(
       HERD_BOARD_COUNT,
-      { id: boardId, q: { herdEnvironment: 'LOCAL', selection: spec.selection, filters: spec.filters } },
+      { id: boardId, q: { selection: spec.selection, filters: spec.filters } },
       {
         onNext: (raw) => {
           const payload = payloadOf(raw);
@@ -280,7 +279,7 @@ export const after = {
     let first = true;
     socket.operate(
       HERD_OPTIONS,
-      { q: { herdEnvironment: 'LOCAL', selection: spec.selection } },
+      { q: { selection: spec.selection } },
       {
         onNext: (raw) => {
           if (!first) return;

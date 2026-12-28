@@ -9,7 +9,6 @@ import {
 import type { Knex } from 'knex';
 import { SharedQueryRegistry } from '../board/shared-queries/shared-query-registry';
 import { DatabaseChangeMonitor } from '../database/change-log/database-change-monitor';
-import { EagleSyncQueueMonitor } from '../database/eagle-sync-queue/eagle-sync-queue-monitor';
 import { EntityVersionSubscriptions } from '../eagles/entities/entity-version-subscriptions';
 import { SERVICE_SHUTDOWN_CONTROLLER } from '../common/shutdown.tokens';
 import { DATABASE_READ_POOL } from '../database/database.tokens';
@@ -19,13 +18,12 @@ const logger = new Logger('EaglesLifecycle');
 
 @Injectable()
 export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy, OnApplicationShutdown {
-  private backgroundLoops: Promise<void>[] = [];
+  private changePollingLoop!: Promise<void>;
 
   constructor(
     private readonly databaseChangeMonitor: DatabaseChangeMonitor,
     private readonly sharedQueryRegistry: SharedQueryRegistry,
     private readonly entityVersionSubscriptions: EntityVersionSubscriptions,
-    private readonly eagleSyncQueueMonitor: EagleSyncQueueMonitor,
 
     @Inject(DATABASE_READ_POOL)
     private readonly readDatabasePool: Knex,
@@ -40,10 +38,9 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
       this.sharedQueryRegistry,
       this.entityVersionSubscriptions,
       this.readDatabasePool,
-      this.eagleSyncQueueMonitor,
     );
 
-    const changePollingLoop = this.databaseChangeMonitor.start({
+    this.changePollingLoop = this.databaseChangeMonitor.start({
       onDatabaseChanges: (changes) => {
         this.sharedQueryRegistry.onDatabaseChanges(changes);
         this.entityVersionSubscriptions.onDatabaseChanges(changes);
@@ -53,7 +50,6 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
         this.entityVersionSubscriptions.resumePendingFetches();
       },
     });
-    this.backgroundLoops = [changePollingLoop, this.eagleSyncQueueMonitor.start()];
   }
 
   onModuleDestroy(): void {
@@ -64,7 +60,7 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
   async onApplicationShutdown(): Promise<void> {
     const shutdownStartedAt = performance.now();
 
-    await Promise.all([...this.backgroundLoops, this.entityVersionSubscriptions.stop()]);
+    await Promise.all([this.changePollingLoop, this.entityVersionSubscriptions.stop()]);
 
     logger.log({
       message: 'Service components stopped',

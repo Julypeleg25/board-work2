@@ -1,6 +1,7 @@
 import type { Knex } from 'knex';
 import { describe, expect, it, vi } from 'vitest';
-import { withDatabaseConnection } from '../../src/database/database-connection.utils';
+import type { DatabaseQueryCallback } from '../../src/database/database-connection.types';
+import { withReadOnlyTransaction } from '../../src/database/database-connection.utils';
 
 const createDatabase = () => {
   const connection = { end: vi.fn().mockResolvedValue(undefined) };
@@ -8,22 +9,37 @@ const createDatabase = () => {
     acquireConnection: vi.fn().mockResolvedValue(connection),
     releaseConnection: vi.fn().mockResolvedValue(undefined),
   };
+  const transaction = {} as Knex.Transaction;
+  const startTransaction = vi.fn((queryCallback: DatabaseQueryCallback<unknown>) =>
+    queryCallback(transaction),
+  );
 
-  return { database: { client } as unknown as Knex, client, connection };
+  return {
+    database: { client, transaction: startTransaction } as unknown as Knex,
+    client,
+    connection,
+    transaction,
+    startTransaction,
+  };
 };
 
-describe('withDatabaseConnection', () => {
-  it('passes a pooled connection to the callback and releases it afterwards', async () => {
-    const { database, client, connection } = createDatabase();
+describe('withReadOnlyTransaction', () => {
+  it('runs the callback in a read-only repeatable-read transaction on a pooled connection and releases it afterwards', async () => {
+    const { database, client, connection, transaction, startTransaction } = createDatabase();
 
-    const result = await withDatabaseConnection(database, new AbortController().signal, async (acquired) => {
-      expect(acquired).toBe(connection);
+    const result = await withReadOnlyTransaction(database, new AbortController().signal, async (given) => {
+      expect(given).toBe(transaction);
       expect(client.releaseConnection).not.toHaveBeenCalled();
 
       return 'result';
     });
 
     expect(result).toBe('result');
+    expect(startTransaction).toHaveBeenCalledExactlyOnceWith(expect.any(Function), {
+      isolationLevel: 'repeatable read',
+      readOnly: true,
+      connection,
+    });
     expect(client.releaseConnection).toHaveBeenCalledExactlyOnceWith(connection);
     expect(connection.end).not.toHaveBeenCalled();
   });
@@ -32,7 +48,7 @@ describe('withDatabaseConnection', () => {
     const { database, client } = createDatabase();
 
     await expect(
-      withDatabaseConnection(database, new AbortController().signal, () =>
+      withReadOnlyTransaction(database, new AbortController().signal, () =>
         Promise.reject(new Error('query failed')),
       ),
     ).rejects.toThrow('query failed');
@@ -46,7 +62,7 @@ describe('withDatabaseConnection', () => {
     connection.end.mockImplementation(async () => void events.push('end'));
     client.releaseConnection.mockImplementation(async () => void events.push('release'));
 
-    await withDatabaseConnection(database, cancellation.signal, async () => cancellation.abort());
+    await withReadOnlyTransaction(database, cancellation.signal, async () => cancellation.abort());
 
     expect(events).toEqual(['end', 'release']);
   });
@@ -55,7 +71,7 @@ describe('withDatabaseConnection', () => {
     const { database, client } = createDatabase();
     const callback = vi.fn();
 
-    await expect(withDatabaseConnection(database, AbortSignal.abort(), callback)).rejects.toThrow();
+    await expect(withReadOnlyTransaction(database, AbortSignal.abort(), callback)).rejects.toThrow();
     expect(callback).not.toHaveBeenCalled();
     expect(client.releaseConnection).toHaveBeenCalledTimes(1);
   });
@@ -64,7 +80,7 @@ describe('withDatabaseConnection', () => {
     const { database, connection } = createDatabase();
     const cancellation = new AbortController();
 
-    await withDatabaseConnection(database, cancellation.signal, async () => 'done');
+    await withReadOnlyTransaction(database, cancellation.signal, async () => 'done');
     cancellation.abort();
 
     expect(connection.end).not.toHaveBeenCalled();

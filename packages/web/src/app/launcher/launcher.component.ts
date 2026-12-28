@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Store } from '@ngrx/store';
-import { type GroupOption, HerdEnvironment, SortDirection, SortOption } from '@herd/models';
+import { type GroupOption, SortDirection, SortOption } from '@herd/models';
 import {
   type BoardForm,
   boardLabel,
@@ -15,7 +15,6 @@ import { EXAMPLE_BOARDS, type ExampleBoard } from './example-boards';
 import {
   GROUP_OPTION_LABELS,
   GROUP_OPTIONS,
-  HERD_ENVIRONMENTS,
   SORT_OPTION_LABELS,
   SORT_OPTIONS,
 } from '../query-options';
@@ -31,7 +30,6 @@ export class LauncherComponent {
   protected readonly groupLabels = GROUP_OPTION_LABELS;
   protected readonly sortLabels = SORT_OPTION_LABELS;
   protected readonly selectionLabels = SELECTION_LABELS;
-  protected readonly herdEnvironments = HERD_ENVIRONMENTS;
   protected readonly kinds = SELECTION_KINDS;
   protected readonly groupOptions = GROUP_OPTIONS;
   protected readonly sortOptions = SORT_OPTIONS;
@@ -40,7 +38,6 @@ export class LauncherComponent {
   private readonly formBuilder = inject(NonNullableFormBuilder);
 
   protected readonly form = this.formBuilder.group({
-    herdEnvironment: this.formBuilder.control<HerdEnvironment>('LOCAL'),
     kind: this.formBuilder.control<SelectionKind>('wolfIds'),
     ids: ['', [Validators.required, Validators.pattern(/\S/)]],
     groupBy: this.formBuilder.control<GroupOption | ''>(''),

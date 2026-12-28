@@ -833,6 +833,18 @@ database URL, `HERD_PG_URL`.
   `..._oldest_non_failed_row_age_seconds`). `EagleSyncQueueMonitor` reads `board.eagle_sync_queue` from the
   replica every 5 seconds (`packages/service/src/database/eagle-sync-queue/`). They show whether the
   replicator's drain keeps up; the service cannot act on them.
+  Moved (owner decision, 2026-12-28): the three gauges, `EagleSyncQueueMonitor` and its folder are removed
+  from the service. The kit's timer file (`migrations-opencode/board-kit/replicator/board-maintenance.ts`) now
+  reads the queue after every drain and hands `queuedRows`, `failedRows` and `oldestWaitingSeconds` to a
+  third argument of `startBoardMaintenance`; the replicator records them as its own metrics (kit
+  instructions, step 4 question 9 and step 8). The warning the service logged when failed rows first appeared
+  is gone; `failedRows` above zero is the signal instead.
+  - **To check against the actual repo:** is the old timer file (two arguments) already in the replicator?
+    If yes, it must be replaced by the new file and its call given the third argument; the kit's
+    `timer-to-replicator.md` still describes the old file and was not changed.
+  - **To find out:** how the replicator records a gauge, and under which three metric names.
+  - Not run: the kit test of the timer (`board-kit-test/kit.spec.mjs`, needs a database). The load test's
+    health check no longer looks at the queue, only at change polling.
 - Local runs: `npm run board:maintain:local` (`scripts/local-board-maintenance.mjs`) stands in for the
   replicator's timer on the local primary. Without it nothing drains or cleans locally.
 - Found: the local database was installed from an older Board SQL. Its `board.eagle_sync_queue` has `queued_at`
@@ -1009,6 +1021,12 @@ nothing is lost. The field can stay in the API and be left out of the key, or st
 environment today, and the service needs to know which column separates them.
 
 Owner answer (2026-12-27): it does not matter for now. Left as is.
+
+Removed (owner decision, 2026-12-28): `herdEnvironment` no longer exists. It is gone from the GraphQL inputs
+(`BoardQueryInput`, `BoardCountQueryInput`, `FilterOptionsQueryInput`), the `HerdEnvironment` enum, the
+models, the shared-query key, the client and the web launcher. A request that still sends the field is rejected
+as an unknown field. **To check against the actual repo:** the real client must stop sending `herdEnvironment`
+when this version is deployed. `herdMode` on `bankEagleIds` is unchanged.
 
 ## 33. Can a client open `entityVersionChanges` twice on one WebSocket?
 
@@ -1417,7 +1435,7 @@ Nothing was changed. Needed from the owner: the real migration folders, or the o
 
 Found on 2026-12-27.
 
-1. `herdEnvironment` is required on every board, count and filter-options query. No SQL reads it. Its only
+1. Removed on 2026-12-28, see question 32. Was: `herdEnvironment` is required on every board, count and filter-options query. No SQL reads it. Its only
    effect is that it is part of the shared-query key, so two boards that differ only in environment run the
    same SQL as two separate shared queries. Does the real database separate data by environment? If yes,
    which column or schema does? If no, the field can stop being part of the key.

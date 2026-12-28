@@ -130,7 +130,7 @@ const subscribeToBoardCount = (
 ): AsyncIterableIterator<OperationResult<BoardCountData>> =>
   client.iterate<BoardCountData>({
     query: BOARD_COUNT_SUBSCRIPTION,
-    variables: { boardId: BOARD_ID, query: { herdEnvironment: 'LOCAL', selection: { foxIds } } },
+    variables: { boardId: BOARD_ID, query: { selection: { foxIds } } },
   });
 
 beforeAll(async () => {
@@ -193,7 +193,7 @@ describe('GraphQL WebSocket API', () => {
         query: BOARD_COUNT_SUBSCRIPTION,
         variables: {
           boardId: BOARD_ID,
-          query: { herdEnvironment: 'LOCAL', selection: {}, filters: { latestEventAt: ['yes'] } },
+          query: { selection: {}, filters: { latestEventAt: ['yes'] } },
         },
       }),
     );

@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ZodType } from 'zod';
-import {
-  GroupOption,
-  HerdEnvironment,
-  boardQuerySchema,
-  boardSortSchema,
-  SortDirection,
-  SortOption,
-} from '../../src/index';
+import { GroupOption, boardQuerySchema, boardSortSchema, SortDirection, SortOption } from '../../src/index';
 
 const EAGLE_ID_SORT = { field: SortOption.EAGLE_ID, direction: SortDirection.ASC };
 
@@ -27,7 +20,6 @@ describe('boardSortSchema', () => {
 
 describe('boardQuerySchema', () => {
   const boardQuery = {
-    herdEnvironment: HerdEnvironment.LIVE,
     selection: { foxIds: ['f1'] },
     filters: {},
     groupBy: [GroupOption.FANG, GroupOption.CLAN],
@@ -50,10 +42,12 @@ describe('boardQuerySchema', () => {
   });
 
   it('requires filters, groupBy and sort', () => {
-    const { herdEnvironment, selection } = boardQuery;
+    const { selection } = boardQuery;
 
-    expect(
-      getIssues(boardQuerySchema, { herdEnvironment, selection }).map((issue) => issue.split(':')[0]),
-    ).toEqual(['filters', 'groupBy', 'sort']);
+    expect(getIssues(boardQuerySchema, { selection }).map((issue) => issue.split(':')[0])).toEqual([
+      'filters',
+      'groupBy',
+      'sort',
+    ]);
   });
 });

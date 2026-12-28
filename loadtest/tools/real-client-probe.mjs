@@ -53,7 +53,6 @@ try {
   );
   let board;
   const query = {
-    herdEnvironment: 'LOCAL',
     selection: { eagleIds: [String(info.eagleId)] },
     filters: {},
     groupBy: ['CLAN'],

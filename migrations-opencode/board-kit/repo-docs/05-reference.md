@@ -96,5 +96,13 @@ The timer of a reality is started only when the configuration switch `@@TIMER_SW
 `true`. A failed call is reported to the replicator's log with the text `board maintenance failed` and the
 reality, and tried again at the next interval.
 
+After every drain the timer reads the queue and hands three numbers to the replicator, which records them
+as metrics for that reality:
+
+- `queuedRows`: all rows in the queue. It should fall back to zero between bursts of changes.
+- `failedRows`: rows whose sync failed at least once. Anything above zero needs a look (`06-problems.md`).
+- `oldestWaitingSeconds`: the age of the oldest row that has not failed; null when none waits. A value that
+  keeps growing means the drain does not keep up or does not run.
+
 The database user of the replicator must be able to run the two functions: it is the user that
 Hasura uses, or a member of that role.

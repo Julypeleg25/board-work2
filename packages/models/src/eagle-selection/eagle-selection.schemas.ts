@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { herdEnvironmentSchema } from '../herd/herd-environment.schemas';
 
 export const eagleSelectionSchema = z.object({
   foxIds: z.array(z.string()).optional(),
@@ -14,6 +13,5 @@ export const eagleSelectionSchema = z.object({
 });
 
 export const eagleSelectionQuerySchema = z.object({
-  herdEnvironment: herdEnvironmentSchema,
   selection: eagleSelectionSchema,
 });

@@ -10,14 +10,6 @@
   <summary>Build your own board</summary>
   <form class="launcher" [formGroup]="form" (ngSubmit)="open()">
     <label>
-      <span>Environment</span>
-      <select formControlName="herdEnvironment" aria-label="Herd environment">
-        @for (herdEnvironment of herdEnvironments; track herdEnvironment) {
-          <option [value]="herdEnvironment">{{ herdEnvironment }}</option>
-        }
-      </select>
-    </label>
-    <label>
       <span>Show eagles of</span>
       <select formControlName="kind" aria-label="Selection">
         @for (kind of kinds; track kind) {

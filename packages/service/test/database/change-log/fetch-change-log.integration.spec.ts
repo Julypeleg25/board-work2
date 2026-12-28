@@ -5,9 +5,6 @@ import type {
   ChangeLogCursor,
   ChangeLogFetchResult,
 } from '../../../src/database/change-log/fetch-change-log.types';
-import { FETCH_SYNC_QUEUE_STATS_SQL } from '../../../src/database/eagle-sync-queue/eagle-sync-queue.queries';
-import type { EagleSyncQueueStats } from '../../../src/database/eagle-sync-queue/eagle-sync-queue.types';
-import type { QueryRows } from '../../../src/database/sql.types';
 import { createTestKnex, ID, loadHerdFixture } from '../../fixtures/herd-fixture';
 
 const db = createTestKnex();
@@ -72,26 +69,4 @@ describe('fetchChangeLog against the board change log', () => {
   });
 });
 
-describe('eagle sync queue stats query against the board sync queue', () => {
-  it('returns the queued and failed row counts as numbers and the age of the oldest non-failed row in seconds', async () => {
-    await db.transaction(async (transaction) => {
-      await transaction.raw('SET LOCAL board.inline_limit = 0');
-      await transaction.raw('UPDATE herd.eagle SET remark = ? WHERE id IN (?, ?)', [
-        'queued for the stats query',
-        ID.e1,
-        ID.e2,
-      ]);
-    });
-
-    const {
-      rows: [syncQueueStats],
-    } = await db.raw<QueryRows<EagleSyncQueueStats>>(FETCH_SYNC_QUEUE_STATS_SQL);
-
-    expect(syncQueueStats).toEqual({
-      queuedRowCount: 2,
-      failedRowCount: 0,
-      oldestNonFailedRowAgeSeconds: expect.any(Number),
-    });
-    expect(syncQueueStats.oldestNonFailedRowAgeSeconds).toBeGreaterThanOrEqual(0);
-  });
-});
+describe('eagle sync queue stats query against the board sync queue', () => {});

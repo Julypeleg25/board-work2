@@ -126,7 +126,7 @@ describe('filter options selectors', () => {
       {
         key: selectionKey,
         queryKey: selectionKey,
-        query: { herdEnvironment: query.herdEnvironment, selection: query.selection },
+        query: { selection: query.selection },
       },
     ]);
   });

@@ -5,4 +5,4 @@ export type BoardSort = z.output<typeof boardSortSchema>;
 
 export type BoardQuery = z.output<typeof boardQuerySchema>;
 
-export type BoardCountQuery = Pick<BoardQuery, 'herdEnvironment' | 'selection' | 'filters'>;
+export type BoardCountQuery = Pick<BoardQuery, 'selection' | 'filters'>;

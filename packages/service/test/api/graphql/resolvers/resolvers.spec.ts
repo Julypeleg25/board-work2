@@ -1,4 +1,4 @@
-import { HerdEnvironment, HerdMode } from '@herd/models';
+import { HerdMode } from '@herd/models';
 import { DEFAULT_SORT } from '../../../../src/api/graphql/graphql.constants';
 import { GraphQLError } from 'graphql';
 import { describe, expect, it, vi } from 'vitest';
@@ -15,7 +15,7 @@ import type { EntityVersionSubscriptions } from '../../../../src/eagles/entities
 import { FETCH_EAGLE_PLANNING_NAMES_SQL } from '../../../../src/eagles/lookup/eagle-planning-names.queries';
 import { createMockTransaction } from '../../../helpers/mock-database';
 
-const SELECTION_QUERY = { herdEnvironment: HerdEnvironment.LIVE, selection: { foxIds: ['f1'] } };
+const SELECTION_QUERY = { selection: { foxIds: ['f1'] } };
 
 const createDatabaseQueryFetcher = (rows: unknown[] = []) => {
   const { raw, transaction } = createMockTransaction(rows);

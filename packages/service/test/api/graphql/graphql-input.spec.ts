@@ -1,4 +1,4 @@
-import { HerdEnvironment, HerdMode } from '@herd/models';
+import { HerdMode } from '@herd/models';
 import { GraphQLError } from 'graphql';
 import { describe, expect, it } from 'vitest';
 import { z, type ZodType } from 'zod';
@@ -49,7 +49,7 @@ describe('parseGraphQLInput', () => {
 });
 
 describe('GraphQL input schemas', () => {
-  const selectionQuery = { herdEnvironment: HerdEnvironment.LIVE, selection: { foxIds: ['f1'] } };
+  const selectionQuery = { selection: { foxIds: ['f1'] } };
 
   it('treats missing or null board filters and sort as no filters and the default sort', () => {
     for (const absent of [undefined, null]) {
@@ -94,8 +94,8 @@ describe('eagleBankInputSchema', () => {
     expect(eagleBankInputSchema.parse({ herdMode: HerdMode.ACTIVE, elephantIds: ['el1'] })).toEqual({});
   });
 
-  it('requires a herd mode, and does not accept a herd environment in its place', () => {
+  it('requires a known herd mode', () => {
     expect(getIssues(eagleBankInputSchema, { foxIds: ['f1'] })).toHaveLength(1);
-    expect(getIssues(eagleBankInputSchema, { herdMode: HerdEnvironment.LIVE })).toHaveLength(1);
+    expect(getIssues(eagleBankInputSchema, { herdMode: 'LIVE' })).toHaveLength(1);
   });
 });

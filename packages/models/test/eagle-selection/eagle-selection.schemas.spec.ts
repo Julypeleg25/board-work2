@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ZodType } from 'zod';
-import { HerdEnvironment, HerdMode, eagleSelectionQuerySchema, eagleSelectionSchema } from '../../src/index';
+import { eagleSelectionQuerySchema, eagleSelectionSchema } from '../../src/index';
 
 const getIssues = (schema: ZodType, input: unknown) => {
   const parseResult = schema.safeParse(input);
@@ -28,17 +28,11 @@ describe('eagleSelectionSchema', () => {
 });
 
 describe('eagleSelectionQuerySchema', () => {
-  it('accepts every herd environment and every herd mode as the environment', () => {
-    for (const herdEnvironment of [...Object.values(HerdEnvironment), ...Object.values(HerdMode)]) {
-      expect(eagleSelectionQuerySchema.parse({ herdEnvironment, selection: {} })).toEqual({
-        herdEnvironment,
-        selection: {},
-      });
-    }
+  it('accepts a selection', () => {
+    expect(eagleSelectionQuerySchema.parse({ selection: {} })).toEqual({ selection: {} });
   });
 
-  it('rejects an unknown environment and a missing selection', () => {
-    expect(getIssues(eagleSelectionQuerySchema, { herdEnvironment: 'NOPE', selection: {} })).toHaveLength(1);
-    expect(getIssues(eagleSelectionQuerySchema, { herdEnvironment: HerdEnvironment.LIVE })).toHaveLength(1);
+  it('rejects a missing selection', () => {
+    expect(getIssues(eagleSelectionQuerySchema, {})).toHaveLength(1);
   });
 });

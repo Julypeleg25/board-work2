@@ -1,6 +1,5 @@
 import type { EagleEntity } from '@herd/models';
 import type { Knex } from 'knex';
-import { asKnexBinding } from '../../database/sql-parameters';
 import { fetchRows } from '../../database/sql.utils';
 import type { EagleEntityRow, EagleVersionRow } from './eagle-entity.queries.types';
 
@@ -80,7 +79,7 @@ export const fetchEaglesByIds = async (
 ): Promise<EagleEntity[]> => {
   const rows = await fetchRows<EagleEntityRow>(transaction, {
     sql: FETCH_EAGLE_ENTITIES_SQL,
-    bindings: [asKnexBinding(eagleIds)],
+    bindings: [eagleIds],
   });
 
   return rows.map(({ data, version }) => ({ ...data, version }));
@@ -92,7 +91,7 @@ export const fetchEagleVersions = async (
 ): Promise<Map<string, string>> => {
   const rows = await fetchRows<EagleVersionRow>(transaction, {
     sql: FETCH_EAGLE_VERSIONS_SQL,
-    bindings: [asKnexBinding(eagleIds)],
+    bindings: [eagleIds],
   });
 
   return new Map(rows.map(({ id, version }) => [id, version]));

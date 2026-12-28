@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { type BoardQuery, GroupOption, HerdEnvironment, SortDirection, SortOption } from '@herd/models';
+import { type BoardQuery, GroupOption, SortDirection, SortOption } from '@herd/models';
 import { getBoardCountQueryKey, getBoardQueryKey, getBoardFilterOptionsQueryKey } from '../../src/index';
 
 const EAGLE_ID_SORT = { field: SortOption.EAGLE_ID, direction: SortDirection.ASC };
 
 const boardQuery: BoardQuery = {
-  herdEnvironment: HerdEnvironment.LIVE,
   selection: { foxIds: ['f1', 'f2'] },
   filters: { fang: ['a', 'b'] },
   groupBy: [GroupOption.FANG],
@@ -19,15 +18,13 @@ describe('query cache keys', () => {
       groupBy: [GroupOption.FANG],
       filters: { tangle: [], fang: ['b', 'a', 'a'] },
       selection: { foxIds: ['f2', 'f1'], wolfIds: [] },
-      herdEnvironment: HerdEnvironment.LIVE,
     };
 
     expect(getBoardQueryKey(reorderedQuery)).toBe(getBoardQueryKey(boardQuery));
   });
 
-  it('gives board queries that differ in environment, selection, filters, grouping or sort different keys', () => {
+  it('gives board queries that differ in selection, filters, grouping or sort different keys', () => {
     const differentQueries: BoardQuery[] = [
-      { ...boardQuery, herdEnvironment: HerdEnvironment.PRACTICE },
       { ...boardQuery, selection: { foxIds: ['f1'] } },
       { ...boardQuery, filters: { fang: ['a'] } },
       { ...boardQuery, groupBy: [] },

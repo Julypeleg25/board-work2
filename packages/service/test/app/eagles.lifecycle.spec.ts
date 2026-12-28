@@ -6,7 +6,6 @@ import { registerEaglesMetrics } from '../../src/app/eagles.metrics';
 import type { SharedQueryRegistry } from '../../src/board/shared-queries/shared-query-registry';
 import type { DatabaseChangeMonitor } from '../../src/database/change-log/database-change-monitor';
 import type { DatabaseChangeMonitorListeners } from '../../src/database/change-log/database-change-monitor.types';
-import type { EagleSyncQueueMonitor } from '../../src/database/eagle-sync-queue/eagle-sync-queue-monitor';
 import type { EntityVersionSubscriptions } from '../../src/eagles/entities/entity-version-subscriptions';
 import { flushPromises } from '../helpers/flush-promises';
 import { createChange } from '../helpers/test-data';
@@ -23,7 +22,6 @@ const createDeferred = () => {
 const createLifecycle = () => {
   const stopped = {
     polling: createDeferred(),
-    syncQueueStats: createDeferred(),
     entitySubscriptions: createDeferred(),
   };
   const databaseChangeMonitor = {
@@ -38,14 +36,12 @@ const createLifecycle = () => {
     resumePendingFetches: vi.fn(),
     stop: vi.fn(() => stopped.entitySubscriptions.promise),
   };
-  const eagleSyncQueueMonitor = { start: vi.fn(() => stopped.syncQueueStats.promise) };
   const readDatabasePool = {} as Knex;
   const serviceShutdownController = new AbortController();
   const lifecycle = new EaglesLifecycle(
     databaseChangeMonitor as unknown as DatabaseChangeMonitor,
     sharedQueryRegistry as unknown as SharedQueryRegistry,
     entityVersionSubscriptions as unknown as EntityVersionSubscriptions,
-    eagleSyncQueueMonitor as unknown as EagleSyncQueueMonitor,
     readDatabasePool,
     serviceShutdownController,
   );
@@ -56,7 +52,6 @@ const createLifecycle = () => {
     databaseChangeMonitor,
     sharedQueryRegistry,
     entityVersionSubscriptions,
-    eagleSyncQueueMonitor,
     serviceShutdownController,
   };
 };
@@ -65,12 +60,11 @@ describe('EaglesLifecycle', () => {
   beforeEach(() => Logger.overrideLogger(false));
 
   it('starts every background component on bootstrap', () => {
-    const { lifecycle, databaseChangeMonitor, eagleSyncQueueMonitor } = createLifecycle();
+    const { lifecycle, databaseChangeMonitor } = createLifecycle();
 
     lifecycle.onApplicationBootstrap();
 
     expect(databaseChangeMonitor.start).toHaveBeenCalledTimes(1);
-    expect(eagleSyncQueueMonitor.start).toHaveBeenCalledTimes(1);
     expect(registerEaglesMetrics).toHaveBeenCalledTimes(1);
   });
 

@@ -23,7 +23,7 @@ describe('campaign evidence contracts', () => {
         filters: 'mix',
         limit: 500,
       });
-      const query = { herdEnvironment: 'LOCAL', selection: spec.selection, filters: spec.filters, groupBy: spec.groupBy, sort: spec.sort };
+      const query = { selection: spec.selection, filters: spec.filters, groupBy: spec.groupBy, sort: spec.sort };
       assert.equal(boardQueryInputSchema.safeParse(query).success, true);
     }
   });

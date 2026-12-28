@@ -77,7 +77,7 @@ for (const option of Object.values(GroupOption)) {
     for (const field of Object.values(SortOption)) {
       const sort = { field, direction: SortDirection.ASC };
       requireCoverage(buildEagleSortSql(sort), ['eagle_id', SORT_FIELDS[field]], field);
-      const query = { herdEnvironment: 'LOCAL', selection, filters: {}, groupBy: [option], sort };
+      const query = { selection, filters: {}, groupBy: [option], sort };
       const statement = buildBoardStatement(query, expandedPresetSelection, BOARD_RESULT_LIMIT);
       requireCoverage(statement.sql, getBoardQueryDependencies(query).flatFields, `${option}/${field}`);
       checked += 1;
@@ -136,7 +136,7 @@ const filterCases = [
 for (const rawFilters of filterCases) {
   const filters = boardFiltersSchema.parse(rawFilters);
   const context = `filters ${JSON.stringify(rawFilters)}`;
-  const countQuery = { herdEnvironment: 'LOCAL', selection: selections[0], filters };
+  const countQuery = { selection: selections[0], filters };
   requireCoverage(
     buildCountStatement(countQuery, expandedPresetSelection).sql,
     getCountQueryDependencies(countQuery).flatFields,

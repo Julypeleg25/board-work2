@@ -102,7 +102,6 @@ const selectBoards = boardsFeature.selectBoards;
 const selectRow = eagleViewsFeature.selectROW;
 
 const query: BoardQuery = {
-  herdEnvironment: 'LOCAL',
   selection: { wolfIds: ['701', '702'] },
   filters: {},
   groupBy: ['WOLF'],
@@ -196,7 +195,7 @@ describe('client against the service', () => {
   });
 
   it('fetches a fresh source-only option label immediately on reopening an idle on-eagle query', async () => {
-    const optionsQuery = { herdEnvironment: 'LOCAL' as const, selection: { wolfIds: ['999929'] } };
+    const optionsQuery = { selection: { wolfIds: ['999929'] } };
     await db.raw(`INSERT INTO herd.wolf(id,name) VALUES('999929','before-eagle')`);
     expect((await firstValueFrom(api.filterOptionsNow(optionsQuery))).wolves).toEqual([
       { id: '999929', name: 'before-eagle' },
@@ -215,7 +214,6 @@ describe('client against the service', () => {
     }`,
       {
         query: {
-          herdEnvironment: 'LOCAL',
           selection: { eagleIds: ['101'] },
           filters: {},
           groupBy: ['ACTIVE_PLAN'],
@@ -291,7 +289,6 @@ describe('client against the service', () => {
     }`,
       {
         query: {
-          herdEnvironment: 'LOCAL',
           selection: { eagleIds: ['101'] },
           groupBy: ['UNKNOWN_GROUP'],
         },
@@ -312,7 +309,7 @@ describe('client against the service', () => {
   });
 
   it('loads no filter options until the filter panel opens, then subscribes to the board selection', async () => {
-    const key = filterOptionsKey({ herdEnvironment: query.herdEnvironment, selection: query.selection });
+    const key = filterOptionsKey({ selection: query.selection });
     expect(store.snapshot(filterOptionsFeature.selectFilterOptionsState)[key]).toBeUndefined();
     store.dispatch(FilterOptionsPanelActions.opened({ boardId: '501' }));
     const entry = await waitUntil(() => {
@@ -409,7 +406,7 @@ describe('client against the service', () => {
   });
 
   it('releases filter options and cached views when the board and its viewport close', async () => {
-    const key = filterOptionsKey({ herdEnvironment: query.herdEnvironment, selection: query.selection });
+    const key = filterOptionsKey({ selection: query.selection });
     store.dispatch(EagleViewsActions.viewportClosed({ consumerId: 'board:b1' }));
     store.dispatch(BoardsActions.boardClosed({ boardId: '501' }));
     await waitUntil(

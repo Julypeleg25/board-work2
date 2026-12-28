@@ -15,7 +15,7 @@ const example = (
   groupBy: BoardForm['groupBy'] = '',
   sort: SortOption = SortOption.EAGLE_ID,
   direction: BoardForm['direction'] = 'ASC',
-): ExampleBoard => ({ name, hint, form: { herdEnvironment: 'LOCAL', kind, ids, groupBy, sort, direction } });
+): ExampleBoard => ({ name, hint, form: { kind, ids, groupBy, sort, direction } });
 
 export const EXAMPLE_BOARDS: readonly ExampleBoard[] = [
   example('Den 1', '500 eagles', 'foxIds', '3101'),

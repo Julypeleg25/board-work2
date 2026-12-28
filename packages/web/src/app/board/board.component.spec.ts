@@ -17,7 +17,6 @@ import {
 import { BoardComponent } from './board.component';
 
 const query = (groupBy: BoardQuery['groupBy']): BoardQuery => ({
-  herdEnvironment: 'LOCAL',
   selection: { wolfIds: ['w1'] },
   filters: {},
   groupBy,

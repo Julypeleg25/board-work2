@@ -113,7 +113,7 @@ export class HerdApi {
   boardFilterOptions(query: EagleSelectionQuery): Observable<BoardFilterOptions> {
     return this.subscribeUntilDisposed<BoardFilterOptions>(
       BOARD_FILTER_OPTIONS_SUBSCRIPTION,
-      { query: { herdEnvironment: query.herdEnvironment, selection: query.selection } },
+      { query: { selection: query.selection } },
       'boardFilterOptions',
     );
   }

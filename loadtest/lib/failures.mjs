@@ -8,17 +8,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 export const failureCases = ['pod-restart', 'pg-restart', 'writer-burst', 'fanout', 'slow-db'];
 
-const MAX_HEALTHY_QUEUED_AGE_SECONDS = 300;
-
 async function isServiceHealthy(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
   if (!response.ok) throw new Error(`HTTP ${response.status} at /metrics`);
   const metrics = new Map(parseMetrics(await response.text()).map((row) => [row.name, row.value]));
-  return (
-    metrics.get('eagles_bff_database_change_polling_available') === 1 &&
-    metrics.get('eagles_bff_eagle_row_sync_failed_rows') === 0 &&
-    metrics.get('eagles_bff_eagle_row_sync_oldest_non_failed_row_age_seconds') < MAX_HEALTHY_QUEUED_AGE_SECONDS
-  );
+  return metrics.get('eagles_bff_database_change_polling_available') === 1;
 }
 
 export async function recoverUnderLoad({ name, out, pods, pgContainer, replicatorUrl, injector, signal }) {

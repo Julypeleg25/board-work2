@@ -457,9 +457,14 @@ test('the maintenance timer of the kit drains the queue and stops', async () => 
   const { startBoardMaintenance } = await import(timerFile.href);
   const database = knex({ client: 'pg', connection, pool: { min: 0, max: 2 } });
   const errors = [];
+  const queueStates = [];
   await models.Eagle.bulkCreate(range(4000, 5200).map((number) => eagle(number)));
   assert.deepEqual(await queueState(), [{ queue_reason: 'large_statement', queue_rows: 1200 }]);
-  const stop = startBoardMaintenance(database, (message, error) => errors.push(message + ': ' + error));
+  const stop = startBoardMaintenance(
+    database,
+    (message, error) => errors.push(message + ': ' + error),
+    (queueState) => queueStates.push(queueState),
+  );
   try {
     const waitForEmptyQueue = async (limitMs) => {
       const deadline = Date.now() + limitMs;
@@ -476,6 +481,7 @@ test('the maintenance timer of the kit drains the queue and stops', async () => 
     await database.destroy();
   }
   assert.deepEqual(errors, []);
+  assert.deepEqual(queueStates.at(-1), { queuedRows: 0, failedRows: 0, oldestWaitingSeconds: null });
   await assertFlatRowsAreCurrent('maintenance timer');
 }, { timeout: 60_000 });
 

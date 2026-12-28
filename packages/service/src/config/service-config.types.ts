@@ -1,4 +1,4 @@
-interface DatabaseConfig {
+export interface DatabaseConfig {
   readonly url: string;
   readonly maxConnections: number;
   readonly acquireTimeoutMs: number;

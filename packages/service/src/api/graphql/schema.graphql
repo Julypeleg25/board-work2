@@ -1,17 +1,5 @@
 scalar JSON
 
-enum HerdEnvironment {
-  ACTIVE
-  FLIGHT_PRACTICE
-  GROUND_PRACTICE
-  RANGING
-  LEARNING
-  LIVE
-  PRACTICE
-  SANDBOX
-  LOCAL
-}
-
 enum HerdMode {
   ACTIVE
   FLIGHT_PRACTICE
@@ -136,7 +124,6 @@ input SortInput {
 }
 
 input BoardQueryInput {
-  herdEnvironment: HerdEnvironment!
   selection: SelectionInput!
   filters: FiltersInput
   groupBy: [GroupOption!]!
@@ -146,7 +133,6 @@ input BoardQueryInput {
 
 "What a closed (saved) board watches: its exact total."
 input BoardCountQueryInput {
-  herdEnvironment: HerdEnvironment!
   selection: SelectionInput!
   filters: FiltersInput
 }
@@ -164,7 +150,6 @@ type BoardCountEvent {
 }
 
 input FilterOptionsQueryInput {
-  herdEnvironment: HerdEnvironment!
   selection: SelectionInput!
 }
 

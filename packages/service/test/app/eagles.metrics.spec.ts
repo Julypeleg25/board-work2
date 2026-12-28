@@ -4,12 +4,9 @@ import { registerEaglesMetrics } from '../../src/app/eagles.metrics';
 import type { SharedQueryRegistry } from '../../src/board/shared-queries/shared-query-registry';
 import { metricsRegistry } from '../../src/common/metrics/metrics.registry';
 import type { DatabaseChangeMonitor } from '../../src/database/change-log/database-change-monitor';
-import type { EagleSyncQueueMonitor } from '../../src/database/eagle-sync-queue/eagle-sync-queue-monitor';
-import type { EagleSyncQueueStats } from '../../src/database/eagle-sync-queue/eagle-sync-queue.types';
 import type { EntityVersionSubscriptions } from '../../src/eagles/entities/entity-version-subscriptions';
 
 const state = {
-  syncQueueStats: undefined as EagleSyncQueueStats | undefined,
   isChangePollingAvailable: false,
   countQueries: { queryCount: 0, listenerCount: 0 },
 };
@@ -40,28 +37,7 @@ describe('registerEaglesMetrics', () => {
         getEntitySubscriptionCount: () => 9,
       } as unknown as EntityVersionSubscriptions,
       { client: { pool: { numUsed: () => 5, numPendingAcquires: () => 1 } } } as unknown as Knex,
-      { getSyncQueueStats: () => state.syncQueueStats } as unknown as EagleSyncQueueMonitor,
     );
-  });
-
-  it('reports the sync queue as unknown until its stats were read', async () => {
-    state.syncQueueStats = undefined;
-
-    expect(await getMetricValue('eagles_bff_eagle_row_sync_queued_rows')).toBeNaN();
-    expect(await getMetricValue('eagles_bff_eagle_row_sync_failed_rows')).toBeNaN();
-    expect(await getMetricValue('eagles_bff_eagle_row_sync_oldest_non_failed_row_age_seconds')).toBeNaN();
-  });
-
-  it('reports the sync queue stats, with age zero when no row is waiting', async () => {
-    state.syncQueueStats = { queuedRowCount: 7, failedRowCount: 2, oldestNonFailedRowAgeSeconds: 12 };
-
-    expect(await getMetricValue('eagles_bff_eagle_row_sync_queued_rows')).toBe(7);
-    expect(await getMetricValue('eagles_bff_eagle_row_sync_failed_rows')).toBe(2);
-    expect(await getMetricValue('eagles_bff_eagle_row_sync_oldest_non_failed_row_age_seconds')).toBe(12);
-
-    state.syncQueueStats = { queuedRowCount: 2, failedRowCount: 2, oldestNonFailedRowAgeSeconds: null };
-
-    expect(await getMetricValue('eagles_bff_eagle_row_sync_oldest_non_failed_row_age_seconds')).toBe(0);
   });
 
   it('reports shared queries and their subscriptions by kind, with the current values on every scrape', async () => {

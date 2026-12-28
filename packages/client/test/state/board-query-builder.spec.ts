@@ -1,4 +1,4 @@
-import { GroupOption, HerdEnvironment, SortDirection, SortOption } from '@herd/models';
+import { GroupOption, SortDirection, SortOption } from '@herd/models';
 import { describe, expect, it } from 'vitest';
 import {
   boardLabel,
@@ -10,7 +10,6 @@ import {
 import { createBoardQuery } from '../helpers/test-data';
 
 const form: BoardForm = {
-  herdEnvironment: HerdEnvironment.LIVE,
   kind: 'wolfIds',
   ids: 'w1, w2',
   groupBy: '',
@@ -36,7 +35,6 @@ describe('parseIds', () => {
 describe('buildBoardQuery', () => {
   it('builds a query that selects the typed ids by the chosen kind', () => {
     expect(buildBoardQuery(form)).toEqual({
-      herdEnvironment: HerdEnvironment.LIVE,
       selection: { wolfIds: ['w1', 'w2'] },
       filters: {},
       groupBy: [],

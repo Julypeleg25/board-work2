@@ -1,10 +1,7 @@
 import type { Client } from 'pg';
+import type { DatabaseConfig } from '../config/service-config.types';
 
-export interface DatabasePoolConfig {
-  readonly url: string;
-  readonly maxConnections: number;
-  readonly acquireTimeoutMs: number;
-  readonly statementTimeoutMs: number;
+export interface DatabasePoolConfig extends DatabaseConfig {
   readonly applicationName: string;
 }
 

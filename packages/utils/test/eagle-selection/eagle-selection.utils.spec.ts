@@ -3,15 +3,9 @@ import type { EagleSelection } from '@herd/models';
 import { normalizeEagleSelectionQuery } from '../../src/index';
 
 const normalizeSelection = (selection: EagleSelection): EagleSelection =>
-  normalizeEagleSelectionQuery({ herdEnvironment: 'LOCAL', selection }).selection;
+  normalizeEagleSelectionQuery({ selection }).selection;
 
 describe('normalizeEagleSelectionQuery', () => {
-  it('keeps the herd environment', () => {
-    expect(normalizeEagleSelectionQuery({ herdEnvironment: 'LOCAL', selection: {} }).herdEnvironment).toBe(
-      'LOCAL',
-    );
-  });
-
   it('sorts each id list and removes duplicate ids', () => {
     expect(normalizeSelection({ foxIds: ['f2', 'f1', 'f2'], wolfIds: ['w1'] })).toEqual({
       foxIds: ['f1', 'f2'],

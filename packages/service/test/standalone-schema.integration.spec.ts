@@ -15,7 +15,6 @@ import { createTestKnex, loadHerdFixture } from './fixtures/herd-fixture';
 const db = createTestKnex();
 
 const query = (extra: Partial<BoardQuery> = {}): BoardQuery => ({
-  herdEnvironment: 'LOCAL',
   selection: { foxIds: ['301'] },
   filters: {},
   groupBy: [],

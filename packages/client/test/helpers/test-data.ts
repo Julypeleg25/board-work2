@@ -1,6 +1,5 @@
 import {
   GroupOption,
-  HerdEnvironment,
   SortDirection,
   SortOption,
   type BoardGroup,
@@ -10,7 +9,6 @@ import {
 } from '@herd/models';
 
 export const createBoardQuery = (overrides: Partial<BoardQuery> = {}): BoardQuery => ({
-  herdEnvironment: HerdEnvironment.LIVE,
   selection: { foxIds: ['fox-1'] },
   filters: {},
   groupBy: [],
