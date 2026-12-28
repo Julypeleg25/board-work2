@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { migrateDatabase } from '@herd/eagles-db';
 import { Knex } from 'knex';
 import { createDatabasePool } from '../../src/database/database-pool.factory';
 import type { QueryRows } from '../../src/database/sql.types';
@@ -10,7 +11,6 @@ interface FixtureConnection {
 
 interface InstallSequence {
   source: string[];
-  board: string[];
 }
 
 const findRepositoryRoot = (start: string): string => {
@@ -45,18 +45,12 @@ export const ID = {
   e5: '105',
 } as const;
 
-const sequence = JSON.parse(
-  readFileSync(join(REPOSITORY_ROOT, 'db/install-sequence.json'), 'utf8'),
-) as InstallSequence;
-const SCHEMA_FILES = [...sequence.source, ...sequence.board];
-const SOURCE_INDEX_FILE = 'db/board/14-board-source-indexes.sql';
+const SOURCE_FILES = (
+  JSON.parse(readFileSync(join(REPOSITORY_ROOT, 'db/install-sequence.json'), 'utf8')) as InstallSequence
+).source;
 const SEED = readFileSync(join(REPOSITORY_ROOT, 'db/seed/herd-fixture.sql'), 'utf8');
 
-const readSchemaFile = (file: string): string => {
-  const sql = readFileSync(join(REPOSITORY_ROOT, file), 'utf8');
-
-  return file === SOURCE_INDEX_FILE ? sql.replace('CREATE INDEX CONCURRENTLY', 'CREATE INDEX') : sql;
-};
+const readSchemaFile = (file: string): string => readFileSync(join(REPOSITORY_ROOT, file), 'utf8');
 
 const assertDisposableDatabase = async (client: FixtureConnection): Promise<void> => {
   const result = await client.query(`SELECT shobj_description(oid, 'pg_database') AS marker,
@@ -76,20 +70,31 @@ export const createTestKnex = (): Knex =>
     applicationName: 'herd-board-integration-test',
   });
 
-export const loadHerdFixture = async (db: Knex): Promise<void> => {
+const useConnection = async (db: Knex, work: (client: FixtureConnection) => Promise<void>): Promise<void> => {
   const client: FixtureConnection = await db.client.acquireConnection();
 
   try {
+    await work(client);
+  } finally {
+    await db.client.releaseConnection(client);
+  }
+};
+
+export const loadHerdFixture = async (db: Knex): Promise<void> => {
+  await useConnection(db, async (client) => {
     await assertDisposableDatabase(client);
     await client.query('CREATE EXTENSION IF NOT EXISTS postgis');
     await client.query(
       'DROP SCHEMA IF EXISTS board CASCADE; DROP SCHEMA IF EXISTS herd CASCADE; DROP SCHEMA IF EXISTS zoo CASCADE; DROP SCHEMA IF EXISTS upstream CASCADE',
     );
-    for (const file of SCHEMA_FILES) await client.query(readSchemaFile(file));
+    for (const file of SOURCE_FILES) await client.query(readSchemaFile(file));
+  });
+
+  await migrateDatabase(db);
+
+  await useConnection(db, async (client) => {
     await client.query(SEED);
     await client.query('CALL board.rebuild()');
     await client.query('TRUNCATE board.change_log, board.eagle_sync_queue; ANALYZE board.eagle_row');
-  } finally {
-    await db.client.releaseConnection(client);
-  }
+  });
 };

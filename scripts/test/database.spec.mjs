@@ -8,12 +8,12 @@ import {
   install,
   main,
   root,
+  migrateBoard,
   runFile,
   sequence,
   sql,
   verifyCatalog,
 } from '../database.mjs';
-import { migrations } from '../hasura-migrations.mjs';
 
 const runner = (command, ...flags) =>
   spawnSync(process.execPath, ['scripts/database.mjs', command, ...flags], {
@@ -26,11 +26,11 @@ describe('disposable Herd installation and verification', { concurrency: false }
   it('installs the real sequence into an empty owned database, seeds and initializes explicitly', async () => {
     assertLocalDatabase();
     await main(['reset', '--reset-local']);
-    install([...sequence.source, ...sequence.board]);
+    install(sequence.source);
+    migrateBoard();
     assert.equal(sql('SELECT count(*) FROM board.eagle_row'), '0');
     await main(['seed']);
     await main(['build']);
-    // The flat-row indexes exist only after the build, so the catalog matches from here on.
     check(true);
     assert.equal(sql('SELECT count(*) FROM herd.eagle'), '5');
     assert.equal(sql('SELECT count(*) FROM board.eagle_row'), '5');
@@ -49,7 +49,7 @@ describe('disposable Herd installation and verification', { concurrency: false }
         assert.equal(runner('check', '--catalog-only').status, 1);
       } finally {
         sql('DROP TRIGGER IF EXISTS board_unexpected ON herd.otter');
-        runFile('db/board/12-board-source-triggers.sql');
+        runFile('packages/eagles-db/sql/migrations/0003-board-source-triggers.sql');
       }
     }
     check(true);
@@ -60,7 +60,7 @@ describe('disposable Herd installation and verification', { concurrency: false }
     try {
       assert.equal(runner('check', '--catalog-only').status, 1);
     } finally {
-      runFile('db/board/22-board-row-indexes.sql');
+      runFile('packages/eagles-db/sql/migrations/0006-board-row-indexes.sql');
     }
     sql('ALTER TABLE herd.otter ALTER COLUMN name TYPE varchar(128)');
     try {
@@ -87,7 +87,7 @@ describe('disposable Herd installation and verification', { concurrency: false }
       assert.equal(runner('check').status, 1);
     } finally {
       sql('DROP INDEX IF EXISTS board.eagle_row_fox');
-      runFile('db/board/22-board-row-indexes.sql');
+      runFile('packages/eagles-db/sql/migrations/0006-board-row-indexes.sql');
     }
   });
 
@@ -100,12 +100,14 @@ describe('disposable Herd installation and verification', { concurrency: false }
     sql("UPDATE board.eagle_row SET fox_name='stale fixture' WHERE eagle_id='101'");
     const staleJoined = runner('check');
     assert.equal(staleJoined.status, 1);
-    assert.match(staleJoined.stdout, /"G6[^}]*"passed":true/);
-    assert.match(staleJoined.stdout, /"G8[^}]*"passed":false,"detail":"1 rows differ"/);
+    assert.match(staleJoined.stdout, /"G5[^}]*"passed":true/);
+    assert.match(staleJoined.stdout, /"G7[^}]*"passed":false,"detail":"1 rows differ"/);
     assert.equal(sql("SELECT fox_name FROM board.eagle_row WHERE eagle_id='101'"), 'stale fixture');
     assert.equal(sql('SELECT count(*) FROM board.change_log'), '0');
     await main(['build']);
-    sql("INSERT INTO board.eagle_sync_queue(eagle_id, queue_reason, failed_attempts) VALUES ('101', 'sync_failed', 1)");
+    sql(
+      "INSERT INTO board.eagle_sync_queue(eagle_id, queue_reason, failed_attempts) VALUES ('101', 'sync_failed', 1)",
+    );
     assert.equal(runner('check').status, 1);
     sql('TRUNCATE board.eagle_sync_queue');
     sql("INSERT INTO board.eagle_sync_queue(eagle_id, queue_reason) VALUES ('101', 'sync_failed')");
@@ -139,16 +141,16 @@ describe('disposable Herd installation and verification', { concurrency: false }
         .join('\n');
     assert.equal(withoutBoardObjects(sourceAfter), withoutBoardObjects(sourceBefore));
     sql('DROP TABLE herd.fixture_sentinel');
-    install(sequence.board);
-    assert.equal(sql('SELECT count(*) FROM board.eagle_row'), '0');
-    await main(['build']);
+    // The install builds the flat rows of the sources it finds.
+    migrateBoard();
+    assert.equal(sql('SELECT count(*) FROM board.eagle_row'), '5');
     check();
     assert.equal(runFile('db/checks/catalog-manifest.sql'), before);
   });
 
   it('supports board DDL reinstallation without an automatic rebuild or source data loss', () => {
     const before = sql('SELECT count(*) FROM board.eagle_row');
-    install(sequence.board);
+    migrateBoard();
     assert.equal(sql('SELECT count(*) FROM board.eagle_row'), before);
     check();
   });
@@ -157,7 +159,7 @@ describe('disposable Herd installation and verification', { concurrency: false }
     await main(['uninstall']);
     sql('CREATE INDEX fixture_elephant_gin ON herd.eagle USING gin ("elephantIds")');
     try {
-      install(sequence.board);
+      migrateBoard();
       await main(['build']);
       check();
       assert.equal(sql("SELECT to_regclass('herd.eagle_elephant_ids_gin') IS NULL"), 't');
@@ -169,36 +171,9 @@ describe('disposable Herd installation and verification', { concurrency: false }
       assert.equal(sql("SELECT to_regclass('herd.fixture_elephant_gin') IS NOT NULL"), 't');
     } finally {
       sql('DROP INDEX herd.fixture_elephant_gin');
-      install(sequence.board);
+      migrateBoard();
       await main(['build']);
     }
-    check();
-  });
-
-  it('applies the Hasura migrations in transactions to the same catalog and rolls them back', async () => {
-    assert.equal(
-      spawnSync(process.execPath, ['scripts/hasura-migrations.mjs', '--check'], { cwd: root }).status,
-      0,
-    );
-    // Hasura sends each file to the server inside one transaction: no psql commands, nothing transaction-hostile.
-    const apply = (file) => {
-      const text = readFileSync(root + file, 'utf8');
-      assert.doesNotMatch(text, /^\s*\\/m);
-      sql('BEGIN;\n' + text + '\nCOMMIT;');
-    };
-    const expected = runFile('db/checks/catalog-manifest.sql');
-    await main(['uninstall']);
-    const sourceOnly = runFile('db/checks/catalog-manifest.sql');
-    for (const migration of migrations) apply(migration + 'up.sql');
-    assert.equal(runFile('db/checks/catalog-manifest.sql'), expected);
-    for (const migration of migrations) apply(migration + 'up.sql'); // Reapplying changes nothing.
-    await main(['build']);
-    check();
-    for (const migration of [...migrations].reverse()) apply(migration + 'down.sql');
-    assert.equal(sql('SELECT count(*) FROM herd.eagle'), '5');
-    assert.equal(runFile('db/checks/catalog-manifest.sql'), sourceOnly);
-    install(sequence.board);
-    await main(['build']);
     check();
   });
 
