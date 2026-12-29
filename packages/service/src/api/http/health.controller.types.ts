@@ -1,3 +1,3 @@
-export interface HealthCheckResponse {
+export interface HealthResponse {
   status: 'ok';
 }

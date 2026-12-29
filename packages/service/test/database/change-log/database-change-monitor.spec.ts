@@ -77,17 +77,15 @@ describe('DatabaseChangeMonitor', () => {
     mocks.fetchChangeLog.mockReset();
   });
 
-  it('is neither ready nor available before the first poll', () => {
+  it('is not available before the first poll', () => {
     const monitor = new DatabaseChangeMonitor({} as Knex, new AbortController().signal);
 
-    expect(monitor.getIsReady()).toBe(false);
     expect(monitor.getIsChangePollingAvailable()).toBe(false);
   });
 
-  it('becomes ready after the first poll and lets waiting fetches start, without reporting changes', async () => {
-    const { monitor, listeners, availabilityAtResume } = await runPolls([pollResult()]);
+  it('becomes available after the first poll and lets waiting fetches start, without reporting changes', async () => {
+    const { listeners, availabilityAtResume } = await runPolls([pollResult()]);
 
-    expect(monitor.getIsReady()).toBe(true);
     expect(availabilityAtResume).toEqual([true]);
     expect(listeners.onPollingAvailable).toHaveBeenCalledTimes(1);
     expect(listeners.onDatabaseChanges).not.toHaveBeenCalled();
@@ -154,11 +152,10 @@ describe('DatabaseChangeMonitor', () => {
     expect(monitor.getIsChangePollingAvailable()).toBe(false);
   });
 
-  it('stays ready but unavailable while polls fail', async () => {
+  it('is unavailable while polls fail', async () => {
     const { monitor } = await runPolls([pollResult(), new Error('connection lost')]);
 
     expect(monitor.getIsChangePollingAvailable()).toBe(false);
-    expect(monitor.getIsReady()).toBe(true);
   });
 
   it('reports the changes of the recovering poll before it resumes waiting fetches', async () => {

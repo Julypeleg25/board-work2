@@ -2,46 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { HealthController } from '../../../src/api/http/health.controller';
 import type { DatabaseChangeMonitor } from '../../../src/database/change-log/database-change-monitor';
 
-const createController = () => {
-  const state = { isChangeMonitorReady: true };
-  const serviceShutdownController = new AbortController();
-  const controller = new HealthController(
-    { getIsReady: () => state.isChangeMonitorReady } as unknown as DatabaseChangeMonitor,
-    serviceShutdownController.signal,
-  );
-
-  return { controller, state, serviceShutdownController };
-};
+const createController = (isChangePollingAvailable: boolean) =>
+  new HealthController({
+    getIsChangePollingAvailable: () => isChangePollingAvailable,
+  } as unknown as DatabaseChangeMonitor);
 
 describe('HealthController', () => {
-  describe('liveness', () => {
-    it('is ok even when change monitoring is not ready', () => {
-      const { controller, state } = createController();
-      state.isChangeMonitorReady = false;
-
-      expect(controller.getLiveness()).toEqual({ status: 'ok' });
-    });
+  it('reports liveness even when change polling is not available', () => {
+    expect(createController(false).getLiveness()).toEqual({ status: 'ok' });
   });
 
-  describe('readiness', () => {
-    it('is ok when change monitoring is ready', () => {
-      const { controller } = createController();
+  it('is ready while change polling is available', () => {
+    expect(createController(true).getReadiness()).toEqual({ status: 'ok' });
+  });
 
-      expect(controller.getReadiness()).toEqual({ status: 'ok' });
-    });
-
-    it('fails until change monitoring is ready', () => {
-      const { controller, state } = createController();
-      state.isChangeMonitorReady = false;
-
-      expect(() => controller.getReadiness()).toThrow('Database change monitoring is not ready');
-    });
-
-    it('fails once shutdown has started, so no new traffic is routed here', () => {
-      const { controller, serviceShutdownController } = createController();
-      serviceShutdownController.abort();
-
-      expect(() => controller.getReadiness()).toThrow('Service is shutting down');
-    });
+  it('is not ready while change polling is not available, so no new clients are sent here', () => {
+    expect(() => createController(false).getReadiness()).toThrow('Database change polling is not available');
   });
 });

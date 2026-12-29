@@ -41,10 +41,6 @@ export class DatabaseChangeMonitor {
     return this.isPollingAvailable && !this.shutdownSignal.aborted;
   }
 
-  getIsReady(): boolean {
-    return this.cursor !== undefined;
-  }
-
   private async runPollingLoop(): Promise<void> {
     while (!this.shutdownSignal.aborted) {
       const finishPollTimer = databaseChangePollDurationMetric.startTimer();
