@@ -59,6 +59,7 @@ A change to the SQL is made in the kit and rendered again.
 Knex runs them through a custom migration source (`sql-migration-source.ts`), which reads the two files of a
 folder. Knex keeps its history in `public.eagles_db_migrations` and its lock in
 `public.eagles_db_migrations_lock`; they are in `public` because the first migration creates the `board` schema.
+The schema is set in the migrator configuration, so it does not depend on the role's `search_path`.
 
 ### The configuration file
 
@@ -94,6 +95,11 @@ Two properties to know:
   build and the indexes commit. This is accepted.
 - **Knex checks no dependencies between migrations.** Whether reverting one from the middle of the list is safe
   depends only on what its `down.sql` does.
+- **Two instances that start at the same moment are not coordinated on a first install or on a revert.** Read
+  from Knex's code, not tested: on a first install both try to create the history table, and on a revert the
+  second instance runs the same `down.sql` after the first. In both cases the second instance fails its start
+  and changes nothing; its restart finds the work done. Applying migrations to a database that already has a
+  history is coordinated by Knex's lock.
 
 ### Command line
 
@@ -132,8 +138,8 @@ written to this repository's conventions. `BoardMaintenance` starts one for each
 - A failing job is logged with its reality and tried again at its next interval. The service keeps running.
 - Both SQL functions take their rows with `FOR UPDATE SKIP LOCKED`, so two instances draining the same database
   are safe. There is no leader lock.
-- Shutdown cancels the next run and does not wait for a statement in flight; an error that arrives after
-  shutdown is ignored.
+- Shutdown cancels the next run, and an error that arrives after shutdown is ignored. The timer does not wait
+  for a statement in flight, but closing the pool does: the process ends when that statement returns.
 
 ## 5. Logging and metrics
 

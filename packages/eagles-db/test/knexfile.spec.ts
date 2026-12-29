@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MIGRATION_TABLE } from '../src/database/migrations/database-migrations.constants';
+import { MIGRATION_SCHEMA, MIGRATION_TABLE } from '../src/database/migrations/database-migrations.constants';
 import { listMigrationNames } from '../src/database/migrations/sql-migration-source';
 
 const OPR_URL = 'postgresql://owner@opr.test:5432/herd';
@@ -23,9 +23,11 @@ describe('knexfile', () => {
     expect(knexfile.opr).toMatchObject({
       client: 'pg',
       connection: OPR_URL,
-      migrations: { tableName: MIGRATION_TABLE },
+      migrations: { tableName: MIGRATION_TABLE, schemaName: MIGRATION_SCHEMA },
     });
-    expect(await knexfile.opr.migrations?.migrationSource?.getMigrations([])).toEqual(listMigrationNames());
+    expect(await knexfile.opr.migrations?.migrationSource?.getMigrations([])).toEqual(
+      listMigrationNames().map((file) => ({ file })),
+    );
   });
 
   it('names the missing variable when a reality without a URL is used', async () => {

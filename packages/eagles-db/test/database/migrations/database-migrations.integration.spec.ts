@@ -13,6 +13,8 @@ const MIGRATIONS = listMigrationNames();
 const FINISH_BUILD = '1796256000013_board_finish_build';
 const INITIAL_BUILD = '1796256000012_board_initial_build';
 const TABLES = '1796256000001_board_tables';
+const ENTITY_TRIGGER_FUNCTIONS = '1796256000007_board_entity_trigger_functions';
+const SOURCE_TRIGGERS = '1796256000010_board_source_triggers';
 
 const configWith = (states: Record<string, MigrationState> = {}): MigrationConfig[] =>
   MIGRATIONS.map((name) => ({ name, state: states[name] ?? 'up' }));
@@ -88,7 +90,7 @@ describe('DatabaseMigrations', () => {
     expect(await fetchCompletedMigrations()).toEqual(MIGRATIONS.filter((name) => name !== FINISH_BUILD));
   });
 
-  it('reverts the applied migrations whose state is down, the last one first', async () => {
+  it('reverts the applied migrations whose state is down', async () => {
     await migrate();
 
     await migrate(configWith({ [INITIAL_BUILD]: 'down', [FINISH_BUILD]: 'down' }));
@@ -97,6 +99,16 @@ describe('DatabaseMigrations', () => {
       MIGRATIONS.filter((name) => name !== INITIAL_BUILD && name !== FINISH_BUILD),
     );
     expect(await countBoardRows()).toBe(0);
+  });
+
+  it('reverts the last migration first, so the triggers are dropped before their functions', async () => {
+    await migrate();
+
+    await migrate(configWith({ [ENTITY_TRIGGER_FUNCTIONS]: 'down', [SOURCE_TRIGGERS]: 'down' }));
+
+    expect(await fetchCompletedMigrations()).toEqual(
+      MIGRATIONS.filter((name) => name !== ENTITY_TRIGGER_FUNCTIONS && name !== SOURCE_TRIGGERS),
+    );
   });
 
   it('applies a reverted migration again when its state is back to up', async () => {

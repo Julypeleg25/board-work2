@@ -13,3 +13,7 @@ export interface MigrationsResult {
 export interface CompletedMigration {
   readonly name: string;
 }
+
+export interface SqlMigration {
+  readonly file: string;
+}

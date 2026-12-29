@@ -12,7 +12,7 @@
     "packages/web"
   ],
   "scripts": {
-    "build": "npm run build:service && tsc -b packages/client && npm run check:query-metadata && npm run build -w @herd/web",
+    "build": "npm run build:service && npm run build:eagles-db && tsc -b packages/client && npm run check:query-metadata && npm run build -w @herd/web",
     "build:eagles-db": "tsc -b packages/eagles-db",
     "start:eagles-db": "node --env-file=.env.local packages/eagles-db/dist/main.js",
     "knex:eagles-db": "node --env-file=.env.local node_modules/knex/bin/cli.js --knexfile packages/eagles-db/dist/knexfile.js",
