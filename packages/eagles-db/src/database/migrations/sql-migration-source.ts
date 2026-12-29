@@ -9,8 +9,10 @@ const runSqlFile = async (database: Knex, migration: string, file: string): Prom
   await database.raw(sql.replaceAll('?', '\\?'));
 };
 
+export const listMigrationNames = (): string[] => readdirSync(MIGRATIONS_DIRECTORY).sort();
+
 export const sqlMigrationSource: Knex.MigrationSource<string> = {
-  getMigrations: async () => readdirSync(MIGRATIONS_DIRECTORY).sort(),
+  getMigrations: async () => listMigrationNames(),
   getMigrationName: (migration) => migration,
   getMigration: async (migration) => ({
     up: (database) => runSqlFile(database, migration, UP_FILE),

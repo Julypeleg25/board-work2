@@ -10,9 +10,10 @@ import {
 } from '../database/database-pool.constants';
 import { createDatabasePool } from '../database/database-pool.factory';
 import type { RealityDatabasePool } from '../database/database-pool.types';
-import { DATABASE_POOLS } from '../database/database.tokens';
+import { DATABASE_POOLS, MIGRATIONS_CONFIG } from '../database/database.tokens';
 import { BoardMaintenance } from '../database/maintenance/board-maintenance';
 import { DatabaseMigrations } from '../database/migrations/database-migrations';
+import { loadMigrationsConfig } from '../database/migrations/migrations-config';
 
 @Module({
   providers: [
@@ -32,6 +33,7 @@ import { DatabaseMigrations } from '../database/migrations/database-migrations';
           }),
         })),
     },
+    { provide: MIGRATIONS_CONFIG, useFactory: loadMigrationsConfig },
     DatabaseMigrations,
     BoardMaintenance,
   ],

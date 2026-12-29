@@ -5,6 +5,7 @@ import { metricsRegistry } from '../../../src/common/metrics/metrics.registry';
 import { BoardMaintenance } from '../../../src/database/maintenance/board-maintenance';
 import { MAINTENANCE_JOBS } from '../../../src/database/maintenance/board-maintenance-timer.constants';
 import { DatabaseMigrations } from '../../../src/database/migrations/database-migrations';
+import { loadMigrationsConfig } from '../../../src/database/migrations/migrations-config';
 import { createTestPool, loadSeededSource } from '../../fixtures/source-database';
 
 const DRAIN_INTERVAL_MS = MAINTENANCE_JOBS[0].intervalMs;
@@ -36,7 +37,7 @@ describe('BoardMaintenance', () => {
 
   beforeEach(async () => {
     await loadSeededSource(pool);
-    await new DatabaseMigrations([{ reality: 'opr', pool }]).onModuleInit();
+    await new DatabaseMigrations([{ reality: 'opr', pool }], loadMigrationsConfig()).onModuleInit();
     metricsRegistry.resetMetrics();
     boardMaintenance = new BoardMaintenance([{ reality: 'opr', pool }]);
   });

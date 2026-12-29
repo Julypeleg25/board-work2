@@ -1,18 +1,37 @@
-import { readdirSync } from 'node:fs';
 import type { Knex } from 'knex';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DatabaseMigrations } from '../../../src/database/migrations/database-migrations';
-import { MIGRATIONS_DIRECTORY } from '../../../src/database/migrations/database-migrations.constants';
+import type {
+  MigrationConfig,
+  MigrationState,
+} from '../../../src/database/migrations/migrations-config.types';
+import { listMigrationNames } from '../../../src/database/migrations/sql-migration-source';
 import { createTestPool, loadSeededSource } from '../../fixtures/source-database';
 
-const MIGRATIONS = readdirSync(MIGRATIONS_DIRECTORY).sort();
+const MIGRATIONS = listMigrationNames();
+
+const FINISH_BUILD = '1796256000013_board_finish_build';
+const INITIAL_BUILD = '1796256000012_board_initial_build';
+const TABLES = '1796256000001_board_tables';
+
+const configWith = (states: Record<string, MigrationState> = {}): MigrationConfig[] =>
+  MIGRATIONS.map((name) => ({ name, state: states[name] ?? 'up' }));
 
 let pool: Knex;
 
 const fetchValue = async <TValue>(sql: string): Promise<TValue> =>
   (await pool.raw<{ rows: { value: TValue }[] }>(sql)).rows[0].value;
 
-const migrate = (): Promise<void> => new DatabaseMigrations([{ reality: 'opr', pool }]).onModuleInit();
+const migrate = (migrationsConfig = configWith()): Promise<void> =>
+  new DatabaseMigrations([{ reality: 'opr', pool }], migrationsConfig).onModuleInit();
+
+const fetchCompletedMigrations = (): Promise<string[]> =>
+  fetchValue(
+    `SELECT coalesce(array_agg(name ORDER BY name), '{}') AS value FROM public.eagles_db_migrations`,
+  );
+
+const countBoardRows = (): Promise<number> =>
+  fetchValue('SELECT count(*)::int AS value FROM board.eagle_row');
 
 describe('DatabaseMigrations', () => {
   beforeAll(() => {
@@ -59,7 +78,46 @@ describe('DatabaseMigrations', () => {
     await expect(migrate()).rejects.toThrow(
       /Database migrations failed for reality opr: [^]*schema "board" already exists/,
     );
-    expect(await fetchValue('SELECT count(*)::int AS value FROM public.eagles_db_migrations')).toBe(0);
+    expect(await fetchValue(`SELECT to_regclass('public.eagles_db_migrations') IS NULL AS value`)).toBe(true);
     expect(await fetchValue(`SELECT to_regclass('board.eagle_row') IS NULL AS value`)).toBe(true);
+  });
+
+  it('does not apply a migration whose state is down', async () => {
+    await migrate(configWith({ [FINISH_BUILD]: 'down' }));
+
+    expect(await fetchCompletedMigrations()).toEqual(MIGRATIONS.filter((name) => name !== FINISH_BUILD));
+  });
+
+  it('reverts the applied migrations whose state is down, the last one first', async () => {
+    await migrate();
+
+    await migrate(configWith({ [INITIAL_BUILD]: 'down', [FINISH_BUILD]: 'down' }));
+
+    expect(await fetchCompletedMigrations()).toEqual(
+      MIGRATIONS.filter((name) => name !== INITIAL_BUILD && name !== FINISH_BUILD),
+    );
+    expect(await countBoardRows()).toBe(0);
+  });
+
+  it('applies a reverted migration again when its state is back to up', async () => {
+    await migrate();
+    await migrate(configWith({ [INITIAL_BUILD]: 'down', [FINISH_BUILD]: 'down' }));
+
+    await migrate();
+
+    expect(await fetchCompletedMigrations()).toEqual(MIGRATIONS);
+    expect(await countBoardRows()).toBe(5);
+  });
+
+  it('keeps the reverted migrations applied when a later migration of the same start fails', async () => {
+    await migrate();
+    await pool.raw('DELETE FROM public.eagles_db_migrations WHERE name = ?', [TABLES]);
+
+    await expect(migrate(configWith({ [INITIAL_BUILD]: 'down', [FINISH_BUILD]: 'down' }))).rejects.toThrow(
+      /Database migrations failed for reality opr: [^]*already exists/,
+    );
+
+    expect(await fetchCompletedMigrations()).toEqual(MIGRATIONS.filter((name) => name !== TABLES));
+    expect(await countBoardRows()).toBe(5);
   });
 });
