@@ -146,8 +146,9 @@ Added (INT audit, 2026-12-13, reconstructed from photographs so single digits ma
 
 - Schema `board`: 5 tables (including `board.change_log_cleanup`, 1 row), 4 views, 18 indexes, 2 sequences,
   45 functions, 54 enabled source triggers.
-- The change log holds kinds 0 and 3. The current kit only allows 0, 1 and 2, and the service stops polling on
-  an unknown kind, so the old change-log rows must be deleted as part of the update.
+- The change log holds kinds 0 and 3. The current kit only allows 0, 1 and 2, so the old change-log rows must be deleted as part of the update.
+  (Update 2026-12-29: the service no longer stops polling on an unknown kind. It passes the row on and no
+  query reacts to it.)
 - The initial build is marked complete with 213,609 flat rows, equal to the source eagle count.
 - The actual repo has 17 Board migration folders, the latest a column rename. This kit has 16 templates.
   Not known: which column, and whether the 17 match the current kit.
@@ -312,8 +313,7 @@ them: not the client package, not the web app, not the load test.
 
 **To find out:** does the real front end, or any other consumer, call them?
 
-**If nobody does:** remove the resolver, both repositories, their SQL, the `eagleBankInputSchema` in the contract
-and the three schema entries.
+**If nobody does:** remove the resolver, both query files, their SQL and the three schema entries.
 
 **Answer:**
 Answered (owner, 2026-12-13): yes, the actual repo calls them. They stay.
@@ -353,7 +353,7 @@ The client in this repo is a stand-in: the actual repo's client will be used, wi
 ## 12. What should `bankEagleIds` read, and should it use `elephantIds`?
 
 **Where:** `packages/service/src/api/graphql/resolvers/eagle-lookup.resolver.ts` (`fetchBankEagleIds`),
-`eagleBankInputSchema` in `packages/contract/src/validation/board-query.schemas.ts`.
+the `EagleBankInput` type in `packages/service/src/api/graphql/graphql-input.types.ts` and in `schema.graphql`.
 
 The name stays: "bank" is a domain word (there is a source table `herd.bankEagle`). Two things could not be
 settled in this repo:
@@ -851,8 +851,8 @@ database URL, `HERD_PG_URL`.
   where `db/board/10-board-tables.sql` and the gauge query have `created_at`, so the three gauges are NaN
   locally until the Board is reinstalled. Not a difference in production as far as known. **To check in the
   actual repo:** the column name in the installed table.
-- Not changed: `loadtest/deploy/docker-compose.yml` still passes `HERD_PG_PRIMARY_URL` to the service, which
-  ignores it. The stale integration specs still set it as well.
+- Update 2026-12-29: nothing passes `HERD_PG_PRIMARY_URL` to the service any more. Its only remaining use is
+  `loadtest/tools/injector.mjs`, which writes test data to the primary.
 
 **Decided (owner, 2026-12-29): `eagles-db` replaces the replicator timer.** The new service
 `packages/eagles-db` owns the board migrations, the queue drain and the change-log cleanup. It runs as one
@@ -1013,8 +1013,8 @@ limit on the number of ids in a selection.
 size. Put the sharing back, or put an upper limit on selection size in the contract.
 
 Owner answer (2026-12-26): a selection can become large. The sharing will probably be put back
-(restore `SharedBoardSelections` and its gauge from git history, commit 625672e). Not decided yet; the owner
-decides on 2026-12-27.
+(restore `SharedBoardSelections` and its gauge from git history, commit 625672e). Not decided yet. No decision was
+recorded on 2026-12-27; the code has no `SharedBoardSelections` as of 2026-12-29.
 
 ## 31. Do the text filters receive `%`, `_` or an empty text from the real client?
 
@@ -1612,17 +1612,17 @@ Found on 2026-12-27.
 
 ## 40. What the real models and utils libraries may hold
 
-The contract package becomes the models library and the utils library of the real repository. Two things in it
-depend on how those libraries are used there.
+The models and utils packages (once one "contract" package) become the models library and the utils library of
+the real repository. Two things in them depend on how those libraries are used there.
 
-1. Do validation schemas (zod) belong in the real models library? Today the contract holds the schemas of
+1. Do validation schemas (zod) belong in the real models library? Today the models package holds the schemas of
    the board query, the selection and the filters, and the types `BoardQuery`, `Selection` and `Filters`
    are derived from them. Only the service validates with them. If the models library holds plain types only,
    the schemas move to the service and those types are written by hand.
-2. Does the real client build its cache keys with shared functions? The contract holds `getBoardQueryKey`,
-   `getBoardCountQueryKey` and `getFilterOptionsQueryKey`, and only the stand-in client calls them. The
+2. Does the real client build its cache keys with shared functions? The utils package holds `getBoardQueryKey`,
+   `getBoardCountQueryKey` and `getBoardFilterOptionsQueryKey`, and only the stand-in client calls them. The
    service never compares its own key with the client's. If the real client has its own keys, these three
-   leave the contract, and query normalisation (used by them and by the service) moves to the service.
+   leave the utils package, and query normalisation (used by them and by the service) moves to the service.
 
 ## 37. Open on 2026-12-27
 
@@ -1631,18 +1631,21 @@ A list, so nothing is lost. Details are under each number.
 - 6: the kit is not yet checked against a real primary and standby.
 - 14: why eagles are in the sync queue in INT, and what empties it.
 - 18: which database user calls the queue drain and the cleanup.
-- 20: the values and type name of the `isPrevented` filter (now question 35, item 11).
-- 21: how long the Hasura pod's startup check allows; which image runs the migrations.
+- 20: the values of the `isPrevented` filter (now question 35, item 11).
+- 21: how long the Hasura pod's startup check allows. (Which image runs the migrations was answered on
+  2026-12-17.)
 - 22: GIN index tuning.
 - 24: the production kit was run locally only, not on INT.
 - 25: whether the replicator ever truncates a source table.
 - 26: the isolation level of the replicator's transactions.
-- 27: which replicator pods run the queue drain and the cleanup.
+- 27: overtaken on 2026-12-29: the queue drain and the cleanup belong to `eagles-db`, see question 27.
 - 30: whether selection sharing is put back (owner decides 2026-12-27).
 - 35: how the real client uses the Board API.
 - 36: the real client's performance changes and their original code.
 - 39: `characterType` is required but no SQL reads it (`herdEnvironment` was removed).
 - 40: whether the real models library holds zod schemas, and whether the real client uses the shared query keys.
+
+Questions 41 to 46 were asked after this list was written. They are not in it; see each one.
 
 ## 41. Does the replicator write with `session_replication_role = replica`?
 
