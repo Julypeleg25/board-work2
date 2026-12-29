@@ -115,7 +115,7 @@ export class EntityVersionSubscriptions {
   }
 
   resumePendingFetches(): void {
-    this.versionFetcher.resumePendingFetch();
+    this.versionFetcher.fetchIfRequired();
   }
 
   stop(): Promise<void> {

@@ -107,11 +107,11 @@ describe('SharedQuery', () => {
       state.isQueryFetchAllowed = false;
 
       sharedQuery.addResultListener(vi.fn());
-      sharedQuery.resumePendingFetch();
+      sharedQuery.fetchIfRequired();
       expect(pendingFetches).toHaveLength(0);
 
       state.isQueryFetchAllowed = true;
-      sharedQuery.resumePendingFetch();
+      sharedQuery.fetchIfRequired();
       expect(pendingFetches).toHaveLength(1);
     });
   });
@@ -179,7 +179,7 @@ describe('SharedQuery', () => {
       expect(pendingFetches).toHaveLength(1);
 
       state.isQueryFetchAllowed = true;
-      sharedQuery.resumePendingFetch();
+      sharedQuery.fetchIfRequired();
       expect(pendingFetches).toHaveLength(2);
     });
   });
@@ -273,7 +273,7 @@ describe('SharedQuery', () => {
       expect(pendingFetches).toHaveLength(1);
 
       state.isQueryFetchAllowed = true;
-      sharedQuery.resumePendingFetch();
+      sharedQuery.fetchIfRequired();
       expect(pendingFetches).toHaveLength(2);
     });
   });
@@ -330,7 +330,7 @@ describe('SharedQuery', () => {
       removeListener();
       vi.advanceTimersByTime(FAILED_FETCH_RETRY_DELAY_MS);
       sharedQuery.invalidate();
-      sharedQuery.resumePendingFetch();
+      sharedQuery.fetchIfRequired();
 
       expect(pendingFetches).toHaveLength(1);
     });

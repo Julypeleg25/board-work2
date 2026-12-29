@@ -110,7 +110,7 @@ describe('EntityVersionFetcher', () => {
     expect(pendingFetches).toHaveLength(0);
 
     state.isChangePollingAvailable = true;
-    versionFetcher.resumePendingFetch();
+    versionFetcher.fetchIfRequired();
     expect(pendingFetches[0].entityIds).toEqual(['101']);
   });
 
@@ -172,7 +172,7 @@ describe('EntityVersionFetcher', () => {
     expect(pendingFetches).toHaveLength(1);
 
     state.isChangePollingAvailable = true;
-    versionFetcher.resumePendingFetch();
+    versionFetcher.fetchIfRequired();
 
     expect(pendingFetches[1].entityIds).toEqual(['101']);
   });

@@ -91,7 +91,10 @@ describe('buildFilterConditions', () => {
   });
 
   it('matches a missing value when a nullable filter list includes null', () => {
-    expect(build({ method: [null] })).toEqual({ conditions: ['eagle_row.method IS NULL'], bindings: [] });
+    expect(build({ method: [null] })).toEqual({
+      conditions: ['(eagle_row.method = ANY(?::text[]) OR eagle_row.method IS NULL)'],
+      bindings: [[null]],
+    });
     expect(build({ method: ['air'] })).toEqual({
       conditions: ['eagle_row.method = ANY(?::text[])'],
       bindings: [['air']],

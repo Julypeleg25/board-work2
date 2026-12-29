@@ -5,7 +5,6 @@ import { z, type ZodType } from 'zod';
 import {
   boardCountQueryInputSchema,
   boardQueryInputSchema,
-  eagleBankInputSchema,
   eagleCodeSearchInputSchema,
 } from '../../../src/api/graphql/graphql-input.schemas';
 import { DEFAULT_SORT } from '../../../src/api/graphql/graphql.constants';
@@ -55,15 +54,10 @@ describe('parseGraphQLInput', () => {
 
 describe('GraphQL input schemas', () => {
   const selectionQuery = { characterType: CharacterType.OPERATIONAL, selection: { foxIds: ['f1'] } };
-  const boardSchemas = [
-    boardQueryInputSchema,
-    boardCountQueryInputSchema,
-    eagleSelectionQuerySchema,
-    eagleBankInputSchema,
-  ];
+  const boardSchemas = [boardQueryInputSchema, boardCountQueryInputSchema, eagleSelectionQuerySchema];
   const boardInput = { selection: { foxIds: ['f1'] }, groupBy: [] };
 
-  it('accepts every character type on board, count, filter-options and bank inputs', () => {
+  it('accepts every character type on board, count and filter-options inputs', () => {
     for (const schema of boardSchemas) {
       for (const characterType of Object.values(CharacterType)) {
         expect(getIssues(schema, { ...boardInput, characterType })).toEqual([]);
@@ -152,22 +146,5 @@ describe('eagleCodeSearchInputSchema', () => {
 
   it('rejects a missing character type', () => {
     expect(getIssues(eagleCodeSearchInputSchema, { eagleIds: ['101'], text: 'אב' })).toHaveLength(1);
-  });
-});
-
-describe('eagleBankInputSchema', () => {
-  it('keeps only the selection fields, without the character type', () => {
-    expect(
-      eagleBankInputSchema.parse({ characterType: CharacterType.TRAINING, foxIds: ['f1'], hawkIds: [] }),
-    ).toEqual({
-      foxIds: ['f1'],
-      hawkIds: [],
-    });
-  });
-
-  it('accepts elephant ids but does not select by them', () => {
-    expect(
-      eagleBankInputSchema.parse({ characterType: CharacterType.TRAINING, elephantIds: ['el1'] }),
-    ).toEqual({});
   });
 });

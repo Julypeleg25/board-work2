@@ -57,10 +57,6 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
     this.fetchIfRequired();
   }
 
-  resumePendingFetch(): void {
-    this.fetchIfRequired();
-  }
-
   private markInvalidated(): void {
     this.invalidatedAt ??= performance.now();
     this.isFetchRequired = true;
@@ -80,7 +76,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
     if (!this.resultListeners.size) this.dispose();
   }
 
-  private fetchIfRequired(): void {
+  fetchIfRequired(): void {
     if (this.isDisposed) return;
     if (this.fetchAbortController || this.fetchRetryTimer) return;
     if (!this.isFetchRequired) return;

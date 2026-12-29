@@ -1,5 +1,3 @@
-export const IDLE_TRANSACTION_TIMEOUT_MS = 60_000;
-
 export const WORK_MEM = '16MB';
 
 export const CLIENT_CONNECTION_CHECK_INTERVAL_MS = 1_000;

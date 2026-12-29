@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import { afterEach, describe, expect, it } from 'vitest';
-import { IDLE_TRANSACTION_TIMEOUT_MS, WORK_MEM } from '../../src/database/database-pool.constants';
+import { WORK_MEM } from '../../src/database/database-pool.constants';
 import { createDatabasePool } from '../../src/database/database-pool.factory';
 
 interface PoolSize {
@@ -41,7 +41,6 @@ describe('createDatabasePool', () => {
       application_name: 'herd-board-test',
       statement_timeout: 7_000,
       connectionTimeoutMillis: 2_000,
-      idle_in_transaction_session_timeout: IDLE_TRANSACTION_TIMEOUT_MS,
       keepAlive: true,
       options: `-c jit=off -c work_mem=${WORK_MEM} -c client_connection_check_interval=1000`,
     });

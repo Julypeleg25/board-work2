@@ -70,8 +70,6 @@ const buildNullableFilterCondition = (
   const column = `eagle_row.${field}`;
   const isNullIncluded = filterValues.includes(null);
 
-  if (isNullIncluded && filterValues.length === 1) return `${column} IS NULL`;
-
   const valueCondition = `${column} = ANY(${parameters.bind(filterValues)}::text[])`;
 
   return isNullIncluded ? `(${valueCondition} OR ${column} IS NULL)` : valueCondition;

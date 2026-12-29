@@ -155,7 +155,7 @@ type BoardResultEvent {
   result: JSON!
 }
 
-"A closed board's exact total: sent on subscribe and only when the total changes."
+"A closed board's exact total: sent first after subscribing and then only when the total changes."
 type BoardCountEvent {
   boardId: ID!
   total: Int!
@@ -219,13 +219,13 @@ type Mutation {
 }
 
 type Subscription {
-  "An open board's complete result: a snapshot on subscribe and whenever the result changes. Equal queries share one query."
+  "An open board's complete result: a snapshot after subscribing and whenever the result changes. Equal queries share one query."
   board(boardId: ID!, query: BoardQueryInput!): BoardResultEvent!
-  "A closed board's exact total: a count event on subscribe and whenever the total changes."
+  "A closed board's exact total: a count event after subscribing and whenever the total changes."
   boardCount(boardId: ID!, query: BoardCountQueryInput!): BoardCountEvent!
-  "An open filter panel's complete options: on subscribe and whenever they change. Equal selections share one query."
+  "An open filter panel's complete options: after subscribing and whenever they change. Equal selections share one query."
   boardFilterOptions(query: FilterOptionsQueryInput!): JSON!
-  "The ids, of the given eagles, whose moose code contains the text: on subscribe and whenever the ids change, sorted by id."
+  "The ids, of the given eagles, whose moose code contains the text: after subscribing and whenever the ids change, sorted by id."
   searchEagleIds(input: EagleCodeSearchInput!): [String!]!
   "One stream per socket, opened for one character type: content versions of entities subscribed through updateEntityVersionSubscriptions."
   entityVersionChanges(characterType: CharacterType!): [EntityVersionChange!]!

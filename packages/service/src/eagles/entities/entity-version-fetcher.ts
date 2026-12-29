@@ -27,10 +27,6 @@ export class EntityVersionFetcher {
     this.fetchIfRequired();
   }
 
-  resumePendingFetch(): void {
-    this.fetchIfRequired();
-  }
-
   stop(): Promise<void> {
     clearTimeout(this.fetchRetryTimer);
     this.fetchRetryTimer = undefined;
@@ -38,7 +34,7 @@ export class EntityVersionFetcher {
     return this.activeFetch ?? Promise.resolve();
   }
 
-  private fetchIfRequired(): void {
+  fetchIfRequired(): void {
     if (this.activeFetch || this.fetchRetryTimer || !this.queuedEntityIds.size) return;
     if (!this.dependencies.databaseChangeMonitor.getIsChangePollingAvailable()) return;
 
