@@ -1,0 +1,132 @@
+# If you change this, what happens
+
+This document is for the moment before a change. Find the thing you want to change; the row says what reads
+it, what must change with it, and what happens if it does not.
+
+It was written from the code. It states effects that follow from the code. It gives **no measured numbers**:
+nothing here was timed on production data. Where an effect depends on load, the row says so.
+
+For five common changes there is a skill that gives every step: a filter, a group or sort option, a GraphQL
+operation, a flat-row column, and any change to the Board's SQL (`.opencode/skills`). Use the skill; this
+document covers what the skills do not.
+
+## 1. Things the two services must agree on
+
+The database service installs the `board` schema. The API service reads it. Nothing but these lists ties
+them together, and the two are deployed separately. **A change on one side without the other is not caught
+by the compiler.**
+
+| What | Database side | API service side | If they differ |
+|---|---|---|---|
+| Columns of `board.eagle_row` | `0001-board-tables.sql`, and later migrations | `EAGLE_BOARD_ROW_COLUMN` | `npm run typecheck` fails (the metadata check). A removed column that a deployed service still selects fails every board query of that service. |
+| Names in `changed_fields` | `board.changed_fields` writes column names as text | Compared with `EAGLE_BOARD_ROW_COLUMN` values | A column missing from `board.changed_fields`: a change to it alone is never logged, and boards that use it stay old with no error. The metadata check catches a missing comparison. |
+| Columns of `board.change_log` | `0001-board-tables.sql` | `change-log.queries.ts` selects `sequence`, `kind`, `eagle_id`, `keys`, `impact`, `changed_fields`, and filters on `transaction_id` | Every poll fails. `/readiness` turns 503 and no board is updated. |
+| `kind` values `0`, `1`, `2` | Written as numbers in the triggers and the sync | `CHANGE_KIND` | A kind the service does not know is matched to no query: the change is dropped silently. |
+| `impact` bits `1`, `2`, `4` | Written as numbers | `QUERY_IMPACT` | A change reaches the wrong listeners, or none. Silent. |
+| Key prefixes `fox:`, `owl:`, `boar:`, `wolf:`, `hawk:`, `elephant:`, `eagle:`, `preset:` | `board.selection_keys`, and the trigger functions | `EAGLE_SELECTION_KEY_PREFIX` | A query that selected by that kind never hears of a change to it. Silent. The database also writes `otter:` keys; the service ignores them today. |
+| The keys `entities:*` and `options:*` | Written by `board.rebuild`, the initial build, and `board.on_otter_change` | `ALL_ENTITIES_KEY`, `ALL_FILTER_OPTIONS_KEY` | After a rebuild, clients are not told to fetch their watched eagles again; filter options are not refreshed. Silent. |
+| Functions the database service calls | `board.sync_queued_eagles(integer)`, `board.delete_expired_change_log_rows(integer, interval)` | `maintenance.constants.ts`, and by signature in `BOARD_CATALOG_SQL` | A changed signature: the verify reports `board objects installed` as failed, and the job fails every run. |
+| The trigger count | Installations in `0003`, three triggers each | `EXPECTED_TRIGGER_COUNT`; also `db/checks/board-expected-triggers.sql` | The verify fails, and `/health` of the database service answers 503 although nothing is broken. |
+| The allowed values of `queue_reason` | A `CHECK` on `board.eagle_sync_queue` | Not read by the service | A new reason without changing the `CHECK` fails the insert. In a trigger that fails the writer's statement (see 4). |
+
+**Order of deployment.** Adding is safe in either order: a new column, key or kind that the other side does
+not know is ignored. Removing or renaming is not: deploy the side that stops reading first, then the side
+that stops writing.
+
+## 2. Numbers
+
+### 2.1 The database side
+
+| Number | Where | Larger | Smaller |
+|---|---|---|---|
+| Inline limit, 200 | `board.inline_limit()`; the setting `board.inline_limit` overrides it. The trigger reads it in the **writer's** session, so it must be set for the role or database the replicator connects with; setting it on the database service's connection changes nothing. It counts eagles affected by one statement, not rows. | More statements sync inside the writer's transaction: the writer's statement takes longer and holds more per-eagle locks until it commits. | More statements go through the queue: their boards are behind by about a second more. At 0 every change is queued. |
+| Queue chunk, 500 | `SYNC_QUEUE_DRAIN_JOB.rowLimit` | Each drain call is one longer transaction holding more locks. One failing eagle makes the whole chunk be retried one eagle at a time. | More calls for the same work. A call that handles a full chunk is followed at once by the next, so a backlog is still worked through without waiting. |
+| Drain interval, 1 s | `SYNC_QUEUE_DRAIN_JOB.intervalMs` | A queued eagle waits longer before its row is current. | More empty calls on the primary. |
+| Retry delay, 10 s for each failed attempt, at most 5 minutes | `board.queue_retry_delay`; the setting `board.queue_retry_delay` overrides the 10 s | A row that failed for a passing reason stays wrong longer. | A row that always fails is retried more often, and logs a warning each time. |
+| Change-log retention, 3 hours | `HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS` of the database service, whole hours, at least 1. The service passes it to `board.delete_expired_change_log_rows` on every call. The SQL function's own default, 1 day, applies only to someone who calls it by hand with one argument. | The table is larger. | See below. |
+| Cleanup limit and interval, 10,000 and 1 hour | `CHANGE_LOG_CLEANUP_ROW_LIMIT`, `CHANGE_LOG_CLEANUP_INTERVAL_MS` | Fewer, larger deletes. | More, smaller deletes. A full run is followed at once by the next. |
+| Verify interval, 1 minute | `VERIFY_INTERVAL_MS` | Lost triggers are reported later. Until then nothing says the boards are frozen. | More catalog queries on the primary. |
+| Connections for each reality, 3 | `MAX_CONNECTIONS` | More connections taken from the primary. | Below 3, the two jobs and the verify wait for each other. |
+| Lock timeout of a migration, 5 s | The first lines of each migration | A migration waits longer for a busy table, and the writers queue behind it for that long. | A migration fails more often on a busy database, and the pod restarts to retry. |
+
+**How short can the retention be?** The boards depend on it. After a gap in polling the API service does
+**not** fetch everything again: it keeps its cursor and reads the change log from where it stopped, and only
+the queries those rows affect are fetched (`docs/04-board-api-service.md` 3.4). A change-log row that the
+cleanup deleted before a pod read it is a change that pod never hears of: the boards it affects stay old,
+with no error, until something else changes them.
+
+So the retention must be longer than the sum of three things: the longest time a pod can be unable to poll
+and still be running, the delay of the replica, and the longest transaction the replicator holds open (a
+row's age is counted from the start of its transaction, not from its commit). None of the three was
+measured; they are in `docs/TO-ANSWER.md`. The owner set three hours on 2026-12-29 as a value "for now",
+with the setting so that it can be changed without a code change. A pod that restarts is not affected: it starts with no result and
+fetches everything.
+
+### 2.2 The API service side
+
+| Number | Where | Larger | Smaller |
+|---|---|---|---|
+| Poll interval, 250 ms | `POLL_INTERVAL_MS` | Every change is seen later by up to that much. | More polls: each is two statements on the replica, from every pod, also when nothing changed. |
+| Poll statement timeout, 5 s | `CHANGE_MONITOR_STATEMENT_TIMEOUT_MS` | A stuck poll is noticed later. | A slow replica makes polls fail; each failure turns the pod not ready and stops fetching until the next success. |
+| Retry after a failed fetch or poll, 1 s | `FAILED_FETCH_RETRY_DELAY_MS` | Recovery is slower. | A database that is down is asked more often. |
+| Read pool, 8 | `HERD_PG_MAX_CONNECTIONS` | More fetches run at once on the replica. Multiply by the number of pods. | Fetches wait for a connection (`eagles_bff_pending_read_acquisitions`); a wait longer than `HERD_PG_ACQUIRE_TIMEOUT_MS` fails the fetch, which is then retried. |
+| Statement timeout, 30 s | `HERD_PG_STATEMENT_TIMEOUT_MS` | A runaway query holds a connection longer. | A board whose query takes longer than this never gets a result: the fetch fails and is retried every second, each time running the query to the timeout. |
+| Board result limit, 10,000 | `HERD_BOARD_RESULT_LIMIT` | Larger results are built, compared and sent on every change. | Boards above the limit show fewer eagles; `total` still says how many match. |
+| HTTP body limit, 16 MiB | `MAX_REQUEST_SIZE_BYTES` | Only HTTP requests are affected. WebSocket messages have no limit set by the service. | A query sent over HTTP with a large id list is refused. |
+
+## 3. How many run
+
+| Change | What happens |
+|---|---|
+| More API service pods | Supported. Each pod polls on its own and keeps its own shared queries; pods share nothing. The cost is one more poll loop and up to one more read pool on the replica. A client must send its entity stream and its watch-list mutation on the same socket, so they reach the same pod. |
+| A second database service pod | Not designed for; the owner decided on one pod. The pieces would not corrupt data: a migration run holds an advisory lock, and the drain and the cleanup take rows with `SKIP LOCKED`. The health answer and the metrics would be reported twice, and nothing was tested with two. |
+| A new reality | A new entry in `REALITIES` and a new address variable. The realities are migrated one after another at start, so the first install of a new one delays the others' maintenance until its build ends. |
+
+## 4. The triggers and the sync
+
+| Change | What happens |
+|---|---|
+| A trigger on a new source table | A new trigger function, an installation, and the trigger count in every place (section 1). The initial build locks every table that has a Board trigger, so the new table joins that lock. Use the skill `change-board-sql`. |
+| A source column is renamed or dropped by its owner | The trigger function that reads it fails. That is **not** caught: the comparison runs outside the guarded part, so the replicator's statement fails. See `docs/02-board-database.md` 5.4. |
+| A source table is dropped and created again | Its triggers go with it. No change to it reaches the flat table from then on. The verify reports the count within a minute; nothing puts the triggers back (`docs/08-not-built.md` 1.1). |
+| A trigger function no longer compares a column | A statement that changes only that column syncs nothing. The flat row stays old until something else changes the eagle. No error. The metadata check covers this for columns of `herd.eagle` only. |
+| Removing the per-eagle lock in `board.sync_eagle_rows` | Two transactions that change the same eagle can each compute the row from data the other has not committed, and the later write can be the older picture. The row stays wrong until the eagle changes again. `docs/02-board-database.md` 4. |
+| Reading before taking the lock | The same fault. The lock must come first, so that the read sees what the transaction it waited for committed. |
+| A writer under a stricter isolation level than `READ COMMITTED` | The sync refuses to run; the trigger catches that and queues the eagles. They are synced by the drain about a second later. No write fails. |
+| Row-level triggers in place of statement-level ones | A statement that changes many rows would sync once for each row. The inline limit, which counts the eagles of one statement, would no longer protect a large statement. |
+| Not catching a failed sync | A fault in the Board's own code would fail the replicator's statement. |
+| A flat-row column is renamed or dropped, and one SQL place is missed | The migration succeeds. Every sync then fails on the missing column; the trigger catches that, so writers are not failed, and every changed eagle goes to the queue as `sync_failed` and stays there. Boards stop changing. You see it as a queue that only grows and warnings in the database log, not as an error. The places: the table, `board.changed_fields`, `board.sync_eagle_rows`, the indexes of `0006` that name the column, and the views. There is no skill for this change. |
+| The API service meets a name in `changed_fields` it does not know | It matches no query, so nothing is fetched for that column. This is what makes adding a column safe before the service knows it, and what makes a renamed column silent. |
+| The text of a change-log key, or a `kind` or `impact` number, is changed | Rows in the old form stay in the log for the retention, and a service that polls reads them. Both forms must be understood until the old rows are gone. |
+| An existing migration file is edited | A database that already applied it never gets the change, and a new database gets a different schema from the old ones. `check-migrations.mjs` finds it when someone runs it. |
+
+## 5. The API service's design
+
+| Change | What happens |
+|---|---|
+| A statement reads a flat-row column that its dependencies do not declare | A change to that column alone does not fetch the query again. The board stays old with no error. `npm run typecheck` catches it for the board, count and search statements. |
+| A statement reads a table other than `board.eagle_row` | Changes to that table are matched to the query only if a trigger logs them with a key the query listens to. Otherwise the result goes stale silently. This is why a live subscription on another table is a design task (`add-graphql-operation`, step 0). |
+| The normal form of a query changes | Queries that were equal may stop sharing, which costs fetches, or queries that differ may start sharing a result, which is wrong. Both are silent. |
+| Reading the change log by `sequence` in place of `transaction_id` | Rows become visible in commit order, not in insert order. A transaction that commits late would have a lower sequence than rows already read, and its changes would be skipped. |
+| Fetching in parallel when a query is marked out of date during a fetch | An older result could arrive after a newer one and be sent last. Today the query fetches once more after the running fetch ends. |
+| Polling in place of notifications | Not a free choice: `LISTEN` does not work on a replica. Moving the service to the primary would allow it and would put the read load there. |
+| Sending only the difference between two results | Not built. The whole result is compared and sent again. `docs/04-board-api-service.md` 5.3. |
+| The order of shutdown steps | The shutdown signal must come first: it cancels running reads and ends the poll loop. The pools close last, after the loops have ended, or a running read fails on a closed pool. |
+| `characterType` gets a default, or SQL starts to read it | It is part of the shared-query key and of no SQL today. `docs/decisions/003-...` says what was decided and why not to change it alone. |
+
+## 6. Names that other systems read
+
+| Name | Read by | If it changes |
+|---|---|---|
+| Metric names and labels | Dashboards and alerts, in the actual repo | They stop matching, silently. |
+| The `kind` label values (`board`, `count`, `filter_options`, `eagle_search`) | The same | The same. A new kind adds a label value. |
+| The check names of the verify | `/health` readers and the `check` label | The same. |
+| GraphQL operation, field and enum names | Every client, and saved boards that hold filter and option values | A client that sends the old name is refused. |
+| `/liveness`, `/readiness`, `/health`, `/metrics`, `/graphql` | The platform's probes and scrapers | Probes fail and the pod is restarted or taken out. |
+| Environment variable names | The deployment | The service does not start: the configuration is validated at start. |
+
+## 7. Not covered here
+
+- What a change costs in time or memory under production load. Nothing was measured.
+- The real client, the real logger, metrics and authentication of the actual repo.
+- Changes to the stand-in packages `packages/client` and `packages/web`.

@@ -32,6 +32,7 @@ These come before everything else in this file.
 | `docs/07-development.md` | How to build, run and test. It has three lines to fill, on the databases and the load test. |
 | `docs/08-not-built.md` | What the Board does not do. Check each item: something listed as not built may exist in the actual repo. |
 | `docs/09-operations.md` | What to watch and where to look when a board is wrong. Its section 7 is a list of things only the actual repo knows. |
+| `docs/10-change-impact.md` | What happens when a thing is changed. Every row names a constant, a file or a function: check each one, and check each stated effect against the actual code. Its section 6 names metrics and endpoints that differ in the actual repo. |
 | `docs/decisions/001-...`, `002-...`, `003-...` | Three decision records. |
 | `.opencode/skills/add-board-filter` | Skill, with `scripts/check-board-filters.mjs`. |
 | `.opencode/skills/add-flat-row-column` | Skill. |
@@ -84,7 +85,7 @@ skill from the first line to the last. For **every statement of fact**, find it 
 | Kind | Example | How to check |
 |---|---|---|
 | A thing exists | a file, a function, a class, a table, a column, a constant | Open it. |
-| A number | 57 triggers, 250 ms, a limit of 200, 500 at a time, 3 connections, 1 day | Find the constant or the SQL that holds it. For a count, count. |
+| A number | 57 triggers, 250 ms, a limit of 200, 500 at a time, 3 connections, 3 hours | Find the constant or the SQL that holds it. For a count, count. |
 | A list | the filters, the group and sort options, the operations, the source tables, the checks of the verify | Compare item by item, both ways. |
 | An order | the start order of the database service, the steps of the migration runner, the three steps of a trigger | Read the code in that order. |
 | A dependency | "this folder does not import that one", "only this function writes the table" | Search for a counter-example. |
@@ -156,6 +157,22 @@ leave the mark and report it.
 
 The four notes are at the top of `01`, `03`, `07` and `09`. Remove a note when no marked line is left in its document.
 
+## 5a. The questions the documents cannot answer: `docs/TO-ANSWER.md`
+
+This file lists what the documents do not know yet. Working through it is part of this task, after the
+verification of section 4.
+
+- Read its rules first. They are binding: **a full answer or none.**
+- For each entry, do what it names: **test it, or ask the owner.** There is no third way. Reading code and
+  concluding is not a test. If you cannot run the test (no disposable database, no permission), **STOP** and
+  ask the owner; do not write the answer you expect.
+- A test that touches a database runs only on a database the owner named for it. Never choose one yourself.
+- Write each full answer into the document the entry names, then delete the entry.
+- If a full answer contradicts a sentence in a document, the document is wrong: correct it and list it in
+  the report.
+- Entries you could not close stay in the file, each with what you tried. When the file is empty, delete it
+  and the lines that point to it.
+
 ## 6. The skills
 
 A skill is followed step by step by an agent that will not question it. A wrong path in a skill is worse than
@@ -226,6 +243,8 @@ Hand back one report, in this order. An empty section is written as "none", not 
 5. **The six checks of section 4.3,** each with its result.
 6. **Lines filled** (5.1), and lines still marked "To fill".
 7. **Every "Reason to confirm with the owner" still open,** by document and section.
+8. **`docs/TO-ANSWER.md`:** each entry closed, with how (the test and its result, or the owner's answer and
+   its date) and where the answer was written; each entry still open, with what you tried.
 8. **The check scripts:** for each, that it passes here, and each planted mistake with whether it was caught.
 9. **The output of the commands of section 7.**
 10. **Anything else you noticed** that a reader of these documents should know.

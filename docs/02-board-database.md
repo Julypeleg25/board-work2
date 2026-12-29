@@ -227,7 +227,7 @@ decide, without a query, which of its open queries the change can affect.
 | `impact` | Bit flags: `1` board queries, `2` the entity stream, `4` filter options. |
 | `source_table` | The table, for kind `2`. |
 
-Rows older than one day are deleted by `board.delete_expired_change_log_rows`, called hourly by the database
+Rows older than three hours are deleted by `board.delete_expired_change_log_rows`, called hourly by the database
 service.
 
 How the service uses these columns is in `04-board-api-service.md`, sections 3 and 4.
@@ -245,6 +245,11 @@ The database service calls `board.sync_queued_eagles(500)` every second. One cal
    seconds for each failed attempt, 5 minutes at most (`board.queue_retry_delay`).
 
 Rows are taken with `FOR UPDATE SKIP LOCKED`, so two callers at once take different rows and neither waits.
+
+A queue row holds `eagle_id`, `queue_reason`, `created_at`, `updated_at` and `failed_attempts`. The table has
+no rule of one row for each eagle: an eagle changed by two large statements is in it twice, and both rows are
+removed by one sync. A row is removed when its sync succeeds, also when the eagle no longer exists: the sync
+then deletes the flat row, logs the delete with the keys the row had, and the queue row goes.
 
 For each eagle it syncs, the drain also logs an entity-data change. **Reason to confirm with the owner.** The
 writer's reading: an eagle can be in the queue because its entity-data change could not be logged

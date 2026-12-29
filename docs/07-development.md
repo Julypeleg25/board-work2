@@ -122,6 +122,7 @@ Build it, then run `node packages/eagles-db/dist/main.js` with one of its two co
 | `HERD_EAGLES_DB_PRIMARY_URL_DRL` | The primary database of the reality `drl`. | optional |
 | `HERD_EAGLES_DB_PRIMARY_URL_SIM` | The primary database of the reality `sim`. | optional |
 | `HERD_EAGLES_DB_PORT` | The port of `/health` and `/metrics`. | 3001 |
+| `HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS` | Whole hours a change-log row is kept before the cleanup deletes it. At least 1. | 3 |
 
 At least one of the three addresses must be set. A reality without an address is skipped.
 

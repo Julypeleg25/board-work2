@@ -92,8 +92,15 @@ So each log row also stores the id of the transaction that wrote it (`transactio
 
 Both statements run in one read-only, repeatable-read transaction, so they see the same moment.
 
+Nothing is missed because the range starts at the oldest transaction that was open at the previous poll:
+every transaction that had not yet committed then has that id or a later one, so its rows are in the range
+whenever it commits.
+
 The price is that rows are read more than once while an old transaction stays open. The set of remembered
-sequences holds only the rows of the last poll, so it does not grow.
+sequences holds the rows of the last poll only; but while one transaction stays open, every poll reads all
+rows since it began, so the read and the set grow until it ends.
+
+A poll waits 250 ms after the previous one **ended**. Polls never overlap.
 
 ### 3.3 Its own connection
 
@@ -107,6 +114,12 @@ A failed poll is logged and retried after one second. While polling is down, `ge
 is false and **no shared query fetches**: a result fetched now could not be kept current. The cursor is kept,
 so the first successful poll delivers everything that was missed, and then the waiting queries resume
 (`onPollingAvailable`).
+
+This catch-up is from the change log, not by fetching everything again. When polling returns, a query
+fetches only if it was already out of date or one of the missed rows affects it. A row that the cleanup
+deleted during the gap is therefore a lost change; the retention must be longer than any gap
+(`docs/10-change-impact.md` 2.1). A fetch that fails while polling is down is not retried on a timer: it
+waits for polling to return.
 
 ### 3.5 The monitor does not know who listens
 
@@ -205,9 +218,23 @@ rules:
 | One fetch at a time. | A change that arrives during a fetch only sets the out-of-date flag. When the fetch ends, the query fetches once more. A hundred changes during one fetch cause one more fetch, not a hundred. |
 | The flag is cleared when a fetch **starts**. | So a change that arrives during the fetch is not lost: it sets the flag again. |
 | A new result is compared with the last one (`deepEqual`). An equal result is not sent. | Many changes that pass the match in section 4 still do not change the result. |
-| A failed fetch is retried after one second and keeps the query out of date. | The listeners keep the last good result meanwhile. |
+| A failed fetch is retried after one second and keeps the query out of date. | The listeners keep the last good result meanwhile. The one second is the same constant as the poll's retry and the version fetcher's (`FAILED_FETCH_RETRY_DELAY_MS`). |
+| A fetch reads in one read-only, repeatable-read transaction. | The result is one moment of the database. A change committed after the fetch began may be missing from it, which is why a query marked out of date during a fetch fetches once more. |
 | No fetch while change polling is down. | See 3.4. |
-| When the last listener leaves, the query disposes itself: it cancels a running fetch, unregisters from the notifier, and removes itself from the registry. | A query nobody watches costs nothing. |
+| When the last listener leaves, the query disposes itself: it cancels a running fetch, unregisters from the notifier, and removes itself from the registry. The cancelled fetch is neither logged as a failure nor retried. | A query nobody watches costs nothing. |
+
+**Why a running fetch is not cancelled when a change arrives** (owner, 2026-12-29). Cancelling would have two
+gains: the client would not be sent a result that may already miss the change, so it would build the board
+once and not twice, and the database would not finish a query whose result is about to be replaced. The
+service still does not cancel, for two reasons:
+
+- **A busy board would freeze.** If changes arrive faster than the query finishes, every attempt is cancelled
+  before it ends and the client gets nothing until the changes stop. With a query of 800 ms and a change every
+  300 ms, cancelling sends no result at all; not cancelling sends one every 800 ms.
+- **The result that is sent is only slightly old.** It was correct when its fetch began, and the newer one
+  follows right after.
+
+The price is the client's work of building a board twice, which counts where the client is slow to draw.
 
 A shared query registers itself with the notifier and unregisters itself. The registry never touches the
 notifier's maps for it.
@@ -465,7 +492,10 @@ stand-in repository that function returns the text unchanged.
 | `GET /liveness` | Always 200. |
 | `GET /readiness` | 200 while change polling works: the last poll succeeded and the service is not shutting down. Otherwise 503. |
 
-While polling is down no shared query fetches (3.4), so a subscription would get no result. The answer is
+While polling is down no shared query fetches (3.4), so a subscription to a query that is not running yet
+would get no result. A subscriber that joins a query which already has a result still gets that result at
+once (5.1); it is the last one fetched before polling failed. Between start and the first successful poll the
+answer is 503. A database with no `board` schema fails every poll, so the answer stays 503. The answer is
 the same state the metric `eagles_bff_database_change_polling_available` shows
 (`getIsChangePollingAvailable`). It turns 503 on the first failed poll and 200 again on the next success.
 

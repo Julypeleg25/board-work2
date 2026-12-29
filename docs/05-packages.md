@@ -109,8 +109,9 @@ The values must match the enums in the service's `schema.graphql`. `npm run type
 A group has two counts: `eagleCount`, the eagles of the group that are in this result, and `fullEagleCount`,
 the eagles of the group before the result limit.
 
-**Why this shape.** It matches the original service, which the client is built against. It was not chosen
-anew here. A different shape may be looked into later if it proves better.
+**Why this shape.** It matches the original service, which the client is built against. The client is the
+only thing that depends on it (owner, 2026-12-29). It was not chosen anew here, and it may be changed together
+with the client if another shape proves better.
 
 ### 2.6 `BoardCountQuery` is a part of `BoardQuery`
 

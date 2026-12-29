@@ -76,7 +76,7 @@ The flat table is `board.eagle_row`: one row for each eagle with every join alre
 6. **The queue is drained.** Every second the service calls `board.sync_queued_eagles(500)`, which syncs the
    queued eagles the same way step 3 does. A queued eagle that keeps failing is retried less and less often,
    up to once in five minutes.
-7. **The change log is trimmed.** Every hour the service deletes change-log rows older than one day.
+7. **The change log is trimmed.** Every hour the service deletes change-log rows older than three hours (a setting).
 
 ### In the API service
 
@@ -177,4 +177,8 @@ Details: `03-eagles-db.md`.
 6. `07-development.md`: how to build, run and test.
 7. `08-not-built.md`: what the Board does not do.
 8. `09-operations.md`: what to watch, and where to look when a board is wrong.
-9. `decisions/`: single decisions that cut across the documents above.
+9. `10-change-impact.md`: before a change, what reads the thing you change and what happens if the rest
+   does not follow.
+10. `TO-ANSWER.md`: what these documents cannot answer yet. Temporary: each entry is answered by a test or
+    by the owner, written into the right document, and removed.
+11. `decisions/`: single decisions that cut across the documents above.

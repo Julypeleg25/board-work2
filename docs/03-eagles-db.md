@@ -79,7 +79,7 @@ jobs.
 
 1. **Load the configuration.** An invalid one ends the process before anything is touched.
 2. **Start the HTTP server.** `/health` answers 503 from this moment, because every reality starts with one
-   failed check, `NOT_VERIFIED_CHECK`. The pod is alive and visibly not ready while the migrations run.
+   failed check, `NOT_VERIFIED_CHECK` (shown as `the database was verified`, not passed). The pod is alive and visibly not ready while the migrations run.
 3. **Migrate every reality, one after another** (`migrateRealities`).
 4. **Register the shutdown signals** (`SIGTERM`, `SIGINT`). They are registered only now: a signal during the
    migrations ends the process at once, and the open migration transaction rolls back.
@@ -240,7 +240,7 @@ table. A row that keeps failing does not get retried every second: the database 
 each failed attempt.
 
 **Why one hour for the cleanup.** **Reason to confirm with the owner.** The writer's reading: the function
-deletes rows older than a day, so running it more often removes nothing more.
+deletes rows older than the retention, three hours unless set otherwise, so running it more often removes nothing more.
 
 **Not chosen:** waking the drain with `LISTEN`/`NOTIFY` from the queue insert. It removes the wait, but adds a
 notification to the writers' transactions and needs a connection that only listens.
@@ -349,6 +349,7 @@ the list of realities with their addresses, and the port.
 |---|---|---|
 | `HERD_EAGLES_DB_PRIMARY_URL_OPR`, `_DRL`, `_SIM` | The primary database of a reality. | none; at least one is required |
 | `HERD_EAGLES_DB_PORT` | The port of `/health` and `/metrics`. | 3001 |
+| `HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS` | Whole hours a change-log row is kept before the cleanup deletes it. At least 1. | 3 |
 
 An invalid value, or no address at all, throws one error that lists every problem. The rest of the code
 receives the typed value and never reads the environment.
@@ -403,8 +404,8 @@ Where the code does not follow these today:
 
 ## 12. Changing this code
 
-- **A new maintenance job:** add a `MaintenanceJob` to `maintenance.constants.ts` and to `MAINTENANCE_JOBS`.
-  Its statement must take the row limit as its one parameter and return a column named `handled_rows`. The
+- **A new maintenance job:** add a `MaintenanceJob` to `maintenance.constants.ts` and to the list in `runMaintenanceJobs`. A job whose statement takes more than the row limit lists the rest in `parametersAfterRowLimit`, as `getChangeLogCleanupJob` does.
+  Its statement must take the row limit as its first parameter and return a column named `handled_rows`. The
   loop, the metrics and the shutdown need no change. A third job makes four loops for each reality against
   three connections (`MAX_CONNECTIONS`), so a loop can then wait for a connection.
 - **A new check:** add its name to `VERIFY_CHECK_NAME` and its entry to the list in `fetchVerifyResult`.
