@@ -20,6 +20,7 @@ interface FetchedEntityVersions {
 const createFetcher = () => {
   const pendingFetches: PendingVersionFetch[] = [];
   const state = { isChangePollingAvailable: true };
+  const unwatchedEntityIds = new Set<string>();
   const fetchedVersions: FetchedEntityVersions[] = [];
   const onEntityVersionsFetched = vi.fn(
     (versionByEntityId: ReadonlyMap<string, string>, entityIds: readonly string[]) => {
@@ -45,9 +46,13 @@ const createFetcher = () => {
     },
     databaseChangeMonitor: { getIsChangePollingAvailable: () => state.isChangePollingAvailable },
   } as unknown as EntityVersionFetchDependencies;
-  const versionFetcher = new EntityVersionFetcher(dependencies, onEntityVersionsFetched);
+  const versionFetcher = new EntityVersionFetcher(
+    dependencies,
+    onEntityVersionsFetched,
+    (entityId) => !unwatchedEntityIds.has(entityId),
+  );
 
-  return { versionFetcher, pendingFetches, fetchedVersions, state };
+  return { versionFetcher, pendingFetches, fetchedVersions, state, unwatchedEntityIds };
 };
 
 describe('EntityVersionFetcher', () => {
@@ -126,6 +131,31 @@ describe('EntityVersionFetcher', () => {
     expect(pendingFetches).toHaveLength(2);
     expect([...pendingFetches[1].entityIds].sort()).toEqual(['101', '102']);
     expect(fetchedVersions).toEqual([]);
+  });
+
+  it('retries a failed fetch only for the entities that are still watched', async () => {
+    const { versionFetcher, pendingFetches, unwatchedEntityIds } = createFetcher();
+    versionFetcher.requestEntityVersions(['101', '102']);
+    unwatchedEntityIds.add('101');
+
+    pendingFetches[0].reject(new Error('connection lost'));
+    await flushPromises();
+    vi.advanceTimersByTime(FAILED_FETCH_RETRY_DELAY_MS);
+
+    expect(pendingFetches).toHaveLength(2);
+    expect(pendingFetches[1].entityIds).toEqual(['102']);
+  });
+
+  it('does not retry a failed fetch when none of its entities is still watched', async () => {
+    const { versionFetcher, pendingFetches, unwatchedEntityIds } = createFetcher();
+    versionFetcher.requestEntityVersions(['101']);
+    unwatchedEntityIds.add('101');
+
+    pendingFetches[0].reject(new Error('connection lost'));
+    await flushPromises();
+    vi.advanceTimersByTime(FAILED_FETCH_RETRY_DELAY_MS);
+
+    expect(pendingFetches).toHaveLength(1);
   });
 
   it('holds a fetch that failed while change polling is unavailable and fetches it again when resumed', async () => {

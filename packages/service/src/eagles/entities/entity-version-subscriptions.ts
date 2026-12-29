@@ -26,6 +26,7 @@ export class EntityVersionSubscriptions {
       { databaseQueryFetcher, databaseChangeMonitor },
       (fetchedVersionByEntityId, fetchedEntityIds) =>
         this.sendChangedEntityVersionsToSubscribers(fetchedVersionByEntityId, fetchedEntityIds),
+      (entityId) => this.subscribersByEntityId.has(entityId),
     );
   }
 

@@ -2,7 +2,11 @@ import { Logger } from '@nestjs/common';
 import { getErrorInfo } from '../../common/logging/error-info.utils';
 import { FAILED_FETCH_RETRY_DELAY_MS } from '../../common/fetch-retry.constants';
 import { fetchEagleVersions } from './eagle-entity.queries';
-import type { EntityVersionFetchDependencies, EntityVersionsListener } from './entity-version-fetcher.types';
+import type {
+  EntityVersionFetchDependencies,
+  EntityVersionsListener,
+  EntityWatchedGetter,
+} from './entity-version-fetcher.types';
 
 const logger = new Logger('EntityVersionFetcher');
 
@@ -14,6 +18,7 @@ export class EntityVersionFetcher {
   constructor(
     private readonly dependencies: EntityVersionFetchDependencies,
     private readonly onEntityVersionsFetched: EntityVersionsListener,
+    private readonly getIsEntityWatched: EntityWatchedGetter,
   ) {}
 
   requestEntityVersions(entityIds: Iterable<string>): void {
@@ -68,7 +73,9 @@ export class EntityVersionFetcher {
   }
 
   private onEntityVersionFetchFailed(error: unknown, entityIds: readonly string[]): void {
-    for (const entityId of entityIds) this.queuedEntityIds.add(entityId);
+    for (const entityId of entityIds) {
+      if (this.getIsEntityWatched(entityId)) this.queuedEntityIds.add(entityId);
+    }
 
     if (!this.dependencies.databaseChangeMonitor.getIsChangePollingAvailable()) return;
     if (this.queuedEntityIds.size) this.retryFailedFetchAfterDelay();

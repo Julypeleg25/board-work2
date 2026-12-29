@@ -10,3 +10,5 @@ export type EntityVersionsListener = (
   fetchedVersionByEntityId: ReadonlyMap<string, string>,
   fetchedEntityIds: readonly string[],
 ) => void;
+
+export type EntityWatchedGetter = (entityId: string) => boolean;
