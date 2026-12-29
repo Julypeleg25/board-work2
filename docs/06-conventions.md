@@ -162,7 +162,7 @@ A class is used where NestJS injects it, or where an object holds state over tim
 
 ## 4. Errors and input
 
-- **An input with rules of its own is parsed by a zod schema** through `parseGraphQLInput`. Four operations
+- **An input with rules of its own is parsed by a zod schema** through `parseGraphQLInput`. Five operations
   have none, because the GraphQL schema already says all there is to check
   (`docs/04-board-api-service.md` 7.5). A failed parse becomes
   a `GraphQLError` with the code `BAD_USER_INPUT` and the path of each problem.

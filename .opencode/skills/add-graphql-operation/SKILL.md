@@ -11,7 +11,7 @@ bound to it by name. There are two shapes of operation this skill covers:
 | Shape | Answers | Example to copy |
 |---|---|---|
 | **A. A query answered once** | when asked | `bankEagleIds` in `eagle-lookup.resolver.ts` |
-| **B. A live subscription** | on subscribe, and again whenever its result changes | `searchEagleIds`: the commit "Add the searchEagleIds subscription" shows most files it touched. That commit also holds unrelated changes, and it lacks the metadata check of step B8, which came later. Follow the steps here, not the commit. |
+| **B. A live subscription** | first after subscribing, and again whenever its result changes | `searchEagleIds`: the commit "Add the searchEagleIds subscription" shows most files it touched. That commit also holds unrelated changes, and it lacks the metadata check of step B8, which came later. Follow the steps here, not the commit. |
 
 Read first: `docs/04-board-api-service.md` sections 4, 5 and 7. Shape B cannot be done correctly without
 section 4 (how a change is matched to a query).
@@ -63,10 +63,15 @@ description in quotes above the field when what it returns for a missing or empt
 
 ### A2. The input: `packages/service/src/api/graphql/graphql-input.schemas.ts` and `graphql-input.types.ts`
 
-Add a zod schema for the input and, in the types file, the two types derived from it: what arrives
-(`z.input`) and what the code uses (`z.output`). Build it from the schemas of `@herd/models` where one exists,
-as `eagleBankInputSchema` does. Every input goes through `parseGraphQLInput`; an input that fails becomes a
-`BAD_USER_INPUT` error with the path of each problem.
+**Does the input need a zod schema?** Only when it has a rule, a default or a conversion that the GraphQL
+schema of step A1 cannot express. `bankEagleIds` has none: its input type is written in the types file from
+the types of `@herd/models` (`EagleBankInput`), and its resolver uses the input as it arrives. Do the same,
+and skip the `parseGraphQLInput` line in A4, when GraphQL already checks everything.
+
+Otherwise add a zod schema and, in the types file, the two types derived from it: what arrives (`z.input`)
+and what the code uses (`z.output`). Build it from the schemas of `@herd/models` where one exists, as
+`eagleCodeSearchInputSchema` does with `characterTypeSchema`. Such an input goes through `parseGraphQLInput`;
+an input that fails becomes a `BAD_USER_INPUT` error with the path of each problem.
 
 ### A3. The SQL: a `.queries.ts` file in the domain folder
 
@@ -92,7 +97,7 @@ async fetchSomething(@Args('input') queryInput: SomethingInput): Promise<Result>
 
 - The first argument of `fetchQueryResult` is the name the fetch duration is measured under. Use
   lower-case words with underscores.
-- The resolver holds no logic: it parses, calls, and returns.
+- The resolver holds no logic: it parses (when the input has a zod schema), calls, and returns.
 - **A new resolver class must be added to `providers` in `packages/service/src/app/eagles.module.ts`.**
   No compiler or unit test fails if it is not, and its operations do not work. The check of the last step
   finds a class that the module file does not name; it does not tell an import apart from an entry in

@@ -346,7 +346,7 @@ There is one `EntityVersionFetcher` for the whole service. It has a set of eagle
 |---|---|
 | One fetch at a time. | Ids requested during a fetch wait in the set and all go into the next fetch. Many requests become one SQL query, and an id requested twice is fetched once. |
 | A failed fetch puts back the ids that are still watched, and is retried after one second. | No request for a watched eagle is lost, and nothing is fetched again for an eagle nobody watches. |
-| No fetch while change polling is down. | As in 3.4: a version fetched now could not be kept current. The waiting ids are fetched when polling is back (`resumePendingFetch`). |
+| No fetch while change polling is down. | As in 3.4: a version fetched now could not be kept current. The waiting ids are fetched when polling is back (`fetchIfRequired`, called by `resumePendingFetches`). |
 | An eagle that stops being watched while it waits for its first fetch is still fetched once. | Nothing removes an id from the waiting set. Its result finds no subscriber and is dropped. |
 
 It fetches versions only, with one query for all the ids, through `DatabaseQueryFetcher` on the read pool.
@@ -440,14 +440,15 @@ input schemas from them and adds what only the API needs:
 
 - A missing `filters` becomes an empty object, and a missing `sort` becomes `EAGLE_ID` ascending
   (`DEFAULT_SORT`). After parsing, a `BoardQuery` always has both.
-- `eagleBankInputSchema` picks the six id lists `bankEagleIds` accepts, checks `characterType`, and drops it.
 - `eagleCodeSearchInputSchema` turns a search input into a board count query (see 7.8).
 
 So a resolver's input type is the schema's **input** type and what it passes on is the schema's **output**
 type (`graphql-input.types.ts`). Nothing below the resolver sees an unvalidated value.
 
-`eaglesByIds`, `eaglePlanningNames`, `entityVersionChanges` and `updateEntityVersionSubscriptions` have no zod
-schema. Their arguments are checked by GraphQL only.
+`bankEagleIds`, `eaglesByIds`, `eaglePlanningNames`, `entityVersionChanges` and
+`updateEntityVersionSubscriptions` have no zod schema. Their arguments are checked by GraphQL only: the
+GraphQL schema already says all there is to check. The resolver of `bankEagleIds` takes `characterType` out
+of its input by destructuring and passes the six id lists on.
 
 ### 7.6 How a subscription resolver works
 
