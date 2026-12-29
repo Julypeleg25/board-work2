@@ -73,7 +73,7 @@ input EagleBankInput {
   wolfIds: [String!]
 }
 
-"A missing or empty text matches every eagle of eagleIds. A missing or empty eagleIds matches no eagle."
+"A missing or empty eagleIds matches no eagle."
 input EagleCodeSearchInput {
   characterType: CharacterType!
   eagleIds: [String!]

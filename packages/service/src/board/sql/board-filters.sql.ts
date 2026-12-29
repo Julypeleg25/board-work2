@@ -68,13 +68,13 @@ const buildNullableFilterCondition = (
   parameters: SqlParameterBinder,
 ): string => {
   const column = `eagle_row.${field}`;
-  const includesNull = filterValues.includes(null);
+  const isNullIncluded = filterValues.includes(null);
 
-  if (includesNull && filterValues.length === 1) return `${column} IS NULL`;
+  if (isNullIncluded && filterValues.length === 1) return `${column} IS NULL`;
 
   const valueCondition = `${column} = ANY(${parameters.bind(filterValues)}::text[])`;
 
-  return includesNull ? `(${valueCondition} OR ${column} IS NULL)` : valueCondition;
+  return isNullIncluded ? `(${valueCondition} OR ${column} IS NULL)` : valueCondition;
 };
 
 export const buildFilterConditions = (filters: BoardFilters, parameters: SqlParameterBinder): string[] => {

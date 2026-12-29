@@ -1840,3 +1840,39 @@ npm ls @apollo/server
 **If it shows version 4 marked "invalid", as here:** the service runs an end-of-life Apollo Server there too.
 The usual ways out are a newer `@nestjs/apollo` that no longer pulls in the playground package, or an
 `overrides` entry in the root `package.json`; the team that owns the actual repo decides.
+
+## 46. Board behaviours to confirm against the original
+
+Asked 2026-12-29, after a full review of the service. Who can answer: someone who knows the original board's
+behaviour, or who can read the original server's query code.
+
+Each row is what the service does today, read from the code. None of it is known to be wrong. The question for
+every row is the same: **does the original do this too?** A "no" is a visible difference on the board.
+
+| # | What the service does today | Where |
+|---|---|---|
+| a | `isTimeCritical` is applied only when at least one of 17 other filters is set. Alone, it filters nothing. The 17 do not include `approvalA/B/C`, `method`, `coordinationStatus`, `huntStatus`, `polygons`, `onlyExistingSites`, `mooseCodes`, `hasPartner`, `wolfFilter`, `hawkFilter`, `boarFilter`, so with only those set it is also ignored. | `isTimeCriticalFilterActive`, `packages/utils/src/board-filters/board-filters.utils.ts` |
+| b | The selection is (fox OR owl OR boar OR wolf OR hawk, presets included) AND `eagleIds` AND `elephantIds` AND `campaignId`. The last three narrow the board; they never add eagles. | `buildEagleSelectionConditions`, `eagle-selection.sql.ts` |
+| c | A selection that holds only `campaignId` shows an empty board. | `hasSelectedIds`, `eagle-selection.utils.ts` |
+| d | A preset that expands to nothing (deleted, or empty) empties the whole board, also when other ids are selected. | `eagle-selection.sql.ts` |
+| e | Eagles without a moose are hidden on the board, in the count and in the search, but not in filter options and not in `bankEagleIds`. Filter options can offer a value that gives zero rows. | `board-query.sql.ts`, `filter-options.sql.ts`, `bank-eagle-ids.queries.ts` |
+| f | "Has a moose" means the eagle has a moose id. An eagle that points at a moose row that does not exist is shown, unless `onlyExistingSites` is set. | `board-query.sql.ts` |
+| g | Groups are ordered by byte order, ascending always: uppercase before lowercase, and `sort.direction` does not affect groups. The group of eagles with no value is placed where the word "null" would sort. Grove rank groups order as text: 1, 10, 2. | `board-query.sql.ts`, `board-grouping.sql.ts` |
+| h | Grouping by wolf, hawk, hornet or elephant makes one group per combination: an eagle with wolves A and B is in the group "A, B", not in A and in B. Two wolves with the same name become one group. | `board-grouping.sql.ts` |
+| i | Grouping by boar with both `boarIds` and a preset selected: eagles that came in through the preset's boars fall in the "no value" group, because the grouping looks at `boarIds` only. With the preset alone they get their boar's group. | `board-grouping.sql.ts`, `query-dependencies.utils.ts` |
+| j | Text filters (`remark`, `clan`, `mooseCodes`, the search) are case-sensitive. | `board-filters.sql.ts` |
+| k | Filters such as `fang`, `tangle`, `otterId`, `groveRankOptions` cannot ask for "no value". Only `approvalA/B/C`, `method`, `coordinationStatus` and `huntStatus` accept a null in the list for that. | `board-filters.sql.ts` |
+| l | `isPrevented` compares the stored text with exactly `true` and `false`. Any other stored text matches no state. The "empty" state leaves out eagles whose moose row is missing. | `board-filters.sql.ts` |
+| m | Filter options for wolves, hawks and boars list the selected ones (wolves: also the wolves of selected hawks), not the ones present on the board. A selection by fox only gets three empty lists. Options ignore the active filters. | `filter-options.sql.ts` |
+| n | `bankEagleIds` and `eaglesByIds` return their rows in no defined order. `eaglesByIds` leaves out ids that do not exist, without saying so. | `bank-eagle-ids.queries.ts`, `eagle-entity.queries.ts` |
+| o | The API declares `pelt`, `reducedEntity` and `wolfNames` entries as never empty. One source row with an empty value there fails the whole request. | `schema.graphql`, `eagle-entity.queries.ts` |
+| p | Every board and count event carries the `boardId` the client sent. The service does nothing else with it. | `board.resolver.ts` |
+
+**The questions that are not about the original:**
+
+1. Does the real client send an explicit `null` for a selection or filter field it does not use (for example
+   `owlIds: null`)? The API schema allows it, but the service refuses the request as invalid input. Only
+   `filters`, `sort`, `eagleIds` and `text` may be null today. If the client sends nulls, the fix is to accept
+   them in the two input schemas.
+2. Is `NODE_ENV=production` set where the service runs? Without it the GraphQL playground page is served and
+   the API describes itself to anyone who asks (introspection).
