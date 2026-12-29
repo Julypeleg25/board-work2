@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { migrateDatabase } from '@herd/eagles-db';
 import { Knex } from 'knex';
 import { createDatabasePool } from '../../src/database/database-pool.factory';
@@ -13,30 +13,9 @@ interface InstallSequence {
   source: string[];
 }
 
-const findRepositoryRoot = (start: string): string => {
-  let directory = start;
-
-  while (true) {
-    const manifest = join(directory, 'package.json');
-
-    if (existsSync(manifest) && JSON.parse(readFileSync(manifest, 'utf8')).name === 'herd-board') {
-      if (!existsSync(join(directory, 'db/install-sequence.json'))) {
-        throw new Error('Herd SQL installation sequence missing from this repository');
-      }
-
-      return directory;
-    }
-
-    const parent = dirname(directory);
-    if (parent === directory) throw new Error('Herd SQL installation sequence not found');
-
-    directory = parent;
-  }
-};
-
 export const TEST_DATABASE_URL = process.env.HERD_PG_URL ?? 'postgres://postgres@127.0.0.1:55433/postgres';
 
-export const REPOSITORY_ROOT = findRepositoryRoot(__dirname);
+export const REPOSITORY_ROOT = join(__dirname, '../../../..');
 
 export const ID = {
   e1: '101',

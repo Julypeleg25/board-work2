@@ -1,12 +1,12 @@
 export interface MaintenanceJob {
   readonly name: string;
   readonly statement: string;
-  readonly batchRows: number;
+  readonly rowLimit: number;
   readonly intervalMs: number;
 }
 
-export interface HandledRows {
+export interface HandledRowsRow {
   readonly handled_rows: string;
 }
 
-export type RunBatch = () => Promise<number>;
+export type RunJobOnce = () => Promise<number>;

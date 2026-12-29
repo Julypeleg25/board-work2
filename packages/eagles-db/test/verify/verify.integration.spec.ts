@@ -2,7 +2,7 @@ import type { Knex } from 'knex';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPrimaryDatabase } from '../../src/database/primary-database';
-import { getFailedChecks, startVerify, verifyDatabase } from '../../src/verify/verify';
+import { getFailedChecks, verifyDatabase, verifyUntilAborted } from '../../src/verify/verify';
 import type { VerifyResult } from '../../src/verify/verify.types';
 import {
   connectTestClient,
@@ -35,11 +35,12 @@ describe('verifyDatabase', () => {
   it('passes every check on a migrated database and reports an empty queue', async () => {
     expect(await verifyDatabase(database)).toEqual({
       checks: [
-        { name: 'board objects installed', passed: true, detail: '' },
+        { name: 'the verify ran', passed: true },
+        { name: 'board objects installed', passed: true },
         { name: TRIGGER_CHECK, passed: true, detail: '57 of 57 installed, 0 not always enabled' },
-        { name: 'no invalid index on the board or source tables', passed: true, detail: '' },
+        { name: 'no invalid index on the board or source tables', passed: true },
       ],
-      queue: { queuedRows: 0, failingRows: 0, oldestAgeSeconds: 0 },
+      syncQueue: { queuedRows: 0, failingRows: 0, oldestAgeSeconds: 0 },
     });
   });
 
@@ -84,7 +85,7 @@ describe('verifyDatabase', () => {
       'board objects installed',
       TRIGGER_CHECK,
     ]);
-    expect(result.queue).toBeUndefined();
+    expect(result.syncQueue).toBeUndefined();
   });
 
   it('reports the queued rows, the failing ones and the age of the oldest', async () => {
@@ -94,11 +95,11 @@ describe('verifyDatabase', () => {
               ('102', 'sync_failed', 3, clock_timestamp())`,
     );
 
-    const { queue } = await verifyDatabase(database);
+    const { syncQueue } = await verifyDatabase(database);
 
-    expect(queue).toMatchObject({ queuedRows: 2, failingRows: 1 });
-    expect(queue?.oldestAgeSeconds).toBeGreaterThanOrEqual(90);
-    expect(queue?.oldestAgeSeconds).toBeLessThan(120);
+    expect(syncQueue).toMatchObject({ queuedRows: 2, failingRows: 1 });
+    expect(syncQueue?.oldestAgeSeconds).toBeGreaterThanOrEqual(90);
+    expect(syncQueue?.oldestAgeSeconds).toBeLessThan(120);
   });
 
   it('reports a failed check, and does not throw, when the database cannot be reached', async () => {
@@ -113,10 +114,17 @@ describe('verifyDatabase', () => {
     }
   });
 
-  it('verifies again on its interval, reports each result and logs failed checks, until it is stopped', async () => {
+  it('verifies again on its interval, reports each result and logs failed checks, until it is aborted', async () => {
     const results: VerifyResult[] = [];
     const log = vi.fn();
-    const stop = startVerify(database, (result) => results.push(result), log, 20);
+    const abortController = new AbortController();
+    const finished = verifyUntilAborted(
+      database,
+      (result) => results.push(result),
+      log,
+      abortController.signal,
+      20,
+    );
 
     try {
       await waitUntil(async () => results.length >= 2);
@@ -133,7 +141,8 @@ describe('verifyDatabase', () => {
         ],
       });
     } finally {
-      await stop();
+      abortController.abort();
+      await finished;
     }
 
     const reportedResults = results.length;

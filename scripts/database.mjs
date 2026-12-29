@@ -73,7 +73,7 @@ export function migrateBoard() {
   if (!existsSync(root + runnerEntry)) throw new Error('eagles-db is not built: run npm run build:eagles-db');
   execFileSync(process.execPath, [runnerEntry, 'migrate'], {
     cwd: root,
-    env: { ...process.env, HERD_EAGLES_DB_PRIMARY_URL_0: `postgres://postgres@127.0.0.1:${port}/postgres` },
+    env: { ...process.env, HERD_EAGLES_DB_PRIMARY_URL_OPR: `postgres://postgres@127.0.0.1:${port}/postgres` },
     encoding: 'utf8',
     windowsHide: true,
     timeout: 120_000,

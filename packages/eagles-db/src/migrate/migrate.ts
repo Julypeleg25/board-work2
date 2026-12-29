@@ -1,46 +1,60 @@
 import type { Knex } from 'knex';
+import type { Client } from 'pg';
 import {
   BOARD_SCHEMA,
-  MIGRATION_LOCK_CLASS,
-  MIGRATION_LOCK_OBJECT,
+  MIGRATION_LOCK_GROUP,
+  MIGRATION_LOCK_ID,
   MIGRATION_TABLE,
   SQL_DIRECTORY,
 } from './migrate.constants';
-import type { LockConnection, MigrateResult } from './migrate.types';
+import type { MigrateResult } from './migrate.types';
 import { readSqlFiles } from './sql-files.utils';
 import { createSqlMigrationSource } from './sql-migration-source';
-import { runSqlFile } from './sql.utils';
+import { runSqlText } from './sql.utils';
 
 const TAKE_LOCK_SQL = 'SELECT pg_advisory_lock($1, $2)';
 const RELEASE_LOCK_SQL = 'SELECT pg_advisory_unlock($1, $2)';
+const MIGRATION_LOCK = [MIGRATION_LOCK_GROUP, MIGRATION_LOCK_ID];
+
+// Two migration runs on one database go one after the other: the second waits here for the first.
+const migrateUnderLock = async (
+  database: Knex,
+  migrate: () => Promise<MigrateResult>,
+): Promise<MigrateResult> => {
+  const lockConnection: Client = await database.client.acquireConnection();
+
+  try {
+    await lockConnection.query(TAKE_LOCK_SQL, MIGRATION_LOCK);
+
+    try {
+      return await migrate();
+    } finally {
+      await lockConnection.query(RELEASE_LOCK_SQL, MIGRATION_LOCK);
+    }
+  } finally {
+    await database.client.releaseConnection(lockConnection);
+  }
+};
 
 export const migrateDatabase = async (
   database: Knex,
   sqlDirectory = SQL_DIRECTORY,
 ): Promise<MigrateResult> => {
-  const files = readSqlFiles(sqlDirectory);
-  const config: Knex.MigratorConfig = {
-    migrationSource: createSqlMigrationSource(files.migrations),
+  const sqlFiles = readSqlFiles(sqlDirectory);
+  const migratorConfig: Knex.MigratorConfig = {
+    migrationSource: createSqlMigrationSource(sqlFiles.migrations),
     schemaName: BOARD_SCHEMA,
     tableName: MIGRATION_TABLE,
   };
-  const lock = [MIGRATION_LOCK_CLASS, MIGRATION_LOCK_OBJECT];
-  const lockConnection: LockConnection = await database.client.acquireConnection();
 
-  try {
-    await lockConnection.query(TAKE_LOCK_SQL, lock);
+  return migrateUnderLock(database, async () => {
+    await runSqlText(database, sqlFiles.bootstrap);
+    // Knex keeps its own lock row, which stays taken when a migration run is killed. The advisory lock already
+    // guarantees that no other run is active, so the row is always safe to free.
+    await database.migrate.forceFreeMigrationsLock(migratorConfig);
 
-    try {
-      await runSqlFile(database, files.bootstrap);
-      await database.migrate.forceFreeMigrationsLock(config);
+    const [, appliedMigrations]: [number, string[]] = await database.migrate.latest(migratorConfig);
 
-      const [, appliedMigrations]: [number, string[]] = await database.migrate.latest(config);
-
-      return { appliedMigrations, schemaVersion: files.migrations[files.migrations.length - 1].name };
-    } finally {
-      await lockConnection.query(RELEASE_LOCK_SQL, lock);
-    }
-  } finally {
-    await database.client.releaseConnection(lockConnection);
-  }
+    return { appliedMigrations, schemaVersion: sqlFiles.migrations[sqlFiles.migrations.length - 1].name };
+  });
 };

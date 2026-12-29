@@ -8,5 +8,6 @@ export const SQL_FILE_EXTENSION = '.sql';
 export const BOARD_SCHEMA = 'board';
 export const MIGRATION_TABLE = 'schema_migration';
 
-export const MIGRATION_LOCK_CLASS = 20_261_228;
-export const MIGRATION_LOCK_OBJECT = 1;
+// The two keys of the session advisory lock that a migration run holds: pg_advisory_lock(group, id).
+export const MIGRATION_LOCK_GROUP = 20_261_228;
+export const MIGRATION_LOCK_ID = 1;

@@ -2,7 +2,7 @@
   "name": "@herd/eagles-db",
   "version": "0.1.0",
   "private": true,
-  "description": "Owner of the board schema: applies its migrations to the primary database of each reality.",
+  "description": "Owner of the board schema: on the primary database of each reality it applies the migrations, verifies the result and runs the maintenance jobs.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "dependencies": {

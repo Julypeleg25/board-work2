@@ -10,4 +10,3 @@ coverage/
 !.env.local.example
 loadtest/results/*
 !loadtest/results/.gitignore
-migrations-opencode/board-kit-test/rendered/

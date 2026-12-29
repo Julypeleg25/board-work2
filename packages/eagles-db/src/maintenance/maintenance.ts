@@ -1,43 +1,32 @@
+import type { Reality } from '../config/eagles-db-config.types';
 import type { Knex } from 'knex';
+import type { QueryResult } from 'pg';
 import type { Log } from '../common/log.types';
-import type { Stop } from '../common/stop.types';
-import { measureJobBatch } from '../metrics/metrics.utils';
-import { startJobLoop } from './job-loop';
-import { CLEANUP_BATCH_ROWS, CLEANUP_INTERVAL_MS, DRAIN_BATCH_ROWS } from './maintenance.constants';
-import type { HandledRows, MaintenanceJob } from './maintenance.types';
+import { measureJobRun } from '../metrics/metrics.utils';
+import { repeatMaintenanceJobUntilAborted } from './job-loop';
+import { MAINTENANCE_JOBS } from './maintenance.constants';
+import type { HandledRowsRow, MaintenanceJob } from './maintenance.types';
 
-export const getMaintenanceJobs = (drainIntervalMs: number): MaintenanceJob[] => [
-  {
-    name: 'queue drain',
-    statement: 'SELECT board.sync_queued_eagles(?) AS handled_rows',
-    batchRows: DRAIN_BATCH_ROWS,
-    intervalMs: drainIntervalMs,
-  },
-  {
-    name: 'change-log cleanup',
-    statement: 'SELECT board.delete_expired_change_log_rows(?) AS handled_rows',
-    batchRows: CLEANUP_BATCH_ROWS,
-    intervalMs: CLEANUP_INTERVAL_MS,
-  },
-];
-
-export const runJobBatch = async (database: Knex, job: MaintenanceJob): Promise<number> => {
-  const result = await database.raw<{ rows: HandledRows[] }>(job.statement, [job.batchRows]);
+export const runMaintenanceJobOnce = async (database: Knex, job: MaintenanceJob): Promise<number> => {
+  const result = await database.raw<QueryResult<HandledRowsRow>>(job.statement, [job.rowLimit]);
 
   return Number(result.rows[0].handled_rows);
 };
 
-export const startMaintenance = (
+export const runMaintenanceJobs = async (
   database: Knex,
-  jobs: readonly MaintenanceJob[],
   log: Log,
-  reality: string,
-): Stop => {
-  const stops = jobs.map((job) =>
-    startJobLoop(job, () => measureJobBatch(reality, job.name, () => runJobBatch(database, job)), log),
+  reality: Reality,
+  abortSignal: AbortSignal,
+): Promise<void> => {
+  await Promise.all(
+    MAINTENANCE_JOBS.map((job) =>
+      repeatMaintenanceJobUntilAborted(
+        job,
+        () => measureJobRun(reality, job.name, () => runMaintenanceJobOnce(database, job)),
+        log,
+        abortSignal,
+      ),
+    ),
   );
-
-  return async () => {
-    await Promise.all(stops.map((stop) => stop()));
-  };
 };

@@ -1,6 +1,6 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { Knex } from 'knex';
 import { Client } from 'pg';
 import { createPrimaryDatabase } from '../../src/database/primary-database';
@@ -11,21 +11,7 @@ interface InstallSequence {
   source: string[];
 }
 
-const findRepositoryRoot = (start: string): string => {
-  let directory = start;
-
-  while (!existsSync(join(directory, 'db/install-sequence.json'))) {
-    const parent = dirname(directory);
-
-    if (parent === directory) throw new Error('Herd SQL installation sequence not found');
-
-    directory = parent;
-  }
-
-  return directory;
-};
-
-export const REPOSITORY_ROOT = findRepositoryRoot(__dirname);
+export const REPOSITORY_ROOT = join(__dirname, '../../../..');
 
 export const TEST_DATABASE_URL = process.env.HERD_PG_URL ?? 'postgres://postgres@127.0.0.1:55433/postgres';
 

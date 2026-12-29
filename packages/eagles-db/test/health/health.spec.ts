@@ -1,42 +1,45 @@
 import { describe, expect, it } from 'vitest';
-import { createHealth } from '../../src/health/health';
+import { createRealitiesHealth } from '../../src/health/health';
 
-const passedCheck = { name: 'board objects installed', passed: true, detail: '' };
+const passedCheck = { name: 'board objects installed', passed: true };
 const failedCheck = { name: 'no invalid index', passed: false, detail: 'board.eagle_row_fox' };
 
-describe('createHealth', () => {
+describe('createRealitiesHealth', () => {
   it('is failing until every reality was verified', () => {
-    const health = createHealth(['0', '1']);
+    const health = createRealitiesHealth(['opr', 'drl']);
 
-    health.report('0', { checks: [passedCheck] });
+    health.setRealityChecks('opr', [passedCheck]);
 
-    expect(health.read()).toEqual({
+    expect(health.getHealthReport()).toEqual({
       status: 'failing',
       realities: {
-        '0': [passedCheck],
-        '1': [{ name: 'the database was verified', passed: false, detail: 'not yet' }],
+        opr: [passedCheck],
+        drl: [{ name: 'the database was verified', passed: false, detail: 'not yet' }],
       },
     });
   });
 
   it('is ok when every check of every reality passed', () => {
-    const health = createHealth(['0', '1']);
+    const health = createRealitiesHealth(['opr', 'drl']);
 
-    health.report('0', { checks: [passedCheck] });
-    health.report('1', { checks: [passedCheck] });
+    health.setRealityChecks('opr', [passedCheck]);
+    health.setRealityChecks('drl', [passedCheck]);
 
-    expect(health.read().status).toBe('ok');
+    expect(health.getHealthReport().status).toBe('ok');
   });
 
   it('follows the last verify of a reality: failing after a failed check, ok after it passes again', () => {
-    const health = createHealth(['0']);
+    const health = createRealitiesHealth(['opr']);
 
-    health.report('0', { checks: [passedCheck, failedCheck] });
+    health.setRealityChecks('opr', [passedCheck, failedCheck]);
 
-    expect(health.read()).toEqual({ status: 'failing', realities: { '0': [passedCheck, failedCheck] } });
+    expect(health.getHealthReport()).toEqual({
+      status: 'failing',
+      realities: { opr: [passedCheck, failedCheck] },
+    });
 
-    health.report('0', { checks: [passedCheck] });
+    health.setRealityChecks('opr', [passedCheck]);
 
-    expect(health.read().status).toBe('ok');
+    expect(health.getHealthReport().status).toBe('ok');
   });
 });

@@ -1,40 +1,17 @@
 import { getErrorInfo } from './common/error-info.utils';
 import { writeLog } from './common/log.utils';
-import type { Stop } from './common/stop.types';
 import { loadEaglesDbConfig } from './config/eagles-db-config';
-import type { EaglesDbConfig } from './config/eagles-db-config.types';
-import { createHealth } from './health/health';
-import { startHttpServer } from './http/http-server';
+import { createRealitiesHealth } from './health/health';
+import { startHealthAndMetricsServer } from './http/http-server';
+import { maintainRealities } from './maintain-realities';
 import { metricsRegistry } from './metrics/metrics.registry';
-import { maintainRealities, migrateRealities } from './run';
+import { migrateRealities } from './migrate/migrate-realities';
 
 const MIGRATE_COMMAND = 'migrate';
 const RUN_COMMAND = 'run';
-const STOP_SIGNALS = ['SIGTERM', 'SIGINT'] as const;
+const SHUTDOWN_SIGNAL_NAMES = ['SIGTERM', 'SIGINT'] as const;
 
-const startService = async (config: EaglesDbConfig): Promise<Stop> => {
-  const health = createHealth(config.realities.map(({ reality }) => reality));
-  const httpServer = await startHttpServer({ port: config.port, readHealth: health.read, metricsRegistry });
-
-  writeLog('info', 'Health and metrics are served', { port: httpServer.port });
-
-  try {
-    await migrateRealities(config, writeLog);
-
-    const stopMaintenance = await maintainRealities(config, health, writeLog);
-
-    return async () => {
-      await stopMaintenance();
-      await httpServer.stop();
-    };
-  } catch (error) {
-    await httpServer.stop();
-
-    throw error;
-  }
-};
-
-const run = async (): Promise<void> => {
+const bootstrap = async (): Promise<void> => {
   const command = process.argv[2];
 
   if (command !== MIGRATE_COMMAND && command !== RUN_COMMAND) {
@@ -49,23 +26,37 @@ const run = async (): Promise<void> => {
     return;
   }
 
-  const stop = await startService(config);
+  const shutdownController = new AbortController();
+  const health = createRealitiesHealth(config.realities.map(({ reality }) => reality));
+  const httpServer = await startHealthAndMetricsServer({
+    port: config.port,
+    getHealthReport: health.getHealthReport,
+    metricsRegistry,
+  });
 
-  for (const stopSignal of STOP_SIGNALS) {
-    process.once(stopSignal, () => {
-      writeLog('info', 'Stopping', { signal: stopSignal });
-      void stop().catch((error) => {
-        process.exitCode = 1;
-        writeLog('error', 'The stop failed', { error: getErrorInfo(error) });
+  writeLog('info', 'Service is listening', { port: httpServer.port });
+
+  try {
+    await migrateRealities(config, writeLog);
+
+    for (const signalName of SHUTDOWN_SIGNAL_NAMES) {
+      process.once(signalName, () => {
+        writeLog('info', 'Service shutdown started', { signal: signalName });
+        shutdownController.abort();
       });
-    });
-  }
+    }
 
-  writeLog('info', 'Maintenance is running', { realities: config.realities.map(({ reality }) => reality) });
+    // Returns when the service is shut down.
+    await maintainRealities(config, health, writeLog, shutdownController.signal);
+  } finally {
+    // After a failure this also ends the work of the realities that did not fail.
+    shutdownController.abort();
+    await httpServer.close();
+  }
 };
 
-void run().catch((error) => {
+void bootstrap().catch((error) => {
   process.exitCode = 1;
 
-  writeLog('error', 'The start failed', { error: getErrorInfo(error) });
+  writeLog('error', 'Service failed', { error: getErrorInfo(error) });
 });

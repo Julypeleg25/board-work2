@@ -2,19 +2,19 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { HEALTH_STATUS } from '../health/health.constants';
 import { HEALTH_PATH, JSON_CONTENT_TYPE, METRICS_PATH, TEXT_CONTENT_TYPE } from './http-server.constants';
-import type { HttpReply, HttpServer, HttpServerOptions } from './http-server.types';
+import type { HttpReply, HealthAndMetricsServer, HealthAndMetricsServerOptions } from './http-server.types';
 
-const getReply = async (
+const getHttpReply = async (
   path: string | undefined,
-  { readHealth, metricsRegistry }: HttpServerOptions,
+  { getHealthReport, metricsRegistry }: HealthAndMetricsServerOptions,
 ): Promise<HttpReply> => {
   if (path === HEALTH_PATH) {
-    const health = readHealth();
+    const healthReport = getHealthReport();
 
     return {
-      statusCode: health.status === HEALTH_STATUS.ok ? 200 : 503,
+      statusCode: healthReport.status === HEALTH_STATUS.ok ? 200 : 503,
       contentType: JSON_CONTENT_TYPE,
-      body: JSON.stringify(health),
+      body: JSON.stringify(healthReport),
     };
   }
 
@@ -29,9 +29,11 @@ const getReply = async (
   return { statusCode: 404, contentType: TEXT_CONTENT_TYPE, body: 'Not found' };
 };
 
-export const startHttpServer = async (options: HttpServerOptions): Promise<HttpServer> => {
+export const startHealthAndMetricsServer = async (
+  options: HealthAndMetricsServerOptions,
+): Promise<HealthAndMetricsServer> => {
   const server = createServer((request, response) => {
-    void getReply(request.url, options)
+    void getHttpReply(request.url, options)
       .catch((): HttpReply => ({ statusCode: 500, contentType: TEXT_CONTENT_TYPE, body: 'Internal error' }))
       .then(({ statusCode, contentType, body }) => {
         response.writeHead(statusCode, { 'Content-Type': contentType }).end(body);
@@ -45,7 +47,7 @@ export const startHttpServer = async (options: HttpServerOptions): Promise<HttpS
 
   return {
     port: (server.address() as AddressInfo).port,
-    stop: async () => {
+    close: async () => {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
         server.closeAllConnections();

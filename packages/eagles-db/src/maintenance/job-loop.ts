@@ -1,31 +1,30 @@
+import { delayUntilAborted } from '../common/delay.utils';
 import { getErrorInfo } from '../common/error-info.utils';
 import type { Log } from '../common/log.types';
-import { pause } from '../common/pause.utils';
-import type { Stop } from '../common/stop.types';
-import type { MaintenanceJob, RunBatch } from './maintenance.types';
+import type { MaintenanceJob, RunJobOnce } from './maintenance.types';
 
-export const startJobLoop = (job: MaintenanceJob, runBatch: RunBatch, log: Log): Stop => {
-  const stopController = new AbortController();
-  const { signal } = stopController;
+export const repeatMaintenanceJobUntilAborted = async (
+  job: MaintenanceJob,
+  runJobOnce: RunJobOnce,
+  log: Log,
+  abortSignal: AbortSignal,
+): Promise<void> => {
+  // A run that handled as many rows as its limit left rows behind, so the next run starts at once.
+  const runUntilNoRowsAreLeft = async (): Promise<void> => {
+    let handledRows: number;
 
-  const runUntilStopped = async (): Promise<void> => {
-    while (!signal.aborted) {
-      try {
-        let handledRows = job.batchRows;
+    do {
+      handledRows = await runJobOnce();
+    } while (handledRows >= job.rowLimit && !abortSignal.aborted);
+  };
 
-        while (handledRows >= job.batchRows && !signal.aborted) handledRows = await runBatch();
-      } catch (error) {
-        log('error', 'A maintenance job failed', { job: job.name, error: getErrorInfo(error) });
-      }
-
-      await pause(job.intervalMs, signal);
+  while (!abortSignal.aborted) {
+    try {
+      await runUntilNoRowsAreLeft();
+    } catch (error) {
+      log('error', 'A maintenance job failed', { job: job.name, error: getErrorInfo(error) });
     }
-  };
 
-  const stopped = runUntilStopped();
-
-  return async () => {
-    stopController.abort();
-    await stopped;
-  };
+    await delayUntilAborted(job.intervalMs, abortSignal);
+  }
 };

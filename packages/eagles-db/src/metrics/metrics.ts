@@ -2,13 +2,6 @@ import { Counter, Gauge, Histogram } from 'prom-client';
 import { JOB_BATCH_DURATION_BUCKETS_SECONDS } from './metrics.constants';
 import { metricsRegistry } from './metrics.registry';
 
-export const leaderMetric = new Gauge({
-  name: 'eagles_db_leader',
-  help: 'Whether this instance is the leader of the reality and runs its maintenance jobs: 1 or 0.',
-  labelNames: ['reality'] as const,
-  registers: [metricsRegistry],
-});
-
 export const jobBatchDurationMetric = new Histogram({
   name: 'eagles_db_job_batch_duration_seconds',
   help: 'Duration in seconds of each batch of a maintenance job.',

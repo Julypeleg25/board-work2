@@ -854,6 +854,14 @@ database URL, `HERD_PG_URL`.
 - Not changed: `loadtest/deploy/docker-compose.yml` still passes `HERD_PG_PRIMARY_URL` to the service, which
   ignores it. The stale integration specs still set it as well.
 
+**Decided (owner, 2026-12-29): `eagles-db` replaces the replicator timer.** The new service
+`packages/eagles-db` owns the board migrations, the queue drain and the change-log cleanup. It runs as one
+instance and handles the three realities itself, named `opr`, `drl` and `sim`
+(`HERD_EAGLES_DB_PRIMARY_URL_OPR`, `_DRL`, `_SIM`). There is no leader election. The earlier decision of
+2026-12-17 (option 3, the replicator runs them) no longer holds, and the kit file
+`replicator/board-maintenance.ts` is superseded. The whole kit (`migrations-opencode/board-kit`, its test and
+its documents) was removed from this repository the same day.
+
 ## 28. Does the service keep a connection to the primary, and how many read replicas does it read from?
 
 **Current state (2026-12-25):** the service connects only to `HERD_PG_URL`, with a read pool and a change

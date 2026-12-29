@@ -1,7 +1,8 @@
 import type { Knex } from 'knex';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getMaintenanceJobs, runJobBatch, startMaintenance } from '../../src/maintenance/maintenance';
+import { runMaintenanceJobOnce, runMaintenanceJobs } from '../../src/maintenance/maintenance';
+import { CHANGE_LOG_CLEANUP_JOB, SYNC_QUEUE_DRAIN_JOB } from '../../src/maintenance/maintenance.constants';
 import {
   connectTestClient,
   createTestDatabase,
@@ -10,7 +11,6 @@ import {
 } from '../fixtures/database-fixture';
 
 const EAGLE_ID = '101';
-const [drainJob, cleanupJob] = getMaintenanceJobs(20);
 
 let client: Client;
 let database: Knex;
@@ -55,7 +55,7 @@ describe('maintenance jobs', () => {
     await queueSourceChange('queued change');
 
     expect(await fetchRemark()).not.toBe('queued change');
-    expect(await runJobBatch(database, drainJob)).toBe(1);
+    expect(await runMaintenanceJobOnce(database, SYNC_QUEUE_DRAIN_JOB)).toBe(1);
     expect(await fetchRemark()).toBe('queued change');
     expect(await countRows('eagle_sync_queue')).toBe(0);
     expect(await countRows('change_log', `eagle_id = '${EAGLE_ID}'`)).toBeGreaterThan(0);
@@ -68,20 +68,20 @@ describe('maintenance jobs', () => {
       [EAGLE_ID],
     );
 
-    expect(await runJobBatch(database, drainJob)).toBe(0);
+    expect(await runMaintenanceJobOnce(database, SYNC_QUEUE_DRAIN_JOB)).toBe(0);
     expect(await countRows('eagle_sync_queue')).toBe(1);
 
     await client.query(
       `UPDATE board.eagle_sync_queue SET updated_at = clock_timestamp() - interval '19 seconds'`,
     );
 
-    expect(await runJobBatch(database, drainJob)).toBe(0);
+    expect(await runMaintenanceJobOnce(database, SYNC_QUEUE_DRAIN_JOB)).toBe(0);
 
     await client.query(
       `UPDATE board.eagle_sync_queue SET updated_at = clock_timestamp() - interval '21 seconds'`,
     );
 
-    expect(await runJobBatch(database, drainJob)).toBe(1);
+    expect(await runMaintenanceJobOnce(database, SYNC_QUEUE_DRAIN_JOB)).toBe(1);
     expect(await countRows('eagle_sync_queue')).toBe(0);
   });
 
@@ -92,13 +92,14 @@ describe('maintenance jobs', () => {
               (0, '102', 'U', '{eagle:102}', 2, now() - interval '23 hours')`,
     );
 
-    expect(await runJobBatch(database, cleanupJob)).toBe(1);
+    expect(await runMaintenanceJobOnce(database, CHANGE_LOG_CLEANUP_JOB)).toBe(1);
     expect(await countRows('change_log', `eagle_id = '101'`)).toBe(0);
     expect(await countRows('change_log', `eagle_id = '102'`)).toBe(1);
   });
 
-  it('keeps draining on its interval until it is stopped', async () => {
-    const stop = startMaintenance(database, [drainJob, cleanupJob], vi.fn(), '0');
+  it('keeps draining on its interval until it is aborted', async () => {
+    const abortController = new AbortController();
+    const finished = runMaintenanceJobs(database, vi.fn(), 'opr', abortController.signal);
 
     try {
       await queueSourceChange('first change');
@@ -106,10 +107,11 @@ describe('maintenance jobs', () => {
       await queueSourceChange('second change');
       await waitUntil(async () => (await fetchRemark()) === 'second change');
     } finally {
-      await stop();
+      abortController.abort();
+      await finished;
     }
 
-    await queueSourceChange('change after the stop');
+    await queueSourceChange('change after the abort');
     await new Promise((resolve) => setTimeout(resolve, 100));
 
     expect(await fetchRemark()).toBe('second change');

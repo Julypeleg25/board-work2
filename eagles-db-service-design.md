@@ -1,6 +1,6 @@
 # Eagles database service (`eagles-db`) — design draft
 
-**Status:** draft for discussion, 2026-12-28. Nothing here is implemented.
+**Status:** built in `packages/eagles-db`, 2026-12-28, except the points marked "not built".
 **Question numbers** refer to `OPEN_PRODUCTION_QUESTIONS.md`; **decision numbers** to `migrations-opencode/DECISIONS.md`.
 
 ## 1. Summary
@@ -43,11 +43,11 @@ three databases the replicator serves. A *role* is a PostgreSQL database role (s
 - **Package:** `packages/eagles-db` (`@herd/eagles-db`). Plain Node and TypeScript; `knex`, `pg`, `zod` and
   `prom-client` are already dependencies of the service. No HTTP API beyond `/health` and `/metrics`.
 - **Connections:** one small Knex pool per reality, to that reality's **primary**
-  (`HERD_EAGLES_DB_PRIMARY_URL_0`, `_1`, `_2`). A reality with no URL is skipped.
-- **Deployment:** one Deployment, two pods. Per reality, one pod is the leader (section 6); the other waits.
-  This bounds the number of drains running at once to one per reality, which closes the open point in Q27.
+  (`HERD_EAGLES_DB_PRIMARY_URL_OPR`, `_DRL`, `_SIM`). A reality with no URL is skipped.
+- **Deployment:** one Deployment with one pod (owner decision, 2026-12-29). That pod handles all three
+  realities (`opr`, `drl`, `sim`), so there is one drain per reality and no leader election.
 - **Start-up sequence:** serve `/health` (failing) and `/metrics` → migrate every reality → verify every
-  reality → per reality, contend for the leader lock and start the timers. A failure in migrate or in the
+  reality → per reality, start the timers. A failure in migrate or in the
   first verify ends the process with a non-zero exit code.
 
 ## 4. Migrations
@@ -114,12 +114,12 @@ Hasura kit), which is how the local drift in Q27 happened.
 
 | Job | When | What |
 |---|---|---|
-| **Queue drain** | Every second (`HERD_EAGLES_DB_DRAIN_INTERVAL_MS`, default 1000) | `board.sync_queued_eagles(500)`, repeated at once while a batch comes back full. See 5.2. |
+| **Queue drain** | Every second (a constant) | `board.sync_queued_eagles(500)`, repeated at once while a batch comes back full. See 5.2. |
 | **Change-log cleanup** | Every hour | `board.delete_expired_change_log_rows(10000)`, repeated while full. |
 | **Light verify** | At start and every minute, on every pod | Three checks: the board objects exist; all 57 triggers exist and are `ENABLE ALWAYS`; no invalid index on the board or source tables. Also reads the queue state (rows, failing rows, age of the oldest), which is a metric and not a check: a queue with rows in it is normal. |
 | **Stale-row count** (not built) | Nightly, and on demand | `CALL board.count_stale_rows()` (costs about a rebuild). Reports whether the race of decisions 8–9 occurs in practice. |
 
-Shutdown: on `SIGTERM` the timers stop, the running batch finishes, the leader lock is released. An initial build
+Shutdown: on `SIGTERM` the timers stop, the running batch finishes. An initial build
 that is interrupted rolls back as a whole and starts again.
 
 The service repairs nothing by itself. What the verify finds (a missing trigger or table, an unknown object,
@@ -168,7 +168,7 @@ holds only what could not be done there — a statement that touched more eagles
 For those, the drain interval is added to the time until a board shows the change, and 5 seconds is long next
 to the API service's 250 ms change-log poll.
 
-- **Default 1 second**, configurable. A call on an empty queue is two index lookups on an empty table.
+- **1 second**, a constant in the code. A call on an empty queue is two index lookups on an empty table.
 - **Backoff for failing rows:** before, every call retried every failing row and logged a warning for each;
   at one call per second a row that can never be synced would be retried and logged every second. Now a
   failing row is retried only when its last attempt is older than 10 seconds for each failed attempt, 5 minutes
@@ -191,12 +191,12 @@ the SQL.
 
 ## 6. Concurrency
 
-- **Leader per reality:** `pg_try_advisory_lock` held on a dedicated connection. The pod that holds it migrates
-  and runs the jobs; the other retries every few seconds and takes over when the connection drops.
-- **Requirement:** session advisory locks need a direct connection to the primary. They do not survive a
-  pooler in transaction mode. To confirm with the DBA.
-- **Safety net:** the drain and the cleanup stay safe with two callers (`FOR UPDATE SKIP LOCKED`), so a brief
-  overlap during a takeover does no harm.
+- **One instance:** the service runs as one pod, so nothing chooses a leader. The leader lock was removed
+  on 2026-12-29.
+- **Migration lock:** a migration run still holds a session advisory lock. It needs a direct connection to
+  the primary; it does not survive a pooler in transaction mode. To confirm with the DBA.
+- **Safety net:** the drain and the cleanup stay safe with two callers (`FOR UPDATE SKIP LOCKED`), so the
+  brief overlap of the old and the new pod during a rollout does no harm.
 
 ## 7. Roles
 
@@ -229,8 +229,8 @@ roles (the DBA, or a migration run by a more privileged user) is open point 2 in
 - `eagles-db` deploys first. Changes follow expand-then-contract: a release may add what the next API version
   needs, and removes what the previous one needed only one release later. This replaces "the database and the
   service must be deployed together" (decision 11) with an order.
-- The API service keeps its three queue gauges; `eagles-db` adds its own on `/metrics` (port
-  `HERD_EAGLES_DB_PORT`, default 3001), each labelled with the reality: `eagles_db_leader`,
+- The API service has no queue gauges; `eagles-db` serves the queue state on `/metrics` (port
+  `HERD_EAGLES_DB_PORT`, default 3001), each labelled with the reality:
   `eagles_db_job_batch_duration_seconds`, `eagles_db_job_handled_rows_total` and `eagles_db_job_failures_total`
   for the drain and the cleanup, `eagles_db_check_passed` for each check of the last verify,
   `eagles_db_queue_rows` (queued, failing) and `eagles_db_queue_oldest_age_seconds`. Not built: a migrate-result
@@ -269,9 +269,10 @@ Not chosen: adopting the installed INT schema in place with a baseline migration
 migration for every difference in Q5, for an environment whose flat table can be rebuilt in minutes.
 
 **This repository** (done 2026-12-28): `hasura/`, `scripts/hasura-migrations.mjs`, the `hasura:migrations`
-script and the Hasura case in `scripts/test/database.spec.mjs` are removed. This closes Q38. The kit's templates
-(`migrations-opencode/board-kit/templates`) and `db/board` are two copies of the Board SQL; one of them has to
-become the source for `packages/eagles-db/sql`, and the kit's rendering of real names then targets that folder.
+script and the Hasura case in `scripts/test/database.spec.mjs` are removed. This closes Q38. The board kit
+(`migrations-opencode/board-kit`, its test and its documents) was removed on 2026-12-29 by owner decision:
+`packages/eagles-db/sql` is the only copy of the Board SQL. Nothing renders the real names of another
+repository into it any more.
 
 ## 11. What this changes in earlier decisions
 
@@ -302,10 +303,9 @@ become the source for `packages/eagles-db/sql`, and the kit's rendering of real 
    the sync function that had gone stale) is removed; the last gate proves the same thing by behaviour. Left for later steps: the source
    index (`db/board/14`) is still run by `psql`, and the fixture of the service tests still applies the SQL
    files itself instead of calling the runner.
-2. **Drain and cleanup worker — built 2026-12-28.** `node dist/main.js run` migrates every reality, then one
-   leader per reality (advisory lock on its own connection, checked every 5 seconds) drains the queue every
-   second and deletes expired change-log rows every hour; `SIGTERM` finishes the running batch and releases the
-   lock. Failing queue rows wait 10 seconds for each failed attempt, 5 minutes at most
+2. **Drain and cleanup worker — built 2026-12-28.** `node dist/main.js run` migrates every reality, then
+   for each reality drains the queue every
+   second and deletes expired change-log rows every hour; `SIGTERM` finishes the running batch. Failing queue rows wait 10 seconds for each failed attempt, 5 minutes at most
    (`board.queue_retry_delay`, in migration `0004`). `npm run board:maintain:local` runs it against the local
    cluster; `scripts/local-board-maintenance.mjs` is removed.
 3. **Initial build — built 2026-12-28** as migrations `0005` and `0006` (5.1). Tests: every eagle gets a flat

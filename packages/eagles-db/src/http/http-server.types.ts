@@ -1,16 +1,15 @@
 import type { Registry } from 'prom-client';
-import type { Stop } from '../common/stop.types';
 import type { HealthReport } from '../health/health.types';
 
-export interface HttpServerOptions {
+export interface HealthAndMetricsServerOptions {
   readonly port: number;
-  readonly readHealth: () => HealthReport;
+  readonly getHealthReport: () => HealthReport;
   readonly metricsRegistry: Registry;
 }
 
-export interface HttpServer {
+export interface HealthAndMetricsServer {
   readonly port: number;
-  readonly stop: Stop;
+  readonly close: () => Promise<void>;
 }
 
 export interface HttpReply {
