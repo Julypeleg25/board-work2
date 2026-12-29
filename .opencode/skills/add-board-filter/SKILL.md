@@ -23,6 +23,10 @@ section 3.1.
 
 ## Step 0. Know these five things before editing
 
+**Where a new entry goes:** in every list of this skill, add the filter **at the end**, after the last
+existing one. Do not place it beside filters of its kind: in the SQL the order of the blocks is the order of
+the placeholders, and moving it changes existing statements.
+
 1. **The filter's name** in the API (camelCase, as the client sends it).
 2. **The flat-row column it reads.** It must already be a key of `EAGLE_BOARD_ROW_COLUMN` in
    `packages/service/src/eagle-board-row/eagle-board-row.constants.ts`.
@@ -38,13 +42,15 @@ section 3.1.
 
 ## Step 1. The schema: `packages/models/src/board-filters/board-filters.schemas.ts`
 
-Add one field to `boardFiltersSchema`. Copy the shape of an existing filter of the same kind:
+Add one field to `boardFiltersSchema`. Copy the shape of an existing filter of the same kind. No filter
+accepts `null` as its whole value: a client leaves a filter out, and a `null` is refused for every filter.
 
 | Kind | Client sends | Schema | Copy from |
 |---|---|---|---|
 | Any of several values | a list | `z.array(z.string()).optional()` (or `z.number().int()`, `z.boolean()`) | `fang`, `reserveRank`, `isGrazingOptions` |
 | Any of several values, where "no value" is also a choice | a list that may hold `null` | `z.array(z.string().nullable()).optional()` | `approvalA` |
-| Yes or no, both meaningful | a boolean | `z.boolean().optional()` | `hasPartner` |
+| Yes or no, both meaningful, sent as a list | a list of booleans | `singleBooleanOptionSchema`: `[true]` or `[false]` becomes that value; both values, or an empty list, become no filter | `hasPartner`, `isAlternativeOptions` |
+| Yes or no, both meaningful, sent as one value | a boolean | `z.boolean().optional()` | `policy` |
 | Only "yes" filters | a boolean | `z.boolean().optional()` | `onlyExistingSites` |
 | Contains a text | a text | `searchTextSchema` | `remark` |
 | Contains any of several texts | a list of texts | `searchTextListSchema` | `mooseCodes` |
@@ -60,7 +66,8 @@ Add the field to the object `normalizeBoardFilters` returns. The compiler requir
 | A list | `name: toSortedUniqueList(filters.name),` |
 | A boolean, both meaningful | `name: filters.name,` |
 | A boolean where only "yes" filters | `name: filters.name \|\| undefined,` |
-| A text or a list of texts | as `remark` or `mooseCodes` |
+| A text | `name: filters.name,` |
+| A list of texts | as `mooseCodes` has |
 
 If the answer to step 0.4 was yes, add the field to `isTimeCriticalFilterActive` in the same file, in the
 form the other fields of its kind use.
@@ -84,32 +91,35 @@ check of step 8 finds it.
 | Any of several values, plain column | one row in `VALUE_FILTER_COLUMNS`: `['name', EAGLE_BOARD_ROW_COLUMN.X, 'text']` (`'int'`, `'boolean'`) |
 | Any of several values with "no value" | one row in `NULLABLE_FILTER_COLUMNS` |
 | Any of several ids against an id-array column | an `if` block like `wolfFilter` (`&&` against a bound `text[]`) |
-| A boolean, a text, or anything else | an `if` block in `buildFilterConditions`, like the nearest existing one |
+| A boolean, a text, or anything else | a new `if` block at the end of `buildFilterConditions`, before its `return`, copied from the block of the filter you copied in step 1 |
 
 Every value goes through `parameters.bind(...)`. Never put a value into the SQL text. A text match uses
-`toContainsPattern`, so `%` and `_` stay ordinary characters.
+`toContainsPattern`, so `%` and `_` stay ordinary characters. The existing text filters match with `LIKE`:
+upper and lower case differ, and an eagle with no value in the column is left out. Say both in the report,
+so the person who asked can object.
 
 ## Step 5. The API schema: `packages/service/src/api/graphql/schema.graphql`
 
 Add the field to `input FiltersInput`, with the GraphQL type that matches step 1 (`[String!]`, `[String]` when
-`null` is allowed inside, `[ID!]` for a list of ids, `Boolean`, `[Boolean!]`, `String`, `[Int!]`, or a list of
+`null` is allowed inside, `[ID!]` for a list of ids, `Boolean`, `[Boolean!]`, `[Boolean]` for the list form of a yes-or-no filter, `String`, `[Int!]`, or a list of
 an enum such as `[BlockedState!]`). Copy the type of the existing filter you copied in step 1. Add a one-line description in quotes above it only
-when the meaning of its values is not obvious, as `latestEventAt` has.
+when the meaning of its values is not obvious, as `latestEventAt` has. A filter of a kind that already exists
+gets a description only if the filter you copied has one.
 
 ## Step 6. The metadata check: `tools/sql/verify-board-query-metadata.mjs`
 
 Add a case for the filter to `filterCases`, one for each form of its condition (for a nullable list: one with
-`null`; for a boolean with two meanings: `true` and `false`). This check proves that the SQL of step 4 reads
+`null`; for a yes-or-no filter: one case for each value, in the form the client sends, such as `[true]` and `[false]`). This check proves that the SQL of step 4 reads
 only the columns declared in step 3.
 
 ## Step 7. Tests
 
 | File | What to add |
 |---|---|
-| `packages/models/test/board-filters/board-filters.schemas.spec.ts` | Only if the schema of step 1 does more than accept a value (a transform, a rule). |
-| `packages/utils/test/board-filters/board-filters.utils.spec.ts` | The filter in the test that fits its kind (sorted lists, kept booleans). If it activates the time-critical filter: in the list `activatingFilters` only. If it does not, it may go in `otherFilters`. |
-| `packages/service/test/board/sql/board-filters.sql.spec.ts` | A test of its condition and bindings, in the `it` that covers its kind or a new one. **And** the filter in the test `produces exactly one binding per placeholder when every filter is set`, and the number in its `toHaveLength(...)` raised by one. |
-| `packages/service/test/standalone-schema.integration.spec.ts` | A case for the filter in the list that runs every filter against a real database. An integration test: add the case; run it only if asked. |
+| `packages/models/test/board-filters/board-filters.schemas.spec.ts` | Only if you wrote a new transform or rule in step 1. A shared schema you reused (`searchTextSchema`, `singleBooleanOptionSchema`) is already tested: add nothing. |
+| `packages/utils/test/board-filters/board-filters.utils.spec.ts` | The filter in the test that fits its kind (sorted lists, kept booleans). If it activates the time-critical filter: in the list `activatingFilters` only. If it does not: in the list `otherFilters`. |
+| `packages/service/test/board/sql/board-filters.sql.spec.ts` | A test of its condition and bindings, in a new `it`. Do not add to an existing `it` whose name lists its filters: that would need a rename. **And** the filter in the test `produces exactly one binding per placeholder when every filter is set`, and the number in its `toHaveLength(...)` raised by one. |
+| `packages/service/test/standalone-schema.integration.spec.ts` | A case for the filter in the list that runs every filter against a real database. Its data is in `db/seed/herd-fixture.sql`; read it to know which eagles the case must return. An integration test: add the case, say in the report that it was not run, and run it only if asked. |
 | `packages/service/test/board/query-dependencies/query-dependencies.utils.spec.ts` | Only if you changed `isFilterActive`. |
 
 Write test names as the existing ones: a sentence that says what the code does.
@@ -156,4 +166,5 @@ most often:
 - Names are clear, simple and specific. Booleans are `isX` or `hasX`.
 - No guard, error code or fallback for a case that cannot happen.
 - No comments in TypeScript sources.
-- Prettier: single quotes, trailing commas, width 110. Keep each file's line endings as they are.
+- Prettier: single quotes, trailing commas, width 110. Keep each file's line endings as they are: format only
+  the files you changed, with `npx prettier --write --end-of-line auto <files>`. Do not run `npm run format`.

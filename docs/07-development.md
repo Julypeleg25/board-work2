@@ -49,7 +49,7 @@ Run all of them from the repository root.
 | `npm run build:service` | Builds `models`, `utils` and the API service, and copies the schema. | No |
 | `npm run build:eagles-db` | Builds the database service. | No |
 | `npm run check:query-metadata` | The metadata check alone. Build the service first. | No |
-| `npm run format` | Prettier, over the whole repository. | No |
+| `npm run format` | Prettier, over the whole repository. It writes Unix line endings into files that have Windows ones; see `docs/06-conventions.md` section 7. | No |
 | `npm run test:integration` | Builds both services and runs every integration test. | **Yes** |
 | `npm run start:service` | Starts the built API service. | Yes |
 
@@ -99,7 +99,7 @@ Once it runs:
 | `POST /graphql` | Queries. |
 | WebSocket `/graphql` | Subscriptions, and the one mutation. |
 | `GET /liveness` | That the process is up. |
-| `GET /readiness` | That the first change-log poll succeeded and the service is not shutting down. Otherwise 503. It stays 200 if later polls fail. |
+| `GET /readiness` | That change polling works: the last poll succeeded and the service is not shutting down. Otherwise 503. |
 | `GET /metrics` | The metrics, as text. |
 
 The service only reads. It needs a database in which the database service has already installed the `board`
@@ -171,7 +171,8 @@ this repository.
 
 ## 7. Before you hand a change over
 
-1. `npm run format`
+1. `npx prettier --write --end-of-line auto <the files you changed>` (not `npm run format`: see
+   `docs/06-conventions.md` section 7)
 2. `npm run typecheck`
 3. `npx vitest run`
 4. If the change was made with a skill: the check script that skill names.

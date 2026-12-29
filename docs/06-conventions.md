@@ -215,10 +215,12 @@ A class is used where NestJS injects it, or where an object holds state over tim
 ## 7. Formatting
 
 Prettier decides, with the settings of `.prettierrc.json`: single quotes, trailing commas everywhere, semicolons,
-a line width of 110. Run `npm run format`, or the editor's Prettier, before handing work over. There is no
+a line width of 110. There is no
 separate linter.
 
-Many files have Windows line endings. A change keeps the line endings the file has.
+Many files have Windows line endings, and a change keeps the line endings the file has. The Prettier settings
+name no line ending, so `npm run format` writes every file with Unix endings. Until that is settled, format
+only the files you changed: `npx prettier --write --end-of-line auto <files>`.
 
 ## 8. What is left to the other services
 

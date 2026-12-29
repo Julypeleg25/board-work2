@@ -27,9 +27,9 @@ numbered steps; section 4 below uses the same path.
 | Address | 200 means | Otherwise |
 |---|---|---|
 | `GET /liveness` | The process is up. | No answer. |
-| `GET /readiness` | The first change-log poll succeeded, and the service is not shutting down. It stays 200 if later polls fail: watch `eagles_bff_database_change_polling_available` for that. | 503 |
+| `GET /readiness` | Change polling works: the last poll succeeded, and the service is not shutting down. The same state as `eagles_bff_database_change_polling_available`. | 503 |
 
-A pod whose polling is down cannot tell its clients about changes. It does not serve stale results as fresh ones:
+A pod whose polling is down is not ready, and cannot tell its clients about changes. It does not serve stale results as fresh ones:
 a shared query does not fetch while polling is down, and fetches again when polling returns.
 
 ### 2.2 The database service

@@ -11,7 +11,7 @@ bound to it by name. There are two shapes of operation this skill covers:
 | Shape | Answers | Example to copy |
 |---|---|---|
 | **A. A query answered once** | when asked | `bankEagleIds` in `eagle-lookup.resolver.ts` |
-| **B. A live subscription** | on subscribe, and again whenever its result changes | `searchEagleIds`: commit "Add the searchEagleIds subscription" shows every file it touched |
+| **B. A live subscription** | on subscribe, and again whenever its result changes | `searchEagleIds`: the commit "Add the searchEagleIds subscription" shows most files it touched. That commit also holds unrelated changes, and it lacks the metadata check of step B8, which came later. Follow the steps here, not the commit. |
 
 Read first: `docs/04-board-api-service.md` sections 4, 5 and 7. Shape B cannot be done correctly without
 section 4 (how a change is matched to a query).
@@ -45,7 +45,14 @@ section 4 (how a change is matched to a query).
 3. **For shape B: which existing query shape the input becomes.** A live operation is cheapest when its input
    becomes a `BoardCountQuery`, a `BoardQuery` or an `EagleSelectionQuery`, because the normal form, the
    dependencies and the selection keys already exist for those. **STOP** if it fits none of them.
-4. **The names in the actual repo**, if this repository uses stand-in names. Report a mismatch; do not rename.
+4. **For shape B: whether an existing statement already returns this result.** Read the `build...Statement`
+   functions of `packages/service/src/board/sql/board-query.sql.ts`. **STOP** and ask if one of them returns
+   what the new operation must return for the same query shape: writing the same statement, fetch and
+   registry method a second time under another name is not what the owner wants, and whether to reuse them or
+   to drop the new operation is theirs to decide.
+5. **For a result that is a list: that it has no limit.** Say in the report that the list is unbounded. Do
+   not add a limit yourself.
+6. **The names in the actual repo**, if this repository uses stand-in names. Report a mismatch; do not rename.
 
 ## Shape A: a query answered once
 
@@ -113,12 +120,13 @@ Add the field to `type Subscription`, with a description that says when it sends
 ### B2. The input: as A2
 
 The schema's output must be the query shape chosen in step 1.3, as `eagleCodeSearchInputSchema` turns its
-input into a `BoardCountQuery`.
+input into a `BoardCountQuery`. If the operation takes an input type that already exists, with its schema
+and types, use them and add nothing here.
 
 ### B3. The kind: `packages/service/src/board/query/board-query.constants.ts`
 
-Add the kind to `BOARD_QUERY_KIND`. The value is lower-case words with underscores; it becomes a label of the
-metrics. The compiler now requires the kind in `SharedQueryRegistry` (step B6).
+Add the kind to `BOARD_QUERY_KIND`, at the end. The value is lower-case words with underscores; it becomes a
+label of the metrics. The key is the same words in upper case. The compiler now requires the kind in `SharedQueryRegistry` (step B6).
 
 ### B4. The SQL: `packages/service/src/board/sql/board-query.sql.ts`
 
@@ -136,8 +144,8 @@ Three additions:
 
 1. A map for the kind in `queriesByKind`.
 2. The kind in `getQueryAndListenerCounts`.
-3. A `subscribeTo...` method with a `SharedQueryDefinition`. Its four decisions are the design of the
-   operation:
+3. A `subscribeTo...` method with a `SharedQueryDefinition`. Its decisions are the design of the
+   operation (`countResultItems` is optional; leave it out when the result is not a list):
 
    | Field | What it decides | Getting it wrong |
    |---|---|---|
@@ -163,7 +171,11 @@ subscribeToSomething(@Args('input') input: SomethingInput): AsyncIterableIterato
 }
 ```
 
-A new resolver class goes into `providers` of `eagles.module.ts`, as in A4.
+The name in `@Args('...')` must be the argument's name in `schema.graphql` (`input` above; `query` for the
+board operations). Nothing checks this; a wrong name gives the resolver an undefined input.
+
+Put the method in the existing resolver class of its area (`BoardResolver` for an operation on a board
+query). A new resolver class is for a new area, and goes into `providers` of `eagles.module.ts`, as in A4.
 
 ### B8. The metadata check: `tools/sql/verify-board-query-metadata.mjs`
 
@@ -171,15 +183,28 @@ Add the new statement to the shapes it checks, as `buildCountStatement` is check
 `getCountQueryDependencies`, so that the columns its SQL reads are compared with the dependencies declared in
 B6. `buildEagleSearchStatement` is checked the same way; copy that. **STOP** if you cannot add the new statement; do not skip this step silently.
 
+The check's printed line does not change when a statement is added, and nothing fails if this step is
+skipped. Name this step in the report, with the lines you added.
+
 ### B9. Tests
 
 | File | What to add |
 |---|---|
-| `packages/service/test/api/graphql/graphql-input.spec.ts` | The input schema. |
-| `packages/service/test/api/graphql/resolvers/resolvers.spec.ts` | The resolver subscribes with the parsed input and streams the results. |
+| `packages/service/test/api/graphql/graphql-input.spec.ts` | The input schema, only if you wrote a new one in B2. |
+| `packages/service/test/api/graphql/resolvers/resolvers.spec.ts` | The resolver subscribes with the parsed input and streams the results. The registry mock of this file (`createSharedQueryRegistry`) needs the new method. |
 | `packages/service/test/board/sql/board-query.sql.spec.ts` | The statement's text and bindings. |
 | `packages/service/test/board/query/board-query-fetcher.spec.ts` | The fetch returns the result and the expanded presets. |
-| `packages/service/test/board/shared-queries/shared-query-registry.spec.ts` | Equal inputs share one query; a change to a declared column fetches again; a change to another column does not. For a new kind, also add it to the expected counts of the existing test that compares `getQueryAndListenerCounts()` with an exact object. |
+| `packages/service/test/board/shared-queries/shared-query-registry.spec.ts` | Equal inputs share one query; a change to a declared column fetches again; a change to another column does not. The fetcher mock of this file needs the new `fetch...` method. For a new kind, also add it to the expected counts of the existing test that compares `getQueryAndListenerCounts()` with an exact object. |
+| `packages/service/test/api/graphql/graphql-websocket.integration.spec.ts` | A case that subscribes to the operation on a running service, as `searchEagleIds` has. An integration test: write it, say in the report that it was not run, and run it only if asked. |
+
+### B10. The documents
+
+A new operation or kind makes these lines wrong. Change them:
+
+- `docs/01-overview.md`: the table of operations.
+- `docs/04-board-api-service.md`: the kinds of shared query in section 5.1.
+- `docs/09-operations.md`: the list of kinds under the metrics table.
+- `docs/06-conventions.md`: the count of operations with noun names, in section 1.
 
 ## Prove it is complete
 
@@ -213,7 +238,8 @@ output.
 ## What this skill does not cover
 
 - **The client.** `packages/client` and `packages/web` are stand-ins. The real client must call the new
-  operation; say so in the report.
+  operation; say so in the report. The load test (`loadtest/k6/lib`) holds its own copies of the operations
+  and does not exercise a new one until someone adds it there; say that too.
 - **Limits.** The service has no limit on the number of subscriptions or on the size of an id list. Do not add
   one for the new operation alone.
 - **Removing or renaming an operation.** A client may still call it. **STOP** and ask.
@@ -230,4 +256,5 @@ most often:
 - No guard, error code or fallback for a case that cannot happen.
 - A `GraphQLError` is thrown only inside `api`.
 - No comments in TypeScript sources.
-- Prettier: single quotes, trailing commas, width 110. Keep each file's line endings as they are.
+- Prettier: single quotes, trailing commas, width 110. Keep each file's line endings as they are: format only
+  the files you changed, with `npx prettier --write --end-of-line auto <files>`. Do not run `npm run format`.

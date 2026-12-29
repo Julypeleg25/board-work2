@@ -302,9 +302,9 @@ There is one `EntityVersionFetcher` for the whole service. It has a set of eagle
 | Rule | Why |
 |---|---|
 | One fetch at a time. | Ids requested during a fetch wait in the set and all go into the next fetch. Many requests become one SQL query, and an id requested twice is fetched once. |
-| A failed fetch puts its ids back and is retried after one second. | No request is lost. |
+| A failed fetch puts back the ids that are still watched, and is retried after one second. | No request for a watched eagle is lost, and nothing is fetched again for an eagle nobody watches. |
 | No fetch while change polling is down. | As in 3.4: a version fetched now could not be kept current. The waiting ids are fetched when polling is back (`resumePendingFetch`). |
-| An eagle nobody watches any more is still fetched if it was already waiting. | Nothing removes an id from the waiting set. Its result finds no subscriber and is dropped. |
+| An eagle that stops being watched while it waits for its first fetch is still fetched once. | Nothing removes an id from the waiting set. Its result finds no subscriber and is dropped. |
 
 It fetches versions only, with one query for all the ids, through `DatabaseQueryFetcher` on the read pool.
 
@@ -463,12 +463,11 @@ stand-in repository that function returns the text unchanged.
 | Endpoint | Answers |
 |---|---|
 | `GET /liveness` | Always 200. |
-| `GET /readiness` | 503 while the service is shutting down, and until the first successful change-log poll. Otherwise 200. |
-| `GET /metrics` | The metrics registry as text. |
+| `GET /readiness` | 200 while change polling works: the last poll succeeded and the service is not shutting down. Otherwise 503. |
 
-Before the first successful poll no shared query fetches (3.4), so a subscription would get no result. After
-the first successful poll the service stays ready also when a later poll fails; whether it should is an open
-point with the owner.
+While polling is down no shared query fetches (3.4), so a subscription would get no result. The answer is
+the same state the metric `eagles_bff_database_change_polling_available` shows
+(`getIsChangePollingAvailable`). It turns 503 on the first failed poll and 200 again on the next success.
 
 ### 7.10 Shutdown
 

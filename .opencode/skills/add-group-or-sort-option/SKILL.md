@@ -138,4 +138,5 @@ most often:
 - Names are clear, simple and specific.
 - No guard, error code or fallback for a case that cannot happen.
 - No comments in TypeScript sources.
-- Prettier: single quotes, trailing commas, width 110. Keep each file's line endings as they are.
+- Prettier: single quotes, trailing commas, width 110. Keep each file's line endings as they are: format only
+  the files you changed, with `npx prettier --write --end-of-line auto <files>`. Do not run `npm run format`.
