@@ -1876,3 +1876,45 @@ every row is the same: **does the original do this too?** A "no" is a visible di
    them in the two input schemas.
 2. Is `NODE_ENV=production` set where the service runs? Without it the GraphQL playground page is served and
    the API describes itself to anyone who asks (introspection).
+
+## Proposed rule for questions 43 and 44, part 4 (owner, 2026-12-29)
+
+This is a proposed behaviour. It is not established behaviour of the original, and it is not in the code.
+Question 43 part 2 and question 44 part 4 stay open.
+
+The proposed rule: "off" is everything that is not "on", including eagles with an empty value. If the total is
+800 and "on" shows 300, "off" shows 500. Ticking both shows all 800.
+
+**What the service does (decided 2026-12-29: only what is verified):** on is `= true`, off is `= false`, both
+or neither is no filter. An eagle with an empty value, or a missing moose row for `hasPartner`, is shown under
+neither "on" nor "off". The `IS TRUE` / `IS NOT TRUE` form was tried the same day and taken out again.
+
+**What is verified in the original:** only the input normalization. On becomes `true`, off becomes `false`,
+both mean no filter.
+
+**What is not verified in the original:**
+
+1. Whether its SQL turns `false` into `IS NOT TRUE` or into `= false`. This decides whether an empty value
+   counts as off.
+2. For `hasPartner`, how the original reaches the moose. There are two shapes, and they differ for an eagle
+   whose moose row is missing:
+   - A condition on a left-joined moose with `IS NOT TRUE` includes that eagle under "off".
+   - Selecting the matching ids from the existing moose rows leaves that eagle out, also when the inner
+     condition is `IS NOT TRUE`. On plus off is then less than the total.
+
+**How to find out:** copy the condition the original server builds for each of the two filters, with the join
+or sub-select around it for `hasPartner`.
+
+**If the original uses `= false`:** nothing to change; that is what the service does.
+
+**If the original uses `IS NOT TRUE` on a left-joined moose:** write the "off" side of both filters as
+`IS NOT TRUE`. Two lines of SQL.
+
+**If the original uses `IS NOT TRUE` but selects from existing moose rows:** the same for `isAlternativeOptions`,
+and for `hasPartner` "off" becomes `moose_exists AND moose_has_partner IS NOT TRUE`.
+
+The other on/off filters already follow the rule, because their columns can never be empty: `isTimeCritical`,
+`isGrazingOptions`, `policy`. `latestEventAt` with `['true']` or `['false']` also splits every eagle in two.
+
+Not covered by this answer: `isPrevented` has three states (blocked, not blocked, empty), not two, and every
+state requires the moose row to exist. See question 46, row l.
