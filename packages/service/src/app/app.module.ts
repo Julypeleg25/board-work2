@@ -14,7 +14,6 @@ import { EaglesModule } from './eagles.module';
     GraphQLModule.forRoot<ApolloDriverConfig>({
       driver: ApolloDriver,
       path: GRAPHQL_PATH,
-      stopOnApplicationShutdown: true,
       includeStacktraceInErrorResponses: false,
       formatError: formatGraphQLError,
       context: getGraphQLContext,

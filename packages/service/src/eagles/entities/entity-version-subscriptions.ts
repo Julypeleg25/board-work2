@@ -44,6 +44,8 @@ export class EntityVersionSubscriptions {
   }
 
   addUpdateStream(socket: EntitySubscriberSocket, versionChangeListener: EntityVersionChangeListener): void {
+    this.subscribersBySocket.get(socket)?.versionChangeListener.close();
+
     this.subscribersBySocket.set(socket, {
       versionChangeListener,
       knownVersionByEntityId: new Map(),

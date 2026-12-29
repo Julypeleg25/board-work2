@@ -33,8 +33,7 @@ const createSubscriptions = (initialVersions: Record<string, string> = {}) => {
     dependencies.databaseQueryFetcher,
     dependencies.databaseChangeMonitor,
   );
-  const openStream = () => {
-    const socket = {};
+  const openStream = (socket: object = {}) => {
     const versionChangeListener = {
       setPendingEntityVersion: vi.fn(),
       notifyPendingVersions: vi.fn(),
@@ -320,6 +319,23 @@ describe('EntityVersionSubscriptions', () => {
       expect(subscriptions.getEntitySubscriptionCount()).toBe(0);
       expect(fetches).toEqual([]);
       expect(() => subscriptions.updateSubscribedEntities(socket, [{ id: '101' }], [])).toThrow(GraphQLError);
+    });
+
+    it('closes the previous stream of a socket when the socket opens a new one', async () => {
+      const { subscriptions, openStream } = createSubscriptions({ '101': 'v1' });
+      const previous = openStream();
+      subscriptions.updateSubscribedEntities(previous.socket, [{ id: '101', version: 'v1' }], []);
+      await flushPromises();
+
+      const current = openStream(previous.socket);
+
+      expect(previous.versionChangeListener.close).toHaveBeenCalledOnce();
+      expect(subscriptions.getOpenStreamCount()).toBe(1);
+      expect(subscriptions.getEntitySubscriptionCount()).toBe(0);
+
+      current.versionChangeListener.close();
+
+      expect(subscriptions.getOpenStreamCount()).toBe(0);
     });
 
     it('closes every open stream on shutdown', async () => {
