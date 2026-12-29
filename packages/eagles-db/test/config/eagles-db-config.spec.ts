@@ -1,29 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadEaglesDbConfig } from '../../src/config/eagles-db-config';
 
+const loadConfigFrom = (environment: { HERD_EAGLES_DB_PORT?: string }) => {
+  vi.stubEnv('HERD_EAGLES_DB_PORT', environment.HERD_EAGLES_DB_PORT);
+
+  return loadEaglesDbConfig();
+};
+
 describe('loadEaglesDbConfig', () => {
-  it('returns one reality for each primary URL that is set', () => {
-    expect(
-      loadEaglesDbConfig({
-        HERD_EAGLES_DB_PRIMARY_URL_OPR: 'postgres://user@host-opr/herd',
-        HERD_EAGLES_DB_PRIMARY_URL_SIM: 'postgres://user@host-sim/herd',
-      }),
-    ).toEqual({
-      realities: [
-        { reality: 'opr', primaryUrl: 'postgres://user@host-opr/herd' },
-        { reality: 'sim', primaryUrl: 'postgres://user@host-sim/herd' },
-      ],
-      port: 3001,
-    });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('uses the default port when none is set', () => {
+    expect(loadConfigFrom({})).toEqual({ port: 3001 });
   });
 
-  it('refuses a configuration with no primary URL', () => {
-    expect(() => loadEaglesDbConfig({})).toThrow('set HERD_EAGLES_DB_PRIMARY_URL_OPR, _DRL or _SIM');
+  it('reads the port from its environment variable', () => {
+    expect(loadConfigFrom({ HERD_EAGLES_DB_PORT: '8080' })).toEqual({ port: 8080 });
   });
 
-  it('refuses a primary URL that is not a URL', () => {
-    expect(() => loadEaglesDbConfig({ HERD_EAGLES_DB_PRIMARY_URL_DRL: 'not a url' })).toThrow(
-      'HERD_EAGLES_DB_PRIMARY_URL_DRL',
-    );
+  it('refuses a port that is not a port number', () => {
+    expect(() => loadConfigFrom({ HERD_EAGLES_DB_PORT: '70000' })).toThrow('HERD_EAGLES_DB_PORT');
   });
 });

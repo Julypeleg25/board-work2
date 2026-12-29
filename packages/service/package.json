@@ -28,7 +28,6 @@
     "zod": "4.6.6"
   },
   "devDependencies": {
-    "@herd/eagles-db": "0.1.0",
     "@types/pg": "^8.11.0",
     "@types/ws": "^8.5.0"
   }

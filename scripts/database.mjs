@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { compareCatalog } from './catalog.mjs';
 
@@ -11,7 +11,13 @@ const container = process.env.HERD_TEST_DB_CONTAINER ?? 'herd-standalone-test-db
 const label = 'herd.disposable';
 const marker = 'herd-disposable-test';
 const port = Number(process.env.HERD_TEST_DB_PORT ?? 55433);
-const runnerEntry = 'packages/eagles-db/dist/main.js';
+const boardSqlDirectory = 'packages/eagles-db/sql/';
+const boardFiles = [
+  boardSqlDirectory + 'bootstrap.sql',
+  ...readdirSync(root + boardSqlDirectory + 'migrations')
+    .sort()
+    .map((name) => boardSqlDirectory + 'migrations/' + name),
+];
 
 function docker(args, input) {
   return execFileSync('docker', args, {
@@ -67,19 +73,12 @@ export function runFile(file) {
   return sql(readFileSync(new URL('../' + file, import.meta.url), 'utf8'));
 }
 
-// The board is the Knex migrations of the eagles-db package, applied by its runner as in a deployment: each
-// one once. It connects through the published loopback port.
+// The board is the SQL files of the eagles-db package. Each file runs in one transaction, as a migration does.
 export function migrateBoard() {
-  if (!existsSync(root + runnerEntry)) throw new Error('eagles-db is not built: run npm run build:eagles-db');
-  execFileSync(process.execPath, [runnerEntry, 'migrate'], {
-    cwd: root,
-    env: { ...process.env, HERD_EAGLES_DB_PRIMARY_URL_OPR: `postgres://postgres@127.0.0.1:${port}/postgres` },
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 120_000,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  console.log('Migrated the board schema with eagles-db');
+  for (const file of boardFiles) {
+    sql('BEGIN;\n' + readFileSync(root + file, 'utf8') + '\nCOMMIT;');
+    console.log('Installed ' + file);
+  }
 }
 
 export function install(files) {
