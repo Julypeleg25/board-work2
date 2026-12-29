@@ -4,6 +4,7 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import type { Knex } from 'knex';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../src/app/app.module';
+import { metricsRegistry } from '../../src/common/metrics/metrics.registry';
 import { createTestPool, loadSeededSource, TEST_DATABASE_URL } from '../fixtures/source-database';
 
 let pool: Knex;
@@ -30,6 +31,7 @@ describe('AppModule', () => {
 
   beforeEach(async () => {
     await loadSeededSource(pool);
+    metricsRegistry.resetMetrics();
     vi.stubEnv('HERD_EAGLES_DB_PRIMARY_URL_OPR', TEST_DATABASE_URL);
     vi.stubEnv('HERD_EAGLES_DB_PRIMARY_URL_DRL', undefined);
     vi.stubEnv('HERD_EAGLES_DB_PRIMARY_URL_SIM', undefined);
@@ -67,6 +69,18 @@ describe('AppModule', () => {
         ).toBe(0),
       { timeout: 3_000 },
     );
+  });
+
+  it('answers the metrics request with the state of the queue', async () => {
+    const startedApp = await startApp();
+
+    await vi.waitFor(async () => {
+      const response = await startedApp.inject({ method: 'GET', url: '/metrics' });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toContain('eagles_db_sync_queue_rows{reality="opr"} 0');
+      expect(response.body).toContain('eagles_db_maintenance_failures_total{reality="opr"} 0');
+    });
   });
 
   it('does not start when the migrations fail', async () => {

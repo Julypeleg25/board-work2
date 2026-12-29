@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { AppModule } from './app/app.module';
+import { getErrorInfo } from './common/logging/error-info.utils';
 import { EAGLES_DB_CONFIG } from './config/config.tokens';
 import { LISTEN_HOST } from './config/eagles-db-config.constants';
 import type { EaglesDbConfig } from './config/eagles-db-config.types';
@@ -33,5 +34,5 @@ const bootstrap = async (): Promise<void> => {
 void bootstrap().catch((error) => {
   process.exitCode = 1;
 
-  logger.error('Service startup failed', error instanceof Error ? error.stack : String(error));
+  logger.error({ message: 'Service startup failed', error: getErrorInfo(error) });
 });
