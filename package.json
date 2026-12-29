@@ -15,6 +15,7 @@
     "build": "npm run build:service && tsc -b packages/client && npm run check:query-metadata && npm run build -w @herd/web",
     "build:eagles-db": "tsc -b packages/eagles-db",
     "start:eagles-db": "node --env-file=.env.local packages/eagles-db/dist/main.js",
+    "knex:eagles-db": "node --env-file=.env.local node_modules/knex/bin/cli.js --knexfile packages/eagles-db/dist/knexfile.js",
     "build:service": "tsc -b packages/models packages/utils packages/service && node scripts/copy-assets.mjs",
     "typecheck": "tsc -b packages/models packages/utils packages/service packages/eagles-db packages/client --pretty && tsc -p packages/models/tsconfig.test.json --pretty && tsc -p packages/utils/tsconfig.test.json --pretty && tsc -p packages/service/tsconfig.test.json --pretty && tsc -p packages/eagles-db/tsconfig.test.json --pretty && npm run check:query-metadata",
     "check:query-metadata": "node tools/sql/verify-board-query-metadata.mjs",

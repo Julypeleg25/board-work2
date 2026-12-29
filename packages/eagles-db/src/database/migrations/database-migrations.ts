@@ -2,11 +2,8 @@ import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { Knex } from 'knex';
 import type { RealityDatabasePool } from '../database-pool.types';
 import { DATABASE_POOLS, MIGRATIONS_CONFIG } from '../database.tokens';
-import { MIGRATION_TABLE } from './database-migrations.constants';
 import type { CompletedMigration, MigrationConfig, MigrationsResult } from './migrations-config.types';
-import { sqlMigrationSource } from './sql-migration-source';
-
-const MIGRATOR_CONFIG = { migrationSource: sqlMigrationSource, tableName: MIGRATION_TABLE };
+import { MIGRATOR_CONFIG } from './sql-migration-source';
 
 @Injectable()
 export class DatabaseMigrations implements OnModuleInit {
