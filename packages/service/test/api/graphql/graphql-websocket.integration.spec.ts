@@ -18,12 +18,19 @@ interface EntityVersionChangesData {
   readonly entityVersionChanges: readonly EntityVersionChange[];
 }
 
+interface SearchEagleIdsData {
+  readonly searchEagleIds: readonly string[];
+}
+
 interface UpdateEntityVersionSubscriptionsData {
   readonly updateEntityVersionSubscriptions: EntityVersionSubscriptionResponse;
 }
 
 const BOARD_COUNT_SUBSCRIPTION = `subscription BoardCount($boardId: ID!, $query: BoardCountQueryInput!) {
   boardCount(boardId: $boardId, query: $query) { boardId total }
+}`;
+const SEARCH_EAGLE_IDS_SUBSCRIPTION = `subscription SearchEagleIds($input: EagleCodeSearchInput!) {
+  searchEagleIds(input: $input)
 }`;
 const ENTITY_VERSION_CHANGES_SUBSCRIPTION = `subscription EntityVersionChanges { entityVersionChanges(characterType: OPERATIONAL) { id version } }`;
 const UPDATE_ENTITY_VERSION_SUBSCRIPTIONS_MUTATION = `mutation UpdateEntityVersionSubscriptions(
@@ -38,6 +45,7 @@ const SERVICE_STARTUP_TIMEOUT_MS = 20_000;
 const BOARD_ID = 'board-1';
 const FIXTURE_FOX_ID = '301';
 const FIXTURE_FOX_EAGLE_COUNT = 2;
+const FIXTURE_FIRST_EAGLE_MOOSE_ID = '201';
 
 const db = createTestKnex();
 let servicePort = 0;
@@ -133,6 +141,15 @@ const subscribeToBoardCount = (
     variables: { boardId: BOARD_ID, query: { characterType: 'OPERATIONAL', selection: { foxIds } } },
   });
 
+const subscribeToEagleSearch = (
+  eagleIds: readonly string[],
+  text: string,
+): AsyncIterableIterator<OperationResult<SearchEagleIdsData>> =>
+  client.iterate<SearchEagleIdsData>({
+    query: SEARCH_EAGLE_IDS_SUBSCRIPTION,
+    variables: { input: { characterType: 'OPERATIONAL', eagleIds, text } },
+  });
+
 beforeAll(async () => {
   await loadHerdFixture(db);
 
@@ -185,6 +202,38 @@ describe('GraphQL WebSocket API', () => {
     expect(firstVersionChanges).toEqual({
       data: { entityVersionChanges: [{ id: ID.e1, version: currentVersions.get(ID.e1) }] },
     });
+  });
+
+  it('delivers the given eagles whose moose code contains the text, with % as an ordinary character', async () => {
+    const eagleIds = [ID.e1, ID.e2, ID.e3];
+
+    await expect(readFirstResult(subscribeToEagleSearch(eagleIds, 'AB-'))).resolves.toEqual({
+      data: { searchEagleIds: [ID.e1, ID.e2] },
+    });
+    await expect(readFirstResult(subscribeToEagleSearch(eagleIds, '0%'))).resolves.toEqual({
+      data: { searchEagleIds: [ID.e2] },
+    });
+    await expect(readFirstResult(subscribeToEagleSearch(eagleIds, ''))).resolves.toEqual({
+      data: { searchEagleIds: [ID.e1, ID.e2, ID.e3] },
+    });
+    await expect(readFirstResult(subscribeToEagleSearch([], 'AB-'))).resolves.toEqual({
+      data: { searchEagleIds: [] },
+    });
+  });
+
+  it('delivers a new list of searched eagle ids when a moose code changes', async () => {
+    const searchResults = subscribeToEagleSearch([ID.e1, ID.e3], 'ZZ-');
+
+    await expect(searchResults.next()).resolves.toMatchObject({
+      value: { data: { searchEagleIds: [ID.e3] } },
+    });
+
+    await db.raw('UPDATE herd.moose SET code = ? WHERE id = ?', ['ZZ-2', FIXTURE_FIRST_EAGLE_MOOSE_ID]);
+
+    await expect(searchResults.next()).resolves.toMatchObject({
+      value: { data: { searchEagleIds: [ID.e1, ID.e3] } },
+    });
+    await searchResults.return?.();
   });
 
   it('delivers the input validation message, not the internal error message, for an invalid filter', async () => {

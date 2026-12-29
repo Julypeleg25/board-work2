@@ -1,7 +1,8 @@
 # Eagles database service (`eagles-db`) — design draft
 
 **Status:** built in `packages/eagles-db`, 2026-12-28, except the points marked "not built".
-**Question numbers** refer to `OPEN_PRODUCTION_QUESTIONS.md`; **decision numbers** to `migrations-opencode/DECISIONS.md`.
+**Question numbers** refer to `OPEN_PRODUCTION_QUESTIONS.md`; **decision numbers** to `migrations-opencode/DECISIONS.md`
+(deleted from the repository on 2026-12-29; read it with `git show c95500c:migrations-opencode/DECISIONS.md`).
 
 ## 1. Summary
 
@@ -270,9 +271,10 @@ migration for every difference in Q5, for an environment whose flat table can be
 
 **This repository** (done 2026-12-28): `hasura/`, `scripts/hasura-migrations.mjs`, the `hasura:migrations`
 script and the Hasura case in `scripts/test/database.spec.mjs` are removed. This closes Q38. The board kit
-(`migrations-opencode/board-kit`, its test and its documents) was removed on 2026-12-29 by owner decision:
-`packages/eagles-db/sql` is the only copy of the Board SQL. Nothing renders the real names of another
-repository into it any more.
+(`migrations-opencode/board-kit`, its test and its documents) was removed on 2026-12-29 and restored later the
+same day, both by owner decision: it is the record of what was implemented in the actual repository. So the
+Board SQL exists twice, in `packages/eagles-db/sql` and in the kit templates, and the two have not been
+compared (question 27 in `OPEN_PRODUCTION_QUESTIONS.md`).
 
 ## 11. What this changes in earlier decisions
 
