@@ -2,6 +2,7 @@ export interface MaintenanceJob {
   readonly name: string;
   readonly statement: string;
   readonly rowLimit: number;
+  readonly parametersAfterRowLimit: readonly number[];
   readonly intervalMs: number;
 }
 

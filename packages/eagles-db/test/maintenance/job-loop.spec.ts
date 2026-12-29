@@ -10,6 +10,7 @@ const createJob = (intervalMs: number): MaintenanceJob => ({
   name: 'test job',
   statement: '',
   rowLimit: 10,
+  parametersAfterRowLimit: [],
   intervalMs,
 });
 

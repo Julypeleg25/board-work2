@@ -32,5 +32,9 @@ export const loadEaglesDbConfig = (environment: NodeJS.ProcessEnv = process.env)
     );
   }
 
-  return { realities, port: settings.HERD_EAGLES_DB_PORT };
+  return {
+    realities,
+    port: settings.HERD_EAGLES_DB_PORT,
+    changeLogRetentionHours: settings.HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS,
+  };
 };

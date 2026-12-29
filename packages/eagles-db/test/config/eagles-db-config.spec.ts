@@ -14,7 +14,26 @@ describe('loadEaglesDbConfig', () => {
         { reality: 'sim', primaryUrl: 'postgres://user@host-sim/herd' },
       ],
       port: 3001,
+      changeLogRetentionHours: 3,
     });
+  });
+
+  it('takes the change-log retention from the environment', () => {
+    expect(
+      loadEaglesDbConfig({
+        HERD_EAGLES_DB_PRIMARY_URL_OPR: 'postgres://user@host-opr/herd',
+        HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS: '24',
+      }).changeLogRetentionHours,
+    ).toBe(24);
+  });
+
+  it('refuses a change-log retention below one hour', () => {
+    expect(() =>
+      loadEaglesDbConfig({
+        HERD_EAGLES_DB_PRIMARY_URL_OPR: 'postgres://user@host-opr/herd',
+        HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS: '0',
+      }),
+    ).toThrow('HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS');
   });
 
   it('refuses a configuration with no primary URL', () => {

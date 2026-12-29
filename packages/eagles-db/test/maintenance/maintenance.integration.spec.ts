@@ -1,8 +1,12 @@
 import type { Knex } from 'knex';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runMaintenanceJobOnce, runMaintenanceJobs } from '../../src/maintenance/maintenance';
-import { CHANGE_LOG_CLEANUP_JOB, SYNC_QUEUE_DRAIN_JOB } from '../../src/maintenance/maintenance.constants';
+import {
+  getChangeLogCleanupJob,
+  runMaintenanceJobOnce,
+  runMaintenanceJobs,
+} from '../../src/maintenance/maintenance';
+import { SYNC_QUEUE_DRAIN_JOB } from '../../src/maintenance/maintenance.constants';
 import {
   connectTestClient,
   createTestDatabase,
@@ -85,21 +89,21 @@ describe('maintenance jobs', () => {
     expect(await countRows('eagle_sync_queue')).toBe(0);
   });
 
-  it('deletes change-log rows older than a day with the cleanup and keeps the others', async () => {
+  it('deletes change-log rows older than the retention with the cleanup and keeps the others', async () => {
     await client.query(
       `INSERT INTO board.change_log (kind, eagle_id, operation, keys, impact, changed_at)
-       VALUES (0, '101', 'U', '{eagle:101}', 2, now() - interval '2 days'),
-              (0, '102', 'U', '{eagle:102}', 2, now() - interval '23 hours')`,
+       VALUES (0, '101', 'U', '{eagle:101}', 2, now() - interval '4 hours'),
+              (0, '102', 'U', '{eagle:102}', 2, now() - interval '2 hours')`,
     );
 
-    expect(await runMaintenanceJobOnce(database, CHANGE_LOG_CLEANUP_JOB)).toBe(1);
+    expect(await runMaintenanceJobOnce(database, getChangeLogCleanupJob(3))).toBe(1);
     expect(await countRows('change_log', `eagle_id = '101'`)).toBe(0);
     expect(await countRows('change_log', `eagle_id = '102'`)).toBe(1);
   });
 
   it('keeps draining on its interval until it is aborted', async () => {
     const abortController = new AbortController();
-    const finished = runMaintenanceJobs(database, vi.fn(), 'opr', abortController.signal);
+    const finished = runMaintenanceJobs(database, vi.fn(), 'opr', 3, abortController.signal);
 
     try {
       await queueSourceChange('first change');

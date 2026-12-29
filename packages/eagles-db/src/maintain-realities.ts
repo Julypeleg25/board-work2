@@ -10,6 +10,7 @@ import type { VerifyResult } from './verify/verify.types';
 
 const maintainReality = async (
   { reality, primaryUrl }: RealityConfig,
+  changeLogRetentionHours: number,
   health: RealitiesHealth,
   log: Log,
   shutdownSignal: AbortSignal,
@@ -36,7 +37,7 @@ const maintainReality = async (
 
     await Promise.all([
       verifyUntilAborted(database, reportToHealthAndMetrics, realityLog, shutdownSignal),
-      runMaintenanceJobs(database, realityLog, reality, shutdownSignal),
+      runMaintenanceJobs(database, realityLog, reality, changeLogRetentionHours, shutdownSignal),
     ]);
   } finally {
     await database.destroy();
@@ -44,12 +45,14 @@ const maintainReality = async (
 };
 
 export const maintainRealities = async (
-  { realities }: EaglesDbConfig,
+  { realities, changeLogRetentionHours }: EaglesDbConfig,
   health: RealitiesHealth,
   log: Log,
   shutdownSignal: AbortSignal,
 ): Promise<void> => {
   await Promise.all(
-    realities.map((realityConfig) => maintainReality(realityConfig, health, log, shutdownSignal)),
+    realities.map((realityConfig) =>
+      maintainReality(realityConfig, changeLogRetentionHours, health, log, shutdownSignal),
+    ),
   );
 };
