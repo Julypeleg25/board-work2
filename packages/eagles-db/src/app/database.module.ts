@@ -11,6 +11,7 @@ import {
 import { createDatabasePool } from '../database/database-pool.factory';
 import type { RealityDatabasePool } from '../database/database-pool.types';
 import { DATABASE_POOLS } from '../database/database.tokens';
+import { BoardMaintenance } from '../database/maintenance/board-maintenance';
 import { DatabaseMigrations } from '../database/migrations/database-migrations';
 
 @Module({
@@ -32,6 +33,7 @@ import { DatabaseMigrations } from '../database/migrations/database-migrations';
         })),
     },
     DatabaseMigrations,
+    BoardMaintenance,
   ],
   exports: [EAGLES_DB_CONFIG, DATABASE_POOLS],
 })

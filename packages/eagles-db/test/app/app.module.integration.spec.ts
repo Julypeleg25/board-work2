@@ -56,6 +56,19 @@ describe('AppModule', () => {
     }
   });
 
+  it('syncs a queued eagle after it starts', async () => {
+    await startApp();
+    await pool.raw(`INSERT INTO board.eagle_sync_queue (eagle_id, queue_reason) VALUES ('101', 'test')`);
+
+    await vi.waitFor(
+      async () =>
+        expect(
+          (await pool.raw('SELECT count(*)::int AS value FROM board.eagle_sync_queue')).rows[0].value,
+        ).toBe(0),
+      { timeout: 3_000 },
+    );
+  });
+
   it('does not start when the migrations fail', async () => {
     await pool.raw('CREATE SCHEMA board');
 
