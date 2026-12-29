@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { BlockedState, type BoardFilters } from '@herd/models';
-import { isTimeCriticalFilterActive, normalizeBoardFilters } from '../../src/index';
+import {
+  isTimeCriticalFilterActive,
+  normalizeBoardFilters,
+} from '../../src/board-filters/board-filters.utils';
 
 describe('isTimeCriticalFilterActive', () => {
   it('is false when the time-critical filter is not set', () => {

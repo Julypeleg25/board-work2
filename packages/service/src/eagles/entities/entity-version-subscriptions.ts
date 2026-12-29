@@ -1,4 +1,4 @@
-import type { EntityVersionSubscriptionRequest } from '@herd/models';
+import type { EntityVersionSubscriptionInput } from '@herd/models';
 import { Injectable } from '@nestjs/common';
 import { GraphQLError } from 'graphql';
 import { DatabaseChangeMonitor } from '../../database/change-log/database-change-monitor';
@@ -62,7 +62,7 @@ export class EntityVersionSubscriptions {
 
   updateSubscribedEntities(
     socket: EntitySubscriberSocket | undefined,
-    entitiesToWatch: readonly EntityVersionSubscriptionRequest[],
+    entitiesToWatch: readonly EntityVersionSubscriptionInput[],
     entityIdsToUnwatch: readonly string[],
   ): number {
     const subscriber = socket && this.subscribersBySocket.get(socket);

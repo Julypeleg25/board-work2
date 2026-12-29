@@ -10,7 +10,7 @@ import type {
   EagleEntity,
   EntityVersionChange,
   EntityVersionSubscriptionResponse,
-  EntityVersionSubscriptionRequest,
+  EntityVersionSubscriptionInput,
   BoardFilterOptions,
   EagleSelectionQuery,
 } from '@herd/models';
@@ -319,7 +319,7 @@ export class HerdApi {
       }
       views.add(viewRef.view);
     }
-    const entitiesToWatchById = new Map<string, EntityVersionSubscriptionRequest>();
+    const entitiesToWatchById = new Map<string, EntityVersionSubscriptionInput>();
     const entityIdsToUnwatch: string[] = [];
     for (const viewRef of viewsToWatch) {
       if (!previousEagleViews.get(viewRef.eagleId)?.size) {

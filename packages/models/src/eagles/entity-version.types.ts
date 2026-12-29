@@ -3,7 +3,7 @@ export interface EntityVersionChange {
   readonly version: string | null;
 }
 
-export interface EntityVersionSubscriptionRequest {
+export interface EntityVersionSubscriptionInput {
   readonly id: string;
   readonly version?: string | null;
 }

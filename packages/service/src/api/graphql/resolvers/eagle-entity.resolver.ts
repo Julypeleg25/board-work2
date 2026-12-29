@@ -2,7 +2,7 @@ import { Args, Context, Mutation, Query, Resolver, Subscription } from '@nestjs/
 import type {
   EntityVersionChange,
   EntityVersionSubscriptionResponse,
-  EntityVersionSubscriptionRequest,
+  EntityVersionSubscriptionInput,
   EagleEntity,
 } from '@herd/models';
 import type WebSocket from 'ws';
@@ -46,7 +46,7 @@ export class EagleEntityResolver {
   updateEntityVersionSubscriptions(
     @Context('webSocket') webSocket: WebSocket | undefined,
     @Args('entitiesToWatch')
-    entitiesToWatch: EntityVersionSubscriptionRequest[] | null | undefined,
+    entitiesToWatch: EntityVersionSubscriptionInput[] | null | undefined,
     @Args('entityIdsToUnwatch')
     entityIdsToUnwatch: string[] | null | undefined,
   ): EntityVersionSubscriptionResponse {
