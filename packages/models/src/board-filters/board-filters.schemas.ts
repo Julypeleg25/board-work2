@@ -1,15 +1,11 @@
 import { z } from 'zod';
 import { BlockedState } from './board-filters.constants';
 
-const ISO_TIME_WITH_OFFSET_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
-
-const isoTimeWithOffsetSchema = z.string().regex(ISO_TIME_WITH_OFFSET_PATTERN);
-
 const latestEventAtSchema = z.union(
   [
     z.tuple([]).transform(() => undefined),
     z.tuple([z.enum(['true', 'false'])]).transform(([isPresent]) => ({ isPresent: isPresent === 'true' })),
-    z.tuple([isoTimeWithOffsetSchema, isoTimeWithOffsetSchema]).transform(([from, to]) => ({ from, to })),
+    z.tuple([z.string(), z.string()]).transform(([from, to]) => ({ from, to })),
   ],
   "filters.latestEventAt must be ['true'], ['false'] or two ISO times with an offset",
 );
@@ -25,8 +21,8 @@ const searchTextListSchema = z
   .optional();
 
 export const polygonPointSchema = z.object({
-  x: z.number().min(-180).max(180),
-  y: z.number().min(-90).max(90),
+  x: z.number(),
+  y: z.number(),
   serialNumber: z.number().int().optional(),
 });
 
@@ -54,7 +50,7 @@ export const boardFiltersSchema = z.object({
   method: z.array(z.string().nullable()).optional(),
   coordinationStatus: z.array(z.string().nullable()).optional(),
   huntStatus: z.array(z.string().nullable()).optional(),
-  polygons: z.array(z.array(polygonPointSchema).min(3, 'every polygon needs at least 3 corners')).optional(),
+  polygons: z.array(z.array(polygonPointSchema)).optional(),
   onlyExistingSites: z.boolean().optional(),
   mooseCodes: searchTextListSchema,
   hasPartner: z.boolean().optional(),

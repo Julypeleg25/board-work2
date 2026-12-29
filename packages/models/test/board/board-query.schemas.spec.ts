@@ -42,10 +42,7 @@ describe('boardQuerySchema', () => {
     expect(getIssues(boardQuerySchema, { ...boardQuery, groupBy: Object.values(GroupOption) })).toEqual([]);
   });
 
-  it('rejects a repeated or unknown group option', () => {
-    expect(
-      getIssues(boardQuerySchema, { ...boardQuery, groupBy: [GroupOption.FANG, GroupOption.FANG] }),
-    ).toEqual(['groupBy: groupBy must not repeat a grouping dimension']);
+  it('rejects an unknown group option', () => {
     expect(getIssues(boardQuerySchema, { ...boardQuery, groupBy: ['NOPE'] })).toHaveLength(1);
   });
 

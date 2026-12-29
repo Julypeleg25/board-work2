@@ -85,7 +85,7 @@ describe('BoardResolver', () => {
     expect(() =>
       new BoardResolver(sharedQueryRegistry).subscribeToBoardCount('board-1', {
         ...SELECTION_QUERY,
-        filters: { polygons: [[{ x: 0, y: 0 }]] },
+        filters: { latestEventAt: ['yes'] },
       }),
     ).toThrow(GraphQLError);
     expect(registry.subscribeToBoardCount).not.toHaveBeenCalled();

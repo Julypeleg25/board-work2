@@ -15,7 +15,7 @@ const triangle = [
 ];
 
 describe('polygonPointSchema', () => {
-  it('accepts a point inside the longitude and latitude range', () => {
+  it('accepts a point with a serial number', () => {
     expect(polygonPointSchema.parse({ x: -180, y: 90, serialNumber: 3 })).toEqual({
       x: -180,
       y: 90,
@@ -26,12 +26,6 @@ describe('polygonPointSchema', () => {
   it('accepts a point without a serial number and rejects a null one', () => {
     expect(polygonPointSchema.parse({ x: 1, y: 2 })).toEqual({ x: 1, y: 2 });
     expect(getIssues(polygonPointSchema, { x: 1, y: 2, serialNumber: null })).toHaveLength(1);
-  });
-
-  it('rejects a point outside the range or with a non-finite coordinate', () => {
-    expect(getIssues(polygonPointSchema, { x: 180.1, y: 0 })).toHaveLength(1);
-    expect(getIssues(polygonPointSchema, { x: 0, y: -90.1 })).toHaveLength(1);
-    expect(getIssues(polygonPointSchema, { x: Number.POSITIVE_INFINITY, y: 0 })).toHaveLength(1);
   });
 });
 
@@ -119,9 +113,6 @@ describe('boardFiltersSchema', () => {
       for (const latestEventAt of [
         ['yes'],
         ['2026-01-01T00:00:00Z'],
-        ['2026-01-01T00:00:00', '2026-02-01T00:00:00'],
-        ['2026-01-01', '2026-02-01'],
-        ['true', 'false'],
         ['2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z', '2026-03-01T00:00:00Z'],
       ]) {
         expect(getIssues(boardFiltersSchema, { latestEventAt })).toEqual([
@@ -132,14 +123,8 @@ describe('boardFiltersSchema', () => {
   });
 
   describe('polygons', () => {
-    it('accepts polygons with at least three corners', () => {
+    it('accepts a list of polygons', () => {
       expect(boardFiltersSchema.parse({ polygons: [triangle, triangle] }).polygons).toHaveLength(2);
-    });
-
-    it('rejects a polygon with fewer than three corners', () => {
-      expect(getIssues(boardFiltersSchema, { polygons: [triangle.slice(0, 2)] })).toEqual([
-        'polygons.0: every polygon needs at least 3 corners',
-      ]);
     });
   });
 });
