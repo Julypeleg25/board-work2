@@ -1,7 +1,7 @@
 import { Counter, Histogram } from 'prom-client';
-import { CHANGE_POLL_STATUS } from '../../database/change-log/database-change-monitor.constants';
 import {
   CHANGE_POLL_DURATION_BUCKETS_SECONDS,
+  CHANGE_POLL_STATUS,
   FETCH_DURATION_BUCKETS_SECONDS,
   RESULT_ITEM_COUNT_BUCKETS,
 } from './metrics.constants';

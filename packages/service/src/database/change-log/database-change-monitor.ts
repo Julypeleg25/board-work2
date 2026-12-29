@@ -11,7 +11,8 @@ import {
   databaseChangePollCountMetric,
   databaseChangePollDurationMetric,
 } from '../../common/metrics/metrics';
-import { CHANGE_POLL_STATUS, POLL_INTERVAL_MS } from './database-change-monitor.constants';
+import { CHANGE_POLL_STATUS } from '../../common/metrics/metrics.constants';
+import { POLL_INTERVAL_MS } from './database-change-monitor.constants';
 import type { DatabaseChangeMonitorListeners } from './database-change-monitor.types';
 import { fetchChangeLog } from './fetch-change-log';
 import type { ChangeLogCursor } from './fetch-change-log.types';

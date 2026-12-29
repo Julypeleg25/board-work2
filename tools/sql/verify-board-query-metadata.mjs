@@ -1,12 +1,16 @@
 // Build-time SQL field inventory check only. No database, source fixture or behavioral assertions.
 // Run after tsc so this inspects the same generator/dependencies shipped by the service.
 // It reads SQL text with regular expressions, so it checks the shapes the board files use, not SQL in general.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(new URL('../../packages/service/package.json', import.meta.url));
 const { BlockedState, GroupOption, SortOption, SortDirection, boardFiltersSchema } = require('@herd/models');
-const { buildBoardStatement, buildCountStatement } = require('./dist/board/sql/board-query.sql');
+const {
+  buildBoardStatement,
+  buildCountStatement,
+  buildEagleSearchStatement,
+} = require('./dist/board/sql/board-query.sql');
 const { buildGroupKeySql, buildEagleSortSql } = require('./dist/board/sql/board-grouping.sql');
 const { EAGLE_BOARD_ROW_COLUMN } = require('./dist/eagle-board-row/eagle-board-row.constants');
 const { GROUP_FIELDS, SORT_FIELDS } = require('./dist/board/query-dependencies/query-dependencies.constants');
@@ -19,15 +23,37 @@ const { EAGLE_ENTITY_DATA_SQL } = require('./dist/eagles/entities/eagle-entity.q
 
 const BOARD_RESULT_LIMIT = 10_000;
 
+// The migrations in the order they are applied. A migration is never edited, so what is installed is what the
+// files say when read in that order: a column a later file adds, and the last definition of a function.
 // Line ends are normalized: a Windows checkout has CRLF, and the section markers below are written with LF.
-const readBoardSql = (fileName) =>
-  readFileSync(new URL(`../../packages/eagles-db/sql/${fileName}`, import.meta.url), 'utf8').replaceAll(
-    '\r\n',
-    '\n',
-  );
-const tableSql = readBoardSql('migrations/0001-board-tables.sql');
-const rowSyncSql = readBoardSql('migrations/0002-board-row-sync.sql');
-const triggerSql = readBoardSql('migrations/0003-board-source-triggers.sql');
+const MIGRATIONS_DIRECTORY = new URL('../../packages/eagles-db/sql/migrations/', import.meta.url);
+const migrations = readdirSync(MIGRATIONS_DIRECTORY)
+  .filter((name) => name.endsWith('.sql'))
+  .sort()
+  .map((name) => ({
+    name,
+    sql: readFileSync(new URL(name, MIGRATIONS_DIRECTORY), 'utf8').replaceAll('\r\n', '\n'),
+  }));
+
+/** The definition in force: the whole CREATE OR REPLACE statement of the last migration that defines it. */
+const currentFunctionSql = (functionName) => {
+  const start = `CREATE OR REPLACE FUNCTION ${functionName}(`;
+  for (const { name, sql } of migrations.toReversed()) {
+    const startIndex = sql.lastIndexOf(start);
+    if (startIndex < 0) continue;
+    const bodyStart = sql.indexOf('$$', startIndex);
+    const bodyEnd = sql.indexOf('$$', bodyStart + 2);
+    if (bodyStart < 0 || bodyEnd < 0) throw new Error(`${functionName} in ${name}: body not found`);
+    return sql.slice(startIndex, bodyEnd + 2);
+  }
+  throw new Error(`${functionName}: no migration defines it`);
+};
+
+const TABLE_START = 'CREATE TABLE IF NOT EXISTS board.eagle_row (';
+const tableSql = migrations.find(({ sql }) => sql.includes(TABLE_START))?.sql ?? '';
+const rowSyncSql = currentFunctionSql('board.sync_eagle_rows');
+const changedFieldsSql = currentFunctionSql('board.changed_fields');
+const eagleTriggerSql = currentFunctionSql('board.on_eagle_change');
 
 const referencedFields = (sql) =>
   [...sql.matchAll(/\beagle_row\.([a-z_][a-z0-9_]*)/g)].map((match) => match[1]);
@@ -150,6 +176,12 @@ for (const rawFilters of filterCases) {
     getCountQueryDependencies(countQuery).eagleBoardRowColumns,
     `${context} (count)`,
   );
+  // The eagle search is a shared query with the dependencies of a count query (SharedQueryRegistry).
+  requireCoverage(
+    buildEagleSearchStatement(countQuery, expandedPresetSelection).sql,
+    getCountQueryDependencies(countQuery).eagleBoardRowColumns,
+    `${context} (eagle search)`,
+  );
   const boardQuery = {
     ...countQuery,
     groupBy: [],
@@ -167,12 +199,7 @@ for (const rawFilters of filterCases) {
 const eagleBoardRowColumns = new Set(Object.values(EAGLE_BOARD_ROW_COLUMN));
 // Column definitions of board.eagle_row, split at top-level commas (geometry(Point, 4326) has one inside).
 const tableDefinition = withoutComments(
-  sliceBetween(
-    tableSql,
-    'CREATE TABLE IF NOT EXISTS board.eagle_row (',
-    '\n)\nWITH (fillfactor',
-    'board.eagle_row',
-  ),
+  sliceBetween(tableSql, TABLE_START, '\n)\nWITH (fillfactor', 'board.eagle_row'),
 );
 const physicalColumns = new Set();
 let depth = 0;
@@ -188,14 +215,31 @@ for (const character of `${tableDefinition},`) {
     definition += character;
   }
 }
+// Columns that later migrations add, drop or rename. Only statements written with the word COLUMN are read:
+// ADD COLUMN, DROP COLUMN and RENAME COLUMN ... TO.
+for (const { sql } of migrations) {
+  for (const [, alterations] of withoutComments(sql).matchAll(
+    /ALTER TABLE (?:IF EXISTS )?(?:ONLY )?board\.eagle_row\b([^;]*);/g,
+  )) {
+    for (const [, added] of alterations.matchAll(/\bADD COLUMN (?:IF NOT EXISTS )?([a-z_][a-z0-9_]*)/g))
+      physicalColumns.add(added);
+    for (const [, dropped] of alterations.matchAll(/\bDROP COLUMN (?:IF EXISTS )?([a-z_][a-z0-9_]*)/g))
+      physicalColumns.delete(dropped);
+    for (const [, oldName, newName] of alterations.matchAll(
+      /\bRENAME COLUMN ([a-z_][a-z0-9_]*) TO ([a-z_][a-z0-9_]*)/g,
+    )) {
+      physicalColumns.delete(oldName);
+      physicalColumns.add(newName);
+    }
+  }
+}
 // updated_at records when the flat row was last written. It is not flat data: no query reads it and
 // board.changed_fields leaves it out, so it never causes a write or a change-log row.
-if (!physicalColumns.delete('updated_at'))
-  throw new Error('board.eagle_row (file 10) has no updated_at column');
+if (!physicalColumns.delete('updated_at')) throw new Error('board.eagle_row has no updated_at column');
 requireSameSet(
   physicalColumns,
   eagleBoardRowColumns,
-  'board.eagle_row (file 10) compared with EAGLE_BOARD_ROW_COLUMN:',
+  'board.eagle_row compared with EAGLE_BOARD_ROW_COLUMN:',
 );
 
 const insertColumns = new Set(
@@ -229,7 +273,7 @@ requireSameSet(
 // board.changed_fields compares every column by name, natively or (geometry) as public.ST_AsEWKB bytes.
 const comparedFields = new Set(
   [
-    ...rowSyncSql.matchAll(
+    ...changedFieldsSql.matchAll(
       /(?:public\.ST_AsEWKB\()?old_row\.([a-z_][a-z0-9_]*)\)?\s+IS DISTINCT FROM (?:public\.ST_AsEWKB\()?new_row\.\1\)?\s+THEN '\1'/g,
     ),
   ].map((match) => match[1]),
@@ -242,12 +286,6 @@ requireSameSet(
 
 // 3. Every herd.eagle column the sync or the entity data reads is watched by on_eagle_change, either for a
 //    sync or as an entity-data change. (Joined tables have their own triggers; this covers the eagle itself.)
-const eagleTriggerSql = sliceBetween(
-  triggerSql,
-  'CREATE OR REPLACE FUNCTION board.on_eagle_change()',
-  'END $$;',
-  'board.on_eagle_change',
-);
 const watchedEagleColumns = new Set(
   [...eagleTriggerSql.matchAll(/old_row\."?([A-Za-z_][A-Za-z0-9_]*)"? IS DISTINCT FROM/g)].map(
     (match) => match[1],

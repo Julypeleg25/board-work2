@@ -7,3 +7,8 @@ export const CHANGE_POLL_DURATION_BUCKETS_SECONDS = [
 ];
 
 export const RESULT_ITEM_COUNT_BUCKETS = [0, 10, 50, 100, 500, 1_000, 2_500, 5_000, 10_000];
+
+export const CHANGE_POLL_STATUS = {
+  SUCCESS: 'success',
+  FAILED: 'failed',
+} as const;
