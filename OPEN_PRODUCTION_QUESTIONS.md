@@ -119,8 +119,8 @@ for now at least. The kit does not generate change migrations.
 `board.change_log_cleanup` was removed from the kit. An environment where an earlier copy of the kit was already
 applied still has the table. It is harmless but unused, and the newer `board_tables/down.sql` no longer drops it.
 
-Also: `migrations-opencode/herd-board-reviewable-migrations (1).zip` still contains the older migrations with
-this table and must be rebuilt or deleted before anyone uses it.
+Also: `migrations-opencode/herd-board-reviewable-migrations (1).zip` contained the older migrations with
+this table. It was deleted from the repository on 2026-12-29 (commit `b09e7f1`).
 
 **To find out:** has any environment (INT or other) received the kit? If so, add a one-off `DROP TABLE`.
 
@@ -861,6 +861,28 @@ instance and handles the three realities itself, named `opr`, `drl` and `sim`
 2026-12-17 (option 3, the replicator runs them) no longer holds, and the kit file
 `replicator/board-maintenance.ts` is superseded. The whole kit (`migrations-opencode/board-kit`, its test and
 its documents) was removed from this repository the same day.
+
+**Corrected (owner, 2026-12-29, later the same day): the kit is back.** The owner asked for the last kit to be
+restored, with its maintenance timer, as the record of what was implemented in the actual repository, and for
+everything else in `migrations-opencode` to be deleted (commits `c95500c` and `b09e7f1`). The folder now holds
+only: `board-kit/`, `board-kit-docx/`, `board-kit.zip`, `BOARD_TIMER_TO_REPLICATOR.docx`, the six build files in
+`board-kit-docx-build/`, and `board-kit-test/`. The docx files and the zip were rebuilt from the kit folder, and
+the kit test passed 15 of 15 on a local PostgreSQL 14.
+
+What this leaves open:
+
+- **The repository has two copies of the Board SQL:** the kit templates and `packages/eagles-db/sql`. They have
+  not been compared. A change to one is not in the other.
+- **Two designs for the maintenance exist side by side:** the kit puts the timer in the replicator; `eagles-db`
+  runs it as one instance. The decision above (`eagles-db` replaces the replicator timer) was not withdrawn.
+  Which one the actual repository moves to is the owner's decision.
+- **`BOARD_TIMER_TO_REPLICATOR.docx` describes the timer without the queue-state argument** that the kit's
+  timer file got on 2026-12-28. It moves the file that is in the existing service as it is.
+- **Deleted with the rest:** the analysis kit, whose follow-up answers (`docs/board-analysis-answers-2.md`) had
+  not come back, the question documents, and `migrations-opencode/DECISIONS.md`. All are in git history before
+  commit `b09e7f1`.
+- **Discussed and not built:** one true-or-false environment variable for the timer, turned on in one config
+  yaml, and an environment variable for the change-log retention.
 
 ## 28. Does the service keep a connection to the primary, and how many read replicas does it read from?
 
