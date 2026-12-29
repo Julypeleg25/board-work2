@@ -11,7 +11,7 @@ import type { ChangeEvent } from '../../database/change-log/change-event.types';
 import { hasQueryImpact } from '../../database/change-log/change-event.utils';
 import { EAGLE_SELECTION_KEY_PREFIX } from '../../eagle-selection/eagle-selection-keys.constants';
 import { toEagleSelectionKeys } from '../../eagle-selection/eagle-selection-keys.utils';
-import { FILTER_FIELDS, GROUP_FIELDS, LABEL_SOURCE_TABLE, SORT_FIELDS } from './query-dependencies.constants';
+import { FILTER_FIELDS, GROUP_FIELDS, SORT_FIELDS } from './query-dependencies.constants';
 import { EAGLE_BOARD_ROW_COLUMN } from '../../eagle-board-row/eagle-board-row.constants';
 import type { EagleBoardRowColumn } from '../../eagle-board-row/eagle-board-row.types';
 import type { GroupFields, QueryDependencies } from './query-dependencies.types';
@@ -117,12 +117,7 @@ export const getBoardQueryDependencies = (query: BoardQuery): QueryDependencies 
 const isQueryImpactedBySourceRowChange = (
   change: ChangeEvent,
   queryDependencies: QueryDependencies,
-): boolean => {
-  const { sourceTable } = change;
-  if (sourceTable !== LABEL_SOURCE_TABLE.WOLF && sourceTable !== LABEL_SOURCE_TABLE.HAWK) return true;
-
-  return change.changeKeys.some((changeKey) => queryDependencies.selectedLabelKeys.has(changeKey));
-};
+): boolean => change.changeKeys.some((changeKey) => queryDependencies.selectedLabelKeys.has(changeKey));
 
 const isQueryImpactedByEagleChange = (change: ChangeEvent, queryDependencies: QueryDependencies): boolean => {
   if (!change.changedFields) return true;

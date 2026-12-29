@@ -146,6 +146,17 @@ describe('EntityVersionSubscriptions', () => {
       expect(subscriptions.getEntitySubscriptionCount()).toBe(1);
     });
 
+    it('ignores the fetched version of an entity that was unwatched during the fetch', async () => {
+      const { subscriptions, openStream } = createSubscriptions({ '101': 'v1', '102': 'v1' });
+      const { socket, versionChangeListener } = openStream();
+      subscriptions.updateSubscribedEntities(socket, [{ id: '101' }, { id: '102' }], []);
+
+      subscriptions.updateSubscribedEntities(socket, [], ['102']);
+      await flushPromises();
+
+      expect(versionChangeListener.setPendingEntityVersion).toHaveBeenCalledExactlyOnceWith('101', 'v1');
+    });
+
     it('checks an already watched entity again against the version the client now reports', async () => {
       const { subscriptions, openStream } = createSubscriptions({ '101': 'v2' });
       const { socket, versionChangeListener } = openStream();

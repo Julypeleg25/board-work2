@@ -8,5 +8,5 @@ export interface EntityVersionFetchDependencies {
 
 export type EntityVersionsListener = (
   fetchedVersionByEntityId: ReadonlyMap<string, string>,
-  fetchedEntityIds: ReadonlySet<string>,
+  fetchedEntityIds: readonly string[],
 ) => void;

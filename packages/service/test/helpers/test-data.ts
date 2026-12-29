@@ -21,7 +21,6 @@ export const createChange = (overrides: Partial<ChangeEvent> = {}): ChangeEvent 
   changeKeys: ['eagle:101'],
   queryImpact: QUERY_IMPACT.BOARD | QUERY_IMPACT.ENTITY_DATA,
   changedFields: null,
-  sourceTable: null,
   ...overrides,
 });
 

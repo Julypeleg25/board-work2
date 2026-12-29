@@ -1,41 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { CHANGE_KIND, QUERY_IMPACT } from '../../../src/database/change-log/change-event.constants';
-import { hasQueryImpact, toChangeEvent } from '../../../src/database/change-log/change-event.utils';
-import type { ChangeLogRow } from '../../../src/database/change-log/change-log.queries.types';
+import { hasQueryImpact } from '../../../src/database/change-log/change-event.utils';
 import { createChange } from '../../helpers/test-data';
-
-const createRow = (overrides: Partial<ChangeLogRow> = {}): ChangeLogRow => ({
-  sequence: '1',
-  kind: CHANGE_KIND.EAGLE,
-  eagle_id: '101',
-  keys: ['eagle:101', 'fox:301'],
-  impact: 3,
-  changed_fields: ['fox_id'],
-  source_table: null,
-  ...overrides,
-});
 
 describe('CHANGE_KIND and QUERY_IMPACT', () => {
   it('match the numbers the database triggers write', () => {
     expect(CHANGE_KIND).toEqual({ EAGLE: 0, FINDER_SELECTION: 1, SOURCE_ROW: 2 });
     expect(QUERY_IMPACT).toEqual({ BOARD: 1, ENTITY_DATA: 2, FILTER_OPTIONS: 4 });
-  });
-});
-
-describe('toChangeEvent', () => {
-  it('maps a change-log row to a change event', () => {
-    expect(toChangeEvent(createRow())).toEqual({
-      kind: CHANGE_KIND.EAGLE,
-      changedId: '101',
-      changeKeys: ['eagle:101', 'fox:301'],
-      queryImpact: 3,
-      changedFields: ['fox_id'],
-      sourceTable: null,
-    });
-  });
-
-  it('passes on a kind the service does not know, so a newer database does not stop change polling', () => {
-    expect(toChangeEvent(createRow({ kind: 9 })).kind).toBe(9);
   });
 });
 

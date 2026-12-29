@@ -167,7 +167,6 @@ describe('SharedQueryRegistry', () => {
           kind: CHANGE_KIND.SOURCE_ROW,
           changeKeys: ['options:*'],
           queryImpact: QUERY_IMPACT.FILTER_OPTIONS,
-          sourceTable: 'otter',
         }),
       ]);
       await flushPromises();

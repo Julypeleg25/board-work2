@@ -8,7 +8,6 @@ const logger = new Logger('EntityVersionFetcher');
 
 export class EntityVersionFetcher {
   private readonly queuedEntityIds = new Set<string>();
-  private readonly fetchingEntityIds = new Set<string>();
   private activeFetch?: Promise<void>;
   private fetchRetryTimer?: NodeJS.Timeout;
 
@@ -21,11 +20,6 @@ export class EntityVersionFetcher {
     for (const entityId of entityIds) this.queuedEntityIds.add(entityId);
 
     this.fetchIfRequired();
-  }
-
-  removeRequestedEntity(entityId: string): void {
-    this.queuedEntityIds.delete(entityId);
-    this.fetchingEntityIds.delete(entityId);
   }
 
   resumePendingFetch(): void {
@@ -57,7 +51,9 @@ export class EntityVersionFetcher {
   }
 
   private async fetchAndNotifyEntityVersions(): Promise<void> {
-    const entityIds = this.markQueuedEntityIdsAsFetching();
+    const entityIds = [...this.queuedEntityIds];
+
+    this.queuedEntityIds.clear();
 
     try {
       const versionByEntityId = await this.dependencies.databaseQueryFetcher.fetchQueryResult(
@@ -65,35 +61,24 @@ export class EntityVersionFetcher {
         (transaction) => fetchEagleVersions(entityIds, transaction),
       );
 
-      this.onEntityVersionsFetched(versionByEntityId, this.fetchingEntityIds);
+      this.onEntityVersionsFetched(versionByEntityId, entityIds);
     } catch (error) {
-      this.onEntityVersionFetchFailed(error, entityIds.length);
-    } finally {
-      this.fetchingEntityIds.clear();
+      this.onEntityVersionFetchFailed(error, entityIds);
     }
   }
 
-  private onEntityVersionFetchFailed(error: unknown, entityCount: number): void {
-    for (const entityId of this.fetchingEntityIds) this.queuedEntityIds.add(entityId);
+  private onEntityVersionFetchFailed(error: unknown, entityIds: readonly string[]): void {
+    for (const entityId of entityIds) this.queuedEntityIds.add(entityId);
 
     if (!this.dependencies.databaseChangeMonitor.getIsChangePollingAvailable()) return;
     if (this.queuedEntityIds.size) this.retryFailedFetchAfterDelay();
 
     logger.warn({
       message: 'Entity version fetch failed',
-      entityCount,
+      entityCount: entityIds.length,
       queuedEntityCount: this.queuedEntityIds.size,
       retryDelayMs: FAILED_FETCH_RETRY_DELAY_MS,
       error: getErrorInfo(error),
     });
-  }
-
-  private markQueuedEntityIdsAsFetching(): string[] {
-    const entityIds = [...this.queuedEntityIds];
-
-    for (const entityId of entityIds) this.fetchingEntityIds.add(entityId);
-    this.queuedEntityIds.clear();
-
-    return entityIds;
   }
 }

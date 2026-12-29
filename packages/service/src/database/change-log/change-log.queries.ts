@@ -3,11 +3,11 @@ import type { ChangeLogRow, OldestOpenTransactionRow } from './change-log.querie
 import { fetchRows } from '../sql.utils';
 
 const FETCH_OLDEST_OPEN_TRANSACTION_ID_SQL = `
-  SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS oldest_open_transaction_id`;
+  SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS "oldestOpenTransactionId"`;
 
 const FETCH_CHANGE_LOG_ROWS_SQL = `
-  SELECT sequence::text AS sequence, kind, eagle_id::text AS eagle_id, keys, impact, changed_fields,
-         source_table
+  SELECT sequence::text AS sequence, kind, eagle_id::text AS "changedId", keys AS "changeKeys",
+         impact AS "queryImpact", changed_fields AS "changedFields"
     FROM board.change_log
    WHERE transaction_id >= ?::xid8
    ORDER BY sequence`;
@@ -18,7 +18,7 @@ export const fetchOldestOpenTransactionId = async (transaction: Knex.Transaction
     bindings: [],
   });
 
-  return row.oldest_open_transaction_id;
+  return row.oldestOpenTransactionId;
 };
 
 export const fetchChangeLogRows = async (

@@ -143,17 +143,18 @@ export class EntityVersionSubscriptions {
     if (!subscribers?.delete(subscriber) || subscribers.size) return;
 
     this.subscribersByEntityId.delete(entityId);
-    this.versionFetcher.removeRequestedEntity(entityId);
   }
 
   private sendChangedEntityVersionsToSubscribers(
     fetchedVersionByEntityId: ReadonlyMap<string, string>,
-    fetchedEntityIds: ReadonlySet<string>,
+    fetchedEntityIds: readonly string[],
   ): void {
     const changedSubscribers = new Set<EntityVersionSubscriber>();
 
     for (const entityId of fetchedEntityIds) {
-      const subscribers = this.subscribersByEntityId.get(entityId)!;
+      const subscribers = this.subscribersByEntityId.get(entityId);
+      if (!subscribers) continue;
+
       const version = fetchedVersionByEntityId.get(entityId) ?? null;
 
       for (const subscriber of subscribers) {

@@ -1,5 +1,4 @@
 import type { Knex } from 'knex';
-import { toChangeEvent } from './change-event.utils';
 import { fetchChangeLogRows, fetchOldestOpenTransactionId } from './change-log.queries';
 import type { ChangeLogCursor, ChangeLogFetchResult } from './fetch-change-log.types';
 
@@ -15,7 +14,7 @@ export const fetchChangeLog = async (
   const newRows = changeLogRows.filter((row) => !previousCursor?.previousSequences.has(row.sequence));
 
   return {
-    changes: newRows.map(toChangeEvent),
+    changes: newRows.map(({ sequence: _sequence, ...change }) => change),
     nextCursor: {
       oldestOpenTransactionId,
       previousSequences: new Set(changeLogRows.map((row) => row.sequence)),

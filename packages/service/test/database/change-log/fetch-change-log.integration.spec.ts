@@ -50,7 +50,6 @@ describe('fetchChangeLog against the board change log', () => {
         changeKeys: expect.arrayContaining([`eagle:${ID.e1}`]),
         queryImpact: QUERY_IMPACT.BOARD | QUERY_IMPACT.ENTITY_DATA,
         changedFields: ['remark'],
-        sourceTable: null,
       },
     ]);
     expect(cursorAfterWrite.previousSequences.size).toBe(1);

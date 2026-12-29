@@ -5,16 +5,15 @@ import type { ChangeLogCursor } from '../../../src/database/change-log/fetch-cha
 import { createMockTransaction } from '../../helpers/mock-database';
 
 const oldestOpenTransaction = (transactionId: string) => ({
-  oldest_open_transaction_id: transactionId,
+  oldestOpenTransactionId: transactionId,
 });
 const changeLogRow = (sequence: string, eagleId: string) => ({
   sequence,
   kind: CHANGE_KIND.EAGLE,
-  eagle_id: eagleId,
-  keys: [`eagle:${eagleId}`],
-  impact: 3,
-  changed_fields: null,
-  source_table: null,
+  changedId: eagleId,
+  changeKeys: [`eagle:${eagleId}`],
+  queryImpact: 3,
+  changedFields: null,
 });
 const cursor = (transactionId: string, ...previousSequences: string[]): ChangeLogCursor => ({
   oldestOpenTransactionId: transactionId,

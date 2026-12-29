@@ -279,6 +279,19 @@ describe('SharedQuery', () => {
   });
 
   describe('disposal', () => {
+    it('ignores a result that arrives after the last listener left', async () => {
+      const { sharedQuery, pendingFetches, updateDependencyKeys } = createSharedQuery();
+      const listener = vi.fn();
+      const removeListener = sharedQuery.addResultListener(listener);
+
+      removeListener();
+      pendingFetches[0].resolve(fetched('result', ['preset:p2']));
+      await flushPromises();
+
+      expect(listener).not.toHaveBeenCalled();
+      expect(updateDependencyKeys).not.toHaveBeenCalled();
+    });
+
     it('stays alive while another listener remains', () => {
       const { sharedQuery, onDisposed } = createSharedQuery();
       const removeFirstListener = sharedQuery.addResultListener(vi.fn());

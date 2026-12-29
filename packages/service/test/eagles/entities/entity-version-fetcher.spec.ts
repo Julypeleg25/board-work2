@@ -22,7 +22,7 @@ const createFetcher = () => {
   const state = { isChangePollingAvailable: true };
   const fetchedVersions: FetchedEntityVersions[] = [];
   const onEntityVersionsFetched = vi.fn(
-    (versionByEntityId: ReadonlyMap<string, string>, entityIds: ReadonlySet<string>) => {
+    (versionByEntityId: ReadonlyMap<string, string>, entityIds: readonly string[]) => {
       fetchedVersions.push({ versions: Object.fromEntries(versionByEntityId), entityIds: [...entityIds] });
     },
   );
@@ -126,20 +126,6 @@ describe('EntityVersionFetcher', () => {
     expect(pendingFetches).toHaveLength(2);
     expect([...pendingFetches[1].entityIds].sort()).toEqual(['101', '102']);
     expect(fetchedVersions).toEqual([]);
-  });
-
-  it('drops an entity nobody watches any more, both before and during a fetch', async () => {
-    const { versionFetcher, pendingFetches, fetchedVersions } = createFetcher();
-    versionFetcher.requestEntityVersions(['101', '102']);
-    versionFetcher.requestEntityVersions(['103', '104']);
-
-    versionFetcher.removeRequestedEntity('102');
-    versionFetcher.removeRequestedEntity('104');
-    pendingFetches[0].resolve({ '101': 'v1', '102': 'v1' });
-    await flushPromises();
-
-    expect(fetchedVersions[0].entityIds).toEqual(['101']);
-    expect(pendingFetches[1].entityIds).toEqual(['103']);
   });
 
   it('holds a fetch that failed while change polling is unavailable and fetches it again when resumed', async () => {

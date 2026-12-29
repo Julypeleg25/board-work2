@@ -1,6 +1,4 @@
 import { isQueryImpactedByChange } from '../query-dependencies/query-dependencies.utils';
-import { QUERY_IMPACT } from '../../database/change-log/change-event.constants';
-import { hasQueryImpact } from '../../database/change-log/change-event.utils';
 import type { ChangeEvent } from '../../database/change-log/change-event.types';
 import type { ChangeNotifiedQuery } from './query-change-notifier.types';
 
@@ -59,8 +57,6 @@ export class QueryChangeNotifier {
     const impactedQueries = new Set<ChangeNotifiedQuery>();
 
     for (const change of changes) {
-      if (!hasQueryImpact(change, QUERY_IMPACT.BOARD | QUERY_IMPACT.FILTER_OPTIONS)) continue;
-
       for (const changeKey of change.changeKeys) {
         for (const query of this.queriesByDependencyKey.get(changeKey) ?? []) {
           if (!impactedQueries.has(query) && isQueryImpactedByChange(change, query.queryDependencies)) {

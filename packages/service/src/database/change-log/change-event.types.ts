@@ -8,5 +8,4 @@ export interface ChangeEvent {
   readonly changeKeys: readonly string[];
   readonly queryImpact: number;
   readonly changedFields: readonly string[] | null;
-  readonly sourceTable: string | null;
 }

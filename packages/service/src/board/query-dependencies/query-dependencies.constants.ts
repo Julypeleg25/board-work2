@@ -3,8 +3,6 @@ import { EAGLE_BOARD_ROW_COLUMN } from '../../eagle-board-row/eagle-board-row.co
 import type { EagleBoardRowColumn } from '../../eagle-board-row/eagle-board-row.types';
 import type { GroupFields } from './query-dependencies.types';
 
-export const LABEL_SOURCE_TABLE = { WOLF: 'wolf', HAWK: 'hawk' } as const;
-
 export const FILTER_FIELDS: Readonly<Record<keyof BoardFilters, readonly EagleBoardRowColumn[]>> = {
   roleAndStep: [EAGLE_BOARD_ROW_COLUMN.ROLE_AND_STEP],
   groveRankOptions: [EAGLE_BOARD_ROW_COLUMN.GROVE_RANK],

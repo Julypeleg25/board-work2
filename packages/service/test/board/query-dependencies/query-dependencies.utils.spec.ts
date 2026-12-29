@@ -1,6 +1,5 @@
 import { GroupOption, SortDirection, SortOption, type EagleSelection } from '@herd/models';
 import { describe, expect, it } from 'vitest';
-import { LABEL_SOURCE_TABLE } from '../../../src/board/query-dependencies/query-dependencies.constants';
 import { EAGLE_BOARD_ROW_COLUMN } from '../../../src/eagle-board-row/eagle-board-row.constants';
 import {
   getBoardQueryDependencies,
@@ -213,7 +212,7 @@ describe('isQueryImpactedByChange', () => {
       createChange({ kind: CHANGE_KIND.SOURCE_ROW, ...overrides });
 
     it('affects only filter-options queries when it changes option lists', () => {
-      const change = sourceRowChange({ queryImpact: QUERY_IMPACT.FILTER_OPTIONS, sourceTable: 'otter' });
+      const change = sourceRowChange({ queryImpact: QUERY_IMPACT.FILTER_OPTIONS });
 
       expect(isQueryImpactedByChange(change, filterOptionsDependencies)).toBe(true);
       expect(isQueryImpactedByChange(change, countDependencies)).toBe(false);
@@ -226,7 +225,6 @@ describe('isQueryImpactedByChange', () => {
       const renamed = (wolfId: string) =>
         sourceRowChange({
           queryImpact: QUERY_IMPACT.BOARD,
-          sourceTable: LABEL_SOURCE_TABLE.WOLF,
           changeKeys: [`wolf:${wolfId}`],
         });
 
@@ -240,7 +238,6 @@ describe('isQueryImpactedByChange', () => {
       );
       const change = sourceRowChange({
         queryImpact: QUERY_IMPACT.BOARD,
-        sourceTable: LABEL_SOURCE_TABLE.WOLF,
         changeKeys: ['wolf:w1'],
       });
 
@@ -250,7 +247,6 @@ describe('isQueryImpactedByChange', () => {
     it('affects a hawk change both as a board label and as a filter option', () => {
       const change = sourceRowChange({
         queryImpact: QUERY_IMPACT.BOARD | QUERY_IMPACT.FILTER_OPTIONS,
-        sourceTable: LABEL_SOURCE_TABLE.HAWK,
         changeKeys: ['hawk:h1'],
       });
       const boardDependencies = getBoardQueryDependencies(
@@ -260,12 +256,6 @@ describe('isQueryImpactedByChange', () => {
       expect(isQueryImpactedByChange(change, boardDependencies)).toBe(true);
       expect(isQueryImpactedByChange(change, filterOptionsDependencies)).toBe(true);
       expect(isQueryImpactedByChange(change, countDependencies)).toBe(false);
-    });
-
-    it('affects board queries for a board-impact change from a table that is not a label table', () => {
-      const change = sourceRowChange({ queryImpact: QUERY_IMPACT.BOARD, sourceTable: null });
-
-      expect(isQueryImpactedByChange(change, countDependencies)).toBe(true);
     });
   });
 });

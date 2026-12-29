@@ -1,8 +1,11 @@
-import type { Extra } from 'graphql-ws/lib/use/ws';
 import type WebSocket from 'ws';
 
+export interface GraphQLWebSocketConnection {
+  readonly socket: WebSocket;
+}
+
 export interface GraphQLRequestOrConnection {
-  readonly extra?: Extra;
+  readonly extra?: GraphQLWebSocketConnection;
 }
 
 export interface GraphQLContext {
