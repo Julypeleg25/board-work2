@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Knex } from 'knex';
 import { createDatabasePool } from '../../src/database/database-pool.factory';
@@ -28,9 +28,14 @@ const SOURCE_FILES = (
 ).source;
 const SEED = readFileSync(join(REPOSITORY_ROOT, 'db/seed/herd-fixture.sql'), 'utf8');
 const BOARD_MIGRATIONS_DIRECTORY = 'packages/eagles-db/sql/migrations';
-const BOARD_FILES = readdirSync(join(REPOSITORY_ROOT, BOARD_MIGRATIONS_DIRECTORY))
-  .sort()
-  .map((migration) => `${BOARD_MIGRATIONS_DIRECTORY}/${migration}/up.sql`);
+const BOARD_FILES = (
+  JSON.parse(readFileSync(join(REPOSITORY_ROOT, `${BOARD_MIGRATIONS_DIRECTORY}.json`), 'utf8')) as {
+    name: string;
+    state: string;
+  }[]
+)
+  .filter(({ state }) => state === 'up')
+  .map(({ name }) => `${BOARD_MIGRATIONS_DIRECTORY}/${name}/up.sql`);
 
 const readSchemaFile = (file: string): string => readFileSync(join(REPOSITORY_ROOT, file), 'utf8');
 

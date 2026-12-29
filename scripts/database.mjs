@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const root = fileURLToPath(new URL('../', import.meta.url));
@@ -10,10 +10,11 @@ const container = process.env.HERD_TEST_DB_CONTAINER ?? 'herd-standalone-test-db
 const label = 'herd.disposable';
 const marker = 'herd-disposable-test';
 const port = Number(process.env.HERD_TEST_DB_PORT ?? 55433);
-const boardMigrationsDirectory = 'packages/eagles-db/sql/migrations/';
-const boardFiles = readdirSync(root + boardMigrationsDirectory)
-  .sort()
-  .map((migration) => boardMigrationsDirectory + migration + '/up.sql');
+const boardMigrationsDirectory = 'packages/eagles-db/sql/migrations';
+// The migrations whose state is "up" in the eagles-db configuration file, in its order.
+const boardFiles = JSON.parse(readFileSync(root + boardMigrationsDirectory + '.json', 'utf8'))
+  .filter(({ state }) => state === 'up')
+  .map(({ name }) => boardMigrationsDirectory + '/' + name + '/up.sql');
 
 function docker(args, input) {
   return execFileSync('docker', args, {
@@ -69,7 +70,8 @@ export function runFile(file) {
   return sql(readFileSync(new URL('../' + file, import.meta.url), 'utf8'));
 }
 
-// The board is the migrations of the eagles-db package. Each one runs in one transaction, as Knex runs them.
+// The board is the migrations of the eagles-db package that its configuration file marks "up". Each one runs
+// in its own transaction here; the service applies them all in one.
 export function migrateBoard() {
   for (const file of boardFiles) {
     sql('BEGIN;\n' + readFileSync(root + file, 'utf8') + '\nCOMMIT;');

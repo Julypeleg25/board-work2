@@ -169,5 +169,5 @@ covers that case.
 ## 7. Not built
 
 - Counters of rows synced and deleted, and a job label on the failure counter: the kit's timer reports neither.
-- The service test fixture (`packages/service/test/fixtures/herd-fixture.ts`) and `scripts/database.mjs` run every
-  `up.sql` directly. They do not go through `eagles-db` and ignore `sql/migrations.json`.
+- The service test fixture (`packages/service/test/fixtures/herd-fixture.ts`) and `scripts/database.mjs` do not go
+  through `eagles-db`: they run the `up.sql` of every migration that `sql/migrations.json` marks `up`, directly.
