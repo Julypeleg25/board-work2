@@ -7,7 +7,7 @@ export const isTimeCriticalFilterActive = (filters: BoardFilters): boolean =>
     filters.roleAndStep?.length ||
     filters.groveRankOptions?.length ||
     filters.isGrazingOptions?.length ||
-    filters.isAlternative !== undefined ||
+    filters.isAlternativeOptions !== undefined ||
     filters.tetherStatus?.length ||
     filters.chosenWolvesStatus?.length ||
     filters.otterId?.length ||
@@ -35,7 +35,7 @@ export const normalizeBoardFilters = (filters: BoardFilters): BoardFilters =>
     fang: toSortedUniqueList(filters.fang),
     tangle: toSortedUniqueList(filters.tangle),
     tangleReason: toSortedUniqueList(filters.tangleReason),
-    isAlternative: filters.isAlternative,
+    isAlternativeOptions: filters.isAlternativeOptions,
     isTimeCritical: isTimeCriticalFilterActive(filters) ? filters.isTimeCritical : undefined,
     latestEventAt: filters.latestEventAt,
     remark: filters.remark,

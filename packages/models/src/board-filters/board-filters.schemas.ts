@@ -10,6 +10,11 @@ const latestEventAtSchema = z.union(
   "filters.latestEventAt must be ['true'], ['false'] or two ISO times with an offset",
 );
 
+const singleBooleanOptionSchema = z
+  .array(z.boolean())
+  .transform((options) => (new Set(options).size === 1 ? options[0] : undefined))
+  .optional();
+
 const searchTextSchema = z
   .string()
   .transform((searchedText) => searchedText || undefined)
@@ -37,7 +42,7 @@ export const boardFiltersSchema = z.object({
   fang: z.array(z.string()).optional(),
   tangle: z.array(z.string()).optional(),
   tangleReason: z.array(z.string()).optional(),
-  isAlternative: z.boolean().optional(),
+  isAlternativeOptions: singleBooleanOptionSchema,
   isTimeCritical: z.boolean().optional(),
   latestEventAt: latestEventAtSchema.optional(),
   remark: searchTextSchema,
@@ -53,7 +58,7 @@ export const boardFiltersSchema = z.object({
   polygons: z.array(z.array(polygonPointSchema)).optional(),
   onlyExistingSites: z.boolean().optional(),
   mooseCodes: searchTextListSchema,
-  hasPartner: z.boolean().optional(),
+  hasPartner: singleBooleanOptionSchema,
   isPrevented: z.array(z.enum(BlockedState)).optional(),
   wolfFilter: z.array(z.string()).optional(),
   hawkFilter: z.array(z.string()).optional(),

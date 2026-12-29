@@ -33,7 +33,7 @@ describe('buildFilterConditions', () => {
   it('distinguishes true, false and unset for boolean filters', () => {
     expect(build({ policy: true }).conditions).toEqual(['eagle_row.has_policy']);
     expect(build({ policy: false }).conditions).toEqual(['NOT eagle_row.has_policy']);
-    expect(build({ isAlternative: false })).toEqual({
+    expect(build({ isAlternativeOptions: false })).toEqual({
       conditions: ['eagle_row.is_alternative = ?'],
       bindings: [false],
     });
@@ -147,7 +147,7 @@ describe('buildFilterConditions', () => {
       roleAndStep: ['a'],
       groveRankOptions: [1],
       isGrazingOptions: [false],
-      isAlternative: true,
+      isAlternativeOptions: true,
       tetherStatus: ['a'],
       chosenWolvesStatus: ['a'],
       otterId: ['a'],

@@ -105,7 +105,7 @@ describe('repository SQL against the installed schema', () => {
       [{ reserveRank: [5] }, ['101']],
       [{ tangle: ['core'] }, ['101', '102']],
       [{ tangleReason: [''] }, ['101']],
-      [{ isAlternative: true }, []],
+      [{ isAlternativeOptions: true }, []],
       [{ remark: 'a' }, ['101']],
       [{ clan: 'meadow' }, ['101']],
       [{ policy: true }, ['101']],

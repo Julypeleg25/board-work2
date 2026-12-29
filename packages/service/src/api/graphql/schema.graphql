@@ -99,7 +99,8 @@ input FiltersInput {
   fang: [String!]
   tangle: [String!]
   tangleReason: [String!]
-  isAlternative: Boolean
+  "[true] or [false]: only those eagles. Both values, or an empty list: no filter."
+  isAlternativeOptions: [Boolean]
   isTimeCritical: Boolean
   "['true']: has a value; ['false']: has none; [from, to]: between"
   latestEventAt: [String!]
@@ -119,7 +120,8 @@ input FiltersInput {
   onlyExistingSites: Boolean
   "Moose code contains any of the texts (the board's search box). Empty texts are ignored."
   mooseCodes: [String!]
-  hasPartner: Boolean
+  "[true] or [false]: only those eagles. Both values, or an empty list: no filter."
+  hasPartner: [Boolean]
   isPrevented: [BlockedState!]
   wolfFilter: [ID!]
   hawkFilter: [ID!]

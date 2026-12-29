@@ -127,6 +127,25 @@ describe('GraphQL WebSocket API', () => {
     });
   });
 
+  it('accepts the true or false filters as lists, where both values together mean no filter', async () => {
+    const result = await readFirstResult(
+      client.iterate<BoardCountData>({
+        query: BOARD_COUNT_SUBSCRIPTION,
+        variables: {
+          boardId: BOARD_ID,
+          query: {
+            characterType: 'OPERATIONAL',
+            selection: { foxIds: [FIXTURE_FOX_ID] },
+            filters: { hasPartner: [true], isAlternativeOptions: [true, false] },
+          },
+        },
+      }),
+    );
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.boardCount.total).toBe(1);
+  });
+
   it('delivers the current version of a fixture eagle watched through a mutation on the same socket', async () => {
     const currentVersions = await db.transaction((transaction) => fetchEagleVersions([ID.e1], transaction));
     const versionChanges = client.iterate<EntityVersionChangesData>({

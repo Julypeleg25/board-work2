@@ -7,7 +7,7 @@ export const FILTER_FIELDS: Readonly<Record<keyof BoardFilters, readonly EagleBo
   roleAndStep: [EAGLE_BOARD_ROW_COLUMN.ROLE_AND_STEP],
   groveRankOptions: [EAGLE_BOARD_ROW_COLUMN.GROVE_RANK],
   isGrazingOptions: [EAGLE_BOARD_ROW_COLUMN.IS_GRAZING],
-  isAlternative: [EAGLE_BOARD_ROW_COLUMN.IS_ALTERNATIVE],
+  isAlternativeOptions: [EAGLE_BOARD_ROW_COLUMN.IS_ALTERNATIVE],
   tetherStatus: [EAGLE_BOARD_ROW_COLUMN.TETHER_STATUS],
   chosenWolvesStatus: [EAGLE_BOARD_ROW_COLUMN.CHOSEN_WOLVES_STATUS],
   otterId: [EAGLE_BOARD_ROW_COLUMN.OTTER_ID],

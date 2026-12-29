@@ -104,9 +104,9 @@ export const buildFilterConditions = (filters: BoardFilters, parameters: SqlPara
     }
   }
 
-  if (filters.isAlternative !== undefined) {
+  if (filters.isAlternativeOptions !== undefined) {
     filterConditions.push(
-      `eagle_row.${EAGLE_BOARD_ROW_COLUMN.IS_ALTERNATIVE} = ${parameters.bind(filters.isAlternative)}`,
+      `eagle_row.${EAGLE_BOARD_ROW_COLUMN.IS_ALTERNATIVE} = ${parameters.bind(filters.isAlternativeOptions)}`,
     );
   }
   if (filters.latestEventAt !== undefined) {

@@ -35,11 +35,20 @@ describe('boardFiltersSchema', () => {
       boardFiltersSchema.parse({
         fang: ['bite'],
         groveRankOptions: [1, 2],
-        isAlternative: false,
         clan: 'north',
         policy: undefined,
       }),
-    ).toEqual({ fang: ['bite'], groveRankOptions: [1, 2], isAlternative: false, clan: 'north' });
+    ).toEqual({ fang: ['bite'], groveRankOptions: [1, 2], clan: 'north' });
+  });
+
+  it('turns a list with one true or false value into that value, and any other list into no filter', () => {
+    for (const filter of ['isAlternativeOptions', 'hasPartner'] as const) {
+      expect(boardFiltersSchema.parse({ [filter]: [true] })).toEqual({ [filter]: true });
+      expect(boardFiltersSchema.parse({ [filter]: [false] })).toEqual({ [filter]: false });
+      expect(boardFiltersSchema.parse({ [filter]: [true, false] })).toEqual({});
+      expect(boardFiltersSchema.parse({ [filter]: [] })).toEqual({});
+      expect(getIssues(boardFiltersSchema, { [filter]: true })).toHaveLength(1);
+    }
   });
 
   it('rejects a null filter, which a client must leave out', () => {

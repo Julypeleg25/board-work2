@@ -19,7 +19,7 @@ describe('isTimeCriticalFilterActive', () => {
       { roleAndStep: ['a'] },
       { groveRankOptions: [1] },
       { isGrazingOptions: [true] },
-      { isAlternative: false },
+      { isAlternativeOptions: false },
       { tetherStatus: ['a'] },
       { chosenWolvesStatus: ['a'] },
       { otterId: ['a'] },
@@ -104,12 +104,12 @@ describe('normalizeBoardFilters', () => {
   it('keeps false for boolean filters, except "only existing sites" which only filters when true', () => {
     expect(
       normalizeBoardFilters({
-        isAlternative: false,
+        isAlternativeOptions: false,
         policy: false,
         hasPartner: false,
         onlyExistingSites: false,
       }),
-    ).toEqual({ isAlternative: false, policy: false, hasPartner: false });
+    ).toEqual({ isAlternativeOptions: false, policy: false, hasPartner: false });
     expect(normalizeBoardFilters({ onlyExistingSites: true })).toEqual({ onlyExistingSites: true });
   });
 

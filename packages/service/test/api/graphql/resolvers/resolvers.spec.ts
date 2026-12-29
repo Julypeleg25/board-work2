@@ -85,7 +85,7 @@ describe('BoardResolver', () => {
     expect(() =>
       new BoardResolver(sharedQueryRegistry).subscribeToBoardCount('board-1', {
         ...SELECTION_QUERY,
-        filters: { latestEventAt: ['yes'] },
+        filters: { groveRankOptions: [1.5] },
       }),
     ).toThrow(GraphQLError);
     expect(registry.subscribeToBoardCount).not.toHaveBeenCalled();
