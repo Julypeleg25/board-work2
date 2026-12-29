@@ -1,14 +1,19 @@
 import { CharacterType, eagleSelectionQuerySchema } from '@herd/models';
 import { GraphQLError } from 'graphql';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z, type ZodType } from 'zod';
 import {
   boardCountQueryInputSchema,
   boardQueryInputSchema,
   eagleBankInputSchema,
+  eagleCodeSearchInputSchema,
 } from '../../../src/api/graphql/graphql-input.schemas';
 import { DEFAULT_SORT } from '../../../src/api/graphql/graphql.constants';
 import { parseGraphQLInput } from '../../../src/api/graphql/graphql-input.utils';
+
+vi.mock('../../../src/eagles/lookup/hebrew-keyboard.utils', () => ({
+  convertEnglishKeysToHebrew: (text: string) => `hebrew(${text})`,
+}));
 
 const getIssues = (schema: ZodType, input: unknown) => {
   const parseResult = schema.safeParse(input);
@@ -127,6 +132,42 @@ describe('GraphQL input schemas', () => {
 
     expect(error.extensions.code).toBe('BAD_USER_INPUT');
     expect(error.message).toContain('selection.owlIds');
+  });
+});
+
+describe('eagleCodeSearchInputSchema', () => {
+  const characterType = CharacterType.OPERATIONAL;
+
+  it('searches the given eagles for the text after the keyboard conversion', () => {
+    expect(
+      eagleCodeSearchInputSchema.parse({ characterType, eagleIds: ['101', '102'], text: 'akuo' }),
+    ).toEqual({
+      characterType,
+      selection: { eagleIds: ['101', '102'] },
+      filters: { mooseCodes: ['hebrew(akuo)'] },
+    });
+  });
+
+  it('treats a missing, null or empty text as no text filter', () => {
+    for (const text of [undefined, null, '']) {
+      expect(eagleCodeSearchInputSchema.parse({ characterType, eagleIds: ['101'], text })).toEqual({
+        characterType,
+        selection: { eagleIds: ['101'] },
+        filters: { mooseCodes: [] },
+      });
+    }
+  });
+
+  it('treats missing or null eagle ids as no eagles', () => {
+    for (const eagleIds of [undefined, null]) {
+      expect(eagleCodeSearchInputSchema.parse({ characterType, eagleIds, text: 'אב' })).toMatchObject({
+        selection: { eagleIds: [] },
+      });
+    }
+  });
+
+  it('rejects a missing character type', () => {
+    expect(getIssues(eagleCodeSearchInputSchema, { eagleIds: ['101'], text: 'אב' })).toHaveLength(1);
   });
 });
 

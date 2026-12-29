@@ -4,7 +4,11 @@ import { buildFilterOptionsStatement } from '../../../src/board/sql/filter-optio
 import { BoardQueryFetcher } from '../../../src/board/query/board-query-fetcher';
 import { BOARD_QUERY_KIND } from '../../../src/board/query/board-query.constants';
 import { EMPTY_EXPANDED_PRESET_SELECTION } from '../../../src/eagle-selection/preset-selection.constants';
-import { buildBoardStatement, buildCountStatement } from '../../../src/board/sql/board-query.sql';
+import {
+  buildBoardStatement,
+  buildCountStatement,
+  buildEagleSearchStatement,
+} from '../../../src/board/sql/board-query.sql';
 import type { DatabaseQueryFetcher } from '../../../src/database/database-query-fetcher';
 import type { DatabaseQueryCallback } from '../../../src/database/database-connection.types';
 import { createMockTransaction } from '../../helpers/mock-database';
@@ -78,6 +82,24 @@ describe('BoardQueryFetcher', () => {
 
     expect(fetchResult.queryResult).toBe(filterOptions);
     expect(fetchQueryResult.mock.calls[0][0]).toBe(BOARD_QUERY_KIND.FILTER_OPTIONS);
+    expect(databaseCall).toHaveBeenCalledExactlyOnceWith(statement.sql, statement.bindings);
+  });
+
+  it('runs the eagle-search statement under the "eagle_search" query name and returns the ids', async () => {
+    const { boardQueryFetcher, fetchQueryResult, databaseCall } = createFetcher([
+      { id: '101' },
+      { id: '102' },
+    ]);
+    const query = createCountQuery({
+      selection: { eagleIds: ['101', '102'] },
+      filters: { mooseCodes: ['אב'] },
+    });
+    const statement = buildEagleSearchStatement(query, EMPTY_EXPANDED_PRESET_SELECTION);
+
+    const fetchResult = await boardQueryFetcher.fetchEagleSearchResult(query, new AbortController().signal);
+
+    expect(fetchResult.queryResult).toEqual(['101', '102']);
+    expect(fetchQueryResult.mock.calls[0][0]).toBe(BOARD_QUERY_KIND.EAGLE_SEARCH);
     expect(databaseCall).toHaveBeenCalledExactlyOnceWith(statement.sql, statement.bindings);
   });
 

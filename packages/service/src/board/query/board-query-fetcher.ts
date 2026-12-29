@@ -13,7 +13,7 @@ import { DatabaseQueryFetcher } from '../../database/database-query-fetcher';
 import { fetchRows } from '../../database/sql.utils';
 import { buildFilterOptionsStatement } from '../sql/filter-options.sql';
 import { BOARD_QUERY_KIND } from './board-query.constants';
-import { buildBoardStatement, buildCountStatement } from '../sql/board-query.sql';
+import { buildBoardStatement, buildCountStatement, buildEagleSearchStatement } from '../sql/board-query.sql';
 import type {
   BoardCountRow,
   BoardQueryFetchResult,
@@ -89,6 +89,25 @@ export class BoardQueryFetcher {
         );
 
         return filterOptions;
+      },
+    );
+  }
+
+  fetchEagleSearchResult(
+    query: BoardCountQuery,
+    cancellationSignal: AbortSignal,
+  ): Promise<BoardQueryFetchResult<string[]>> {
+    return this.fetchWithExpandedPresets(
+      BOARD_QUERY_KIND.EAGLE_SEARCH,
+      query.selection,
+      cancellationSignal,
+      async (transaction, expandedPresetSelection) => {
+        const eagleRows = await fetchRows<{ id: string }>(
+          transaction,
+          buildEagleSearchStatement(query, expandedPresetSelection),
+        );
+
+        return eagleRows.map(({ id }) => id);
       },
     );
   }

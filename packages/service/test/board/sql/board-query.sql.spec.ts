@@ -1,7 +1,11 @@
 import { GroupOption, SortDirection, SortOption } from '@herd/models';
 import { describe, expect, it } from 'vitest';
 import { EMPTY_EXPANDED_PRESET_SELECTION } from '../../../src/eagle-selection/preset-selection.constants';
-import { buildBoardStatement, buildCountStatement } from '../../../src/board/sql/board-query.sql';
+import {
+  buildBoardStatement,
+  buildCountStatement,
+  buildEagleSearchStatement,
+} from '../../../src/board/sql/board-query.sql';
 import { expectOneBindingPerPlaceholder } from '../../helpers/sql';
 import { createBoardQuery, createCountQuery, TEST_BOARD_RESULT_LIMIT } from '../../helpers/test-data';
 
@@ -28,6 +32,42 @@ describe('buildCountStatement', () => {
 
     expect(statement.sql).toContain('AND false');
     expect(statement.bindings).toEqual([]);
+  });
+});
+
+describe('buildEagleSearchStatement', () => {
+  it('selects the ids of the given eagles whose moose code contains the text, sorted by id', () => {
+    const statement = buildEagleSearchStatement(
+      createCountQuery({ selection: { eagleIds: ['101', '102'] }, filters: { mooseCodes: ['א_ב'] } }),
+      EMPTY_EXPANDED_PRESET_SELECTION,
+    );
+
+    expect(statement.sql).toBe(
+      `SELECT eagle_row.eagle_id AS id FROM board.eagle_row eagle_row WHERE eagle_row.moose_id IS NOT NULL
+   AND eagle_row.eagle_id = ANY(?::text[])
+   AND (eagle_row.moose_code LIKE ?)
+ ORDER BY eagle_row.eagle_id`,
+    );
+    expect(statement.bindings).toEqual([['101', '102'], '%א\\_ב%']);
+  });
+
+  it('selects every given eagle when there is no text', () => {
+    const statement = buildEagleSearchStatement(
+      createCountQuery({ selection: { eagleIds: ['101'] }, filters: { mooseCodes: [] } }),
+      EMPTY_EXPANDED_PRESET_SELECTION,
+    );
+
+    expect(statement.sql).not.toContain('LIKE');
+    expect(statement.bindings).toEqual([['101']]);
+  });
+
+  it('selects nothing when no eagles are given', () => {
+    const statement = buildEagleSearchStatement(
+      createCountQuery({ selection: { eagleIds: [] }, filters: { mooseCodes: ['אב'] } }),
+      EMPTY_EXPANDED_PRESET_SELECTION,
+    );
+
+    expect(statement.sql).toContain('AND false');
   });
 });
 

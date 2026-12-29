@@ -73,6 +73,14 @@ input EagleBankInput {
   wolfIds: [String!]
 }
 
+"A missing or empty text matches every eagle of eagleIds. A missing or empty eagleIds matches no eagle."
+input EagleCodeSearchInput {
+  characterType: CharacterType!
+  eagleIds: [String!]
+  "English text is converted to Hebrew before matching. % and _ are ordinary characters."
+  text: String
+}
+
 input PolygonPointInput {
   x: Float!
   y: Float!
@@ -215,6 +223,8 @@ type Subscription {
   boardCount(boardId: ID!, query: BoardCountQueryInput!): BoardCountEvent!
   "An open filter panel's complete options: on subscribe and whenever they change. Equal selections share one query."
   boardFilterOptions(query: FilterOptionsQueryInput!): JSON!
+  "The ids, of the given eagles, whose moose code contains the text: on subscribe and whenever the ids change, sorted by id."
+  searchEagleIds(input: EagleCodeSearchInput!): [String!]!
   "One stream per socket, opened for one character type: content versions of entities subscribed through updateEntityVersionSubscriptions."
   entityVersionChanges(characterType: CharacterType!): [EntityVersionChange!]!
 }

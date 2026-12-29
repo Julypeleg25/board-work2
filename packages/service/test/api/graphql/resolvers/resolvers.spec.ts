@@ -6,6 +6,7 @@ import type WebSocket from 'ws';
 import { BoardResolver } from '../../../../src/api/graphql/resolvers/board.resolver';
 import { EagleEntityResolver } from '../../../../src/api/graphql/resolvers/eagle-entity.resolver';
 import { EagleLookupResolver } from '../../../../src/api/graphql/resolvers/eagle-lookup.resolver';
+import { EagleSearchResolver } from '../../../../src/api/graphql/resolvers/eagle-search.resolver';
 import { FilterOptionsResolver } from '../../../../src/api/graphql/resolvers/filter-options.resolver';
 import type { SharedQueryRegistry } from '../../../../src/board/shared-queries/shared-query-registry';
 import type { DatabaseQueryFetcher } from '../../../../src/database/database-query-fetcher';
@@ -36,6 +37,7 @@ const createSharedQueryRegistry = () => {
     subscribeToBoardResults: vi.fn((_query: unknown, _listener: (result: never) => void) => unsubscribe),
     subscribeToBoardCount: vi.fn((_query: unknown, _listener: (result: never) => void) => unsubscribe),
     subscribeToFilterOptions: vi.fn((_query: unknown, _listener: (result: never) => void) => unsubscribe),
+    subscribeToEagleSearch: vi.fn((_query: unknown, _listener: (result: never) => void) => unsubscribe),
   };
 
   return { registry, unsubscribe, sharedQueryRegistry: registry as unknown as SharedQueryRegistry };
@@ -104,6 +106,29 @@ describe('FilterOptionsResolver', () => {
 
     expect(registry.subscribeToFilterOptions.mock.calls[0][0]).toEqual(SELECTION_QUERY);
     await expect(stream.next()).resolves.toEqual({ value: filterOptions, done: false });
+
+    await stream.return!();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('EagleSearchResolver', () => {
+  it('streams the ids of the given eagles whose moose code contains the text', async () => {
+    const { registry, unsubscribe, sharedQueryRegistry } = createSharedQueryRegistry();
+
+    const stream = new EagleSearchResolver(sharedQueryRegistry).subscribeToEagleSearch({
+      characterType: CharacterType.OPERATIONAL,
+      eagleIds: ['101', '102'],
+      text: 'אב',
+    });
+    registry.subscribeToEagleSearch.mock.calls[0][1](['101'] as never);
+
+    expect(registry.subscribeToEagleSearch.mock.calls[0][0]).toEqual({
+      characterType: CharacterType.OPERATIONAL,
+      selection: { eagleIds: ['101', '102'] },
+      filters: { mooseCodes: ['אב'] },
+    });
+    await expect(stream.next()).resolves.toEqual({ value: ['101'], done: false });
 
     await stream.return!();
     expect(unsubscribe).toHaveBeenCalledTimes(1);

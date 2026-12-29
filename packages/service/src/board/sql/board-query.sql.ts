@@ -144,3 +144,17 @@ export const buildCountStatement = (
     bindings: parameters.bindings,
   };
 };
+
+export const buildEagleSearchStatement = (
+  query: BoardCountQuery,
+  expandedPresetSelection: ExpandedPresetSelection,
+): SqlStatement => {
+  const parameters = new SqlParameterBinder();
+  const boardEagleConditions = buildBoardEagleConditions(query, expandedPresetSelection, parameters);
+
+  return {
+    sql: `SELECT eagle_row.${EAGLE_BOARD_ROW_COLUMN.EAGLE_ID} AS id FROM board.eagle_row eagle_row WHERE ${boardEagleConditions.join('\n   AND ')}
+ ORDER BY eagle_row.${EAGLE_BOARD_ROW_COLUMN.EAGLE_ID}`,
+    bindings: parameters.bindings,
+  };
+};

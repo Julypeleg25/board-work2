@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { BoardResolver } from '../api/graphql/resolvers/board.resolver';
 import { EagleEntityResolver } from '../api/graphql/resolvers/eagle-entity.resolver';
 import { EagleLookupResolver } from '../api/graphql/resolvers/eagle-lookup.resolver';
+import { EagleSearchResolver } from '../api/graphql/resolvers/eagle-search.resolver';
 import { FilterOptionsResolver } from '../api/graphql/resolvers/filter-options.resolver';
 import { HealthController } from '../api/http/health.controller';
 import { MetricsController } from '../api/http/metrics.controller';
@@ -30,6 +31,7 @@ import { ShutdownModule } from './shutdown.module';
     FilterOptionsResolver,
     EagleEntityResolver,
     EagleLookupResolver,
+    EagleSearchResolver,
 
     EaglesLifecycle,
   ],

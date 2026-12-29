@@ -34,6 +34,7 @@ export class SharedQueryRegistry {
     [BOARD_QUERY_KIND.BOARD]: new Map<string, SharedQuery<BoardResult>>(),
     [BOARD_QUERY_KIND.COUNT]: new Map<string, SharedQuery<number>>(),
     [BOARD_QUERY_KIND.FILTER_OPTIONS]: new Map<string, SharedQuery<BoardFilterOptions>>(),
+    [BOARD_QUERY_KIND.EAGLE_SEARCH]: new Map<string, SharedQuery<string[]>>(),
   } satisfies Record<BoardQueryKind, unknown>;
   private readonly sharedQueryContext: SharedQueryContext;
 
@@ -63,6 +64,9 @@ export class SharedQueryRegistry {
       [BOARD_QUERY_KIND.COUNT]: countQueriesAndListeners(this.queriesByKind[BOARD_QUERY_KIND.COUNT]),
       [BOARD_QUERY_KIND.FILTER_OPTIONS]: countQueriesAndListeners(
         this.queriesByKind[BOARD_QUERY_KIND.FILTER_OPTIONS],
+      ),
+      [BOARD_QUERY_KIND.EAGLE_SEARCH]: countQueriesAndListeners(
+        this.queriesByKind[BOARD_QUERY_KIND.EAGLE_SEARCH],
       ),
     };
   }
@@ -108,6 +112,20 @@ export class SharedQueryRegistry {
       countResultItems: countFilterOptions,
       fetchQueryResult: (cancellationSignal) =>
         this.boardQueryFetcher.fetchFilterOptions(normalizedQuery, cancellationSignal),
+    });
+  }
+
+  subscribeToEagleSearch(query: BoardCountQuery, listener: SharedQueryResultListener<string[]>): () => void {
+    const normalizedQuery = normalizeBoardCountQuery(query);
+
+    return this.subscribeToQuery(this.queriesByKind[BOARD_QUERY_KIND.EAGLE_SEARCH], listener, {
+      queryKind: BOARD_QUERY_KIND.EAGLE_SEARCH,
+      normalizedQuery,
+      queryDependencies: getCountQueryDependencies(normalizedQuery),
+      getDependencyKeys: getEagleSelectionDependencyKeys,
+      countResultItems: (eagleIds) => eagleIds.length,
+      fetchQueryResult: (cancellationSignal) =>
+        this.boardQueryFetcher.fetchEagleSearchResult(normalizedQuery, cancellationSignal),
     });
   }
 

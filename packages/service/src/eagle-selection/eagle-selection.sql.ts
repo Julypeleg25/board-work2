@@ -50,7 +50,6 @@ export const buildEagleSelectionConditions = (
   if (orConditions.length) {
     selectionConditions.push(`(${orConditions.join(' OR ')})`);
   } else if (selection.presetIds?.length) {
-    // The selected presets hold nothing, so no eagle matches.
     selectionConditions.push('false');
   }
   if (selection.eagleIds?.length) {

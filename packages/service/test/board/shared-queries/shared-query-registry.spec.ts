@@ -27,6 +27,7 @@ const createRegistry = () => {
   const state = {
     isChangePollingAvailable: true,
     boardCount: 2,
+    searchedEagleIds: ['101'],
     countExpandedPresetSelection: EMPTY_EXPANDED_PRESET_SELECTION as ExpandedPresetSelection,
   };
   const boardQueryFetcher = {
@@ -40,6 +41,10 @@ const createRegistry = () => {
     })),
     fetchFilterOptions: vi.fn(async (_query: unknown, _signal: AbortSignal) => ({
       queryResult: EMPTY_FILTER_OPTIONS,
+      expandedPresetSelection: EMPTY_EXPANDED_PRESET_SELECTION,
+    })),
+    fetchEagleSearchResult: vi.fn(async (_query: unknown, _signal: AbortSignal) => ({
+      queryResult: state.searchedEagleIds,
       expandedPresetSelection: EMPTY_EXPANDED_PRESET_SELECTION,
     })),
   };
@@ -118,6 +123,7 @@ describe('SharedQueryRegistry', () => {
         board: { queryCount: 1, listenerCount: 1 },
         count: { queryCount: 2, listenerCount: 2 },
         filter_options: { queryCount: 1, listenerCount: 1 },
+        eagle_search: { queryCount: 0, listenerCount: 0 },
       });
     });
 
@@ -168,6 +174,32 @@ describe('SharedQueryRegistry', () => {
 
       expect(boardQueryFetcher.fetchFilterOptions).toHaveBeenCalledTimes(2);
       expect(boardQueryFetcher.fetchBoardCount).toHaveBeenCalledTimes(1);
+    });
+
+    it('refetches an eagle search when the moose code of one of its eagles changes', async () => {
+      const { registry, boardQueryFetcher, state } = createRegistry();
+      const listener = vi.fn();
+      registry.subscribeToEagleSearch(
+        createCountQuery({ selection: { eagleIds: ['101', '102'] }, filters: { mooseCodes: ['אב'] } }),
+        listener,
+      );
+      await flushPromises();
+      state.searchedEagleIds = ['101', '102'];
+
+      registry.onDatabaseChanges([
+        createChange({ changedId: '103', changeKeys: ['eagle:103'], changedFields: ['moose_code'] }),
+        createChange({ changedId: '102', changeKeys: ['eagle:102'], changedFields: ['remark'] }),
+      ]);
+      await flushPromises();
+      expect(boardQueryFetcher.fetchEagleSearchResult).toHaveBeenCalledTimes(1);
+
+      registry.onDatabaseChanges([
+        createChange({ changedId: '102', changeKeys: ['eagle:102'], changedFields: ['moose_code'] }),
+      ]);
+      await flushPromises();
+
+      expect(boardQueryFetcher.fetchEagleSearchResult).toHaveBeenCalledTimes(2);
+      expect(listener.mock.calls).toEqual([[['101']], [['101', '102']]]);
     });
 
     it('follows the ids a preset expands to, so a change to one of them refetches the query', async () => {

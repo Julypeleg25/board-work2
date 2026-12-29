@@ -1141,10 +1141,27 @@ Owner answers to questions 1 to 17 (2026-12-28). The answers were written with t
 - `%` and `_` are ordinary characters, as in the board filter `mooseCodes`. This differs from the original.
 - `eaglesByIds` keeps its two arguments, and `entityVersionChanges` keeps its watch and unwatch mutation.
 
-**Blocks building `searchEagleIds` (the owner checks the original):**
+**`searchEagleIds` was built on 2026-12-29, as a first try.** Owner answers that day:
 
-- What a missing or empty `eagleIds`, and a missing or empty `text`, mean in the search.
-- The keyboard conversion of the search text.
+- An empty `text` is not supposed to arrive; if it does, the search returns every given eagle, as if there were
+  no text filter.
+- The keyboard conversion runs in the server, as in the original. It converts English to Hebrew.
+
+How it is built: the search is a board query with `selection.eagleIds` and the filter `mooseCodes`, so it shares
+the board's SQL conditions, live updates and query sharing. It returns the matching ids sorted by id.
+
+**Built on an assumption, the owner should confirm each one against the original:**
+
+- **The keyboard conversion is not implemented in this repo (owner, 2026-12-29).** The service calls
+  `convertEnglishKeysToHebrew(text)` in `packages/service/src/eagles/lookup/hebrew-keyboard.utils.ts` before
+  matching. Here that function returns the text unchanged. The actual repo has the real function: there the
+  call must point at it. Until then a search typed in the English layout finds nothing. The owner keeps the
+  name `convertEnglishKeysToHebrew`; the actual repo supplies its implementation.
+- **A missing or empty `eagleIds`** returns no ids, like an empty board selection. Confirmed by the owner
+  on 2026-12-29.
+- **Eagles without a moose** are never returned, as on the board, also when the text is empty.
+- **The result shape** is a list of id strings (`[String!]!`), and `eagleIds` is declared `[String!]` where the
+  original declares `[String]`.
 
 ## 33. Can a client open `entityVersionChanges` twice on one WebSocket?
 
