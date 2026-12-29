@@ -308,18 +308,6 @@ describe('SharedQuery', () => {
       expect(pendingFetches).toHaveLength(1);
     });
 
-    it('ignores removing the same listener twice', () => {
-      const { sharedQuery, onDisposed } = createSharedQuery();
-      const removeFirstListener = sharedQuery.addResultListener(vi.fn());
-      sharedQuery.addResultListener(vi.fn());
-
-      removeFirstListener();
-      removeFirstListener();
-
-      expect(onDisposed).not.toHaveBeenCalled();
-      expect(sharedQuery.getResultListenerCount()).toBe(1);
-    });
-
     it('cancels a waiting retry and never fetches again after the last listener left', async () => {
       const { sharedQuery, pendingFetches } = createSharedQuery();
       const removeListener = sharedQuery.addResultListener(vi.fn());

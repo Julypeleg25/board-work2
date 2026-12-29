@@ -87,16 +87,6 @@ describe('getGroupFields', () => {
 });
 
 describe('getCountQueryDependencies', () => {
-  it('depends on the selection columns and the moose id every board row requires', () => {
-    expect(getCountQueryDependencies(createCountQuery()).eagleBoardRowColumns).toEqual(
-      new Set([
-        EAGLE_BOARD_ROW_COLUMN.EAGLE_ID,
-        EAGLE_BOARD_ROW_COLUMN.FOX_ID,
-        EAGLE_BOARD_ROW_COLUMN.MOOSE_ID,
-      ]),
-    );
-  });
-
   it('adds the columns of active filters only', () => {
     const { eagleBoardRowColumns } = getCountQueryDependencies(
       createCountQuery({

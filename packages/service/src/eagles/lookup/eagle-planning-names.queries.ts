@@ -2,7 +2,7 @@ import type { EaglePlanningNames } from '@herd/models';
 import type { Knex } from 'knex';
 import { fetchRows } from '../../database/sql.utils';
 
-export const FETCH_EAGLE_PLANNING_NAMES_SQL = `SELECT
+const FETCH_EAGLE_PLANNING_NAMES_SQL = `SELECT
        coalesce(array_agg(DISTINCT wolf_row.name ORDER BY wolf_row.name), '{}') AS "wolfNames",
        coalesce(array_agg(DISTINCT hawk_row.name ORDER BY hawk_row.name)
          FILTER (WHERE hawk_row.name IS NOT NULL), '{}') AS "hawkNames",

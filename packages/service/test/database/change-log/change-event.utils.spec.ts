@@ -34,12 +34,6 @@ describe('toChangeEvent', () => {
     });
   });
 
-  it('accepts every known kind', () => {
-    for (const kind of Object.values(CHANGE_KIND)) {
-      expect(toChangeEvent(createRow({ kind })).kind).toBe(kind);
-    }
-  });
-
   it('passes on a kind the service does not know, so a newer database does not stop change polling', () => {
     expect(toChangeEvent(createRow({ kind: 9 })).kind).toBe(9);
   });

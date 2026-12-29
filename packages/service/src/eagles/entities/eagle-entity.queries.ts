@@ -69,7 +69,7 @@ export const EAGLE_ENTITY_DATA_SQL = `
     ) components ON true
    WHERE eagle_row.id = ANY(?::text[])`;
 
-export const FETCH_EAGLE_ENTITIES_SQL = `SELECT data, md5(data::text) AS version FROM (${EAGLE_ENTITY_DATA_SQL}) eagle_entity`;
+const FETCH_EAGLE_ENTITIES_SQL = `SELECT data, md5(data::text) AS version FROM (${EAGLE_ENTITY_DATA_SQL}) eagle_entity`;
 
 const FETCH_EAGLE_VERSIONS_SQL = `SELECT id, md5(data::text) AS version FROM (${EAGLE_ENTITY_DATA_SQL}) eagle_entity`;
 

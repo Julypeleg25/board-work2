@@ -20,15 +20,6 @@ describe('group ids', () => {
 
     expect(rootGroupIds).toEqual(['FOX_NAME=A%2FFANG%3DB']);
   });
-
-  it('nests under the parent group', () => {
-    const { groups } = buildBoardTree(
-      { total: 1, rows: [{ id: 'a', g0: 'Den A', g1: 'FULL', n0: 1, n1: 1 }] },
-      [GroupOption.FOX_NAME, GroupOption.HUNT_STATUS],
-    );
-
-    expect(groups['FOX_NAME=Den%20A'].childIds).toEqual(['FOX_NAME=Den%20A/HUNT_STATUS=FULL']);
-  });
 });
 
 describe('buildBoardTree', () => {

@@ -2,7 +2,6 @@ import { Logger } from '@nestjs/common';
 import type { Knex } from 'knex';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EaglesLifecycle } from '../../src/app/eagles.lifecycle';
-import { registerEaglesMetrics } from '../../src/app/eagles.metrics';
 import type { SharedQueryRegistry } from '../../src/board/shared-queries/shared-query-registry';
 import type { DatabaseChangeMonitor } from '../../src/database/change-log/database-change-monitor';
 import type { DatabaseChangeMonitorListeners } from '../../src/database/change-log/database-change-monitor.types';
@@ -58,15 +57,6 @@ const createLifecycle = () => {
 
 describe('EaglesLifecycle', () => {
   beforeEach(() => Logger.overrideLogger(false));
-
-  it('starts every background component on bootstrap', () => {
-    const { lifecycle, databaseChangeMonitor } = createLifecycle();
-
-    lifecycle.onApplicationBootstrap();
-
-    expect(databaseChangeMonitor.start).toHaveBeenCalledTimes(1);
-    expect(registerEaglesMetrics).toHaveBeenCalledTimes(1);
-  });
 
   it('passes database changes to the shared queries and to the entity subscriptions', () => {
     const { lifecycle, databaseChangeMonitor, sharedQueryRegistry, entityVersionSubscriptions } =

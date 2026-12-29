@@ -67,4 +67,23 @@ describe('fetchChangeLog against the board change log', () => {
     expect(changes).toHaveLength(1);
     expect(repeatedChanges).toEqual([]);
   });
+
+  it('returns the change of a transaction that was still open at the previous read, once, after it commits', async () => {
+    const { nextCursor } = await fetchChangeLogInSnapshot();
+    const openTransaction = await db.transaction();
+
+    await openTransaction.raw('UPDATE herd.eagle SET remark = ? WHERE id = ?', ['committed late', ID.e1]);
+    await updateEagleRemark(ID.e2, 'committed first');
+
+    const whileOpen = await fetchChangeLogInSnapshot(nextCursor);
+
+    await openTransaction.commit();
+
+    const afterCommit = await fetchChangeLogInSnapshot(whileOpen.nextCursor);
+    const repeated = await fetchChangeLogInSnapshot(afterCommit.nextCursor);
+
+    expect(whileOpen.changes.map(({ changedId }) => changedId)).toEqual([ID.e2]);
+    expect(afterCommit.changes.map(({ changedId }) => changedId)).toEqual([ID.e1]);
+    expect(repeated.changes).toEqual([]);
+  });
 });

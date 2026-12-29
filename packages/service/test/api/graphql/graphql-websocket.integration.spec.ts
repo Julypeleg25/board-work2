@@ -1,12 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { type ChildProcess, spawn } from 'node:child_process';
-import { createServer } from 'node:net';
-import { join } from 'node:path';
+import type { ChildProcess } from 'node:child_process';
 import type { BoardCountEvent, EntityVersionChange, EntityVersionSubscriptionResponse } from '@herd/models';
 import { createClient, type ExecutionResult } from 'graphql-ws';
 import WebSocket from 'ws';
 import { fetchEagleVersions } from '../../../src/eagles/entities/eagle-entity.queries';
-import { createTestKnex, ID, loadHerdFixture, TEST_DATABASE_URL } from '../../fixtures/herd-fixture';
+import { createTestKnex, ID, loadHerdFixture } from '../../fixtures/herd-fixture';
+import {
+  findFreePort,
+  SERVICE_HOST,
+  SERVICE_STARTUP_TIMEOUT_MS,
+  startService,
+  stopService,
+} from '../../helpers/service-process';
 
 type OperationResult<TData> = ExecutionResult<TData, unknown>;
 
@@ -41,7 +46,6 @@ const UPDATE_ENTITY_VERSION_SUBSCRIPTIONS_MUTATION = `mutation UpdateEntityVersi
     subscribedEntityCount
   }
 }`;
-const SERVICE_STARTUP_TIMEOUT_MS = 20_000;
 const BOARD_ID = 'board-1';
 const FIXTURE_FOX_ID = '301';
 const FIXTURE_FOX_EAGLE_COUNT = 2;
@@ -52,78 +56,10 @@ let servicePort = 0;
 let service: ChildProcess | undefined;
 
 const client = createClient({
-  url: () => `ws://127.0.0.1:${servicePort}/graphql`,
+  url: () => `ws://${SERVICE_HOST}:${servicePort}/graphql`,
   webSocketImpl: WebSocket,
   retryAttempts: 0,
 });
-
-const findFreePort = async (): Promise<number> => {
-  const server = createServer();
-
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-
-  const address = server.address();
-
-  await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
-
-  if (!address || typeof address === 'string') throw new Error('missing test port');
-
-  return address.port;
-};
-
-const startService = (port: number): Promise<ChildProcess> =>
-  new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [join(__dirname, '../../../dist/main.js')], {
-      env: {
-        ...process.env,
-        PORT: String(port),
-        HERD_PG_URL: TEST_DATABASE_URL,
-      },
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let output = '';
-
-    const timeout = setTimeout(() => {
-      child.kill();
-      reject(new Error(`service startup timed out: ${output}`));
-    }, SERVICE_STARTUP_TIMEOUT_MS);
-
-    const failStartup = (): void => {
-      clearTimeout(timeout);
-      reject(new Error(`service exited during startup: ${output}`));
-    };
-
-    const readOutput = (chunk: Buffer): void => {
-      output += chunk.toString();
-
-      if (!output.includes('Service is listening')) return;
-
-      clearTimeout(timeout);
-      child.off('exit', failStartup);
-      resolve(child);
-    };
-
-    child.stdout.on('data', readOutput);
-    child.stderr.on('data', readOutput);
-    child.once('exit', failStartup);
-    child.once('error', (error) => {
-      clearTimeout(timeout);
-      reject(error);
-    });
-  });
-
-const stopService = (child: ChildProcess): Promise<void> =>
-  new Promise((resolve) => {
-    if (child.exitCode !== null || child.signalCode !== null) {
-      resolve();
-
-      return;
-    }
-
-    child.once('exit', () => resolve());
-    child.kill();
-  });
 
 const readFirstResult = async <TData>(
   results: AsyncIterableIterator<OperationResult<TData>>,
@@ -149,6 +85,23 @@ const subscribeToEagleSearch = (
     query: SEARCH_EAGLE_IDS_SUBSCRIPTION,
     variables: { input: { characterType: 'OPERATIONAL', eagleIds, text } },
   });
+
+const watchEntity = (entityId: string): Promise<OperationResult<UpdateEntityVersionSubscriptionsData>> =>
+  vi.waitFor(
+    async () => {
+      const result = await readFirstResult(
+        client.iterate<UpdateEntityVersionSubscriptionsData>({
+          query: UPDATE_ENTITY_VERSION_SUBSCRIPTIONS_MUTATION,
+          variables: { entitiesToWatch: [{ id: entityId }] },
+        }),
+      );
+
+      expect(result.errors).toBeUndefined();
+
+      return result;
+    },
+    { timeout: 10_000, interval: 100 },
+  );
 
 beforeAll(async () => {
   await loadHerdFixture(db);
@@ -180,21 +133,7 @@ describe('GraphQL WebSocket API', () => {
       query: ENTITY_VERSION_CHANGES_SUBSCRIPTION,
     });
 
-    const mutationResult = await vi.waitFor(
-      async () => {
-        const result = await readFirstResult(
-          client.iterate<UpdateEntityVersionSubscriptionsData>({
-            query: UPDATE_ENTITY_VERSION_SUBSCRIPTIONS_MUTATION,
-            variables: { entitiesToWatch: [{ id: ID.e1 }] },
-          }),
-        );
-
-        expect(result.errors).toBeUndefined();
-
-        return result;
-      },
-      { timeout: 10_000, interval: 100 },
-    );
+    const mutationResult = await watchEntity(ID.e1);
     const firstVersionChanges = await readFirstResult(versionChanges);
 
     expect(mutationResult.data).toEqual({ updateEntityVersionSubscriptions: { subscribedEntityCount: 1 } });
@@ -202,6 +141,29 @@ describe('GraphQL WebSocket API', () => {
     expect(firstVersionChanges).toEqual({
       data: { entityVersionChanges: [{ id: ID.e1, version: currentVersions.get(ID.e1) }] },
     });
+  });
+
+  it('delivers the new version of a watched eagle when its data changes', async () => {
+    const versionChanges = client.iterate<EntityVersionChangesData>({
+      query: ENTITY_VERSION_CHANGES_SUBSCRIPTION,
+    });
+
+    await watchEntity(ID.e1);
+
+    const firstVersionChanges = await versionChanges.next();
+
+    await db.raw('UPDATE herd.eagle SET "huntStatus" = ? WHERE id = ?', ['FULL', ID.e1]);
+
+    const nextVersionChanges = await versionChanges.next();
+    const versionsAfterChange = await db.transaction((transaction) =>
+      fetchEagleVersions([ID.e1], transaction),
+    );
+
+    expect(nextVersionChanges.value).toEqual({
+      data: { entityVersionChanges: [{ id: ID.e1, version: versionsAfterChange.get(ID.e1) }] },
+    });
+    expect(nextVersionChanges.value).not.toEqual(firstVersionChanges.value);
+    await versionChanges.return?.();
   });
 
   it('delivers the given eagles whose moose code contains the text, with % as an ordinary character', async () => {

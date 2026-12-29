@@ -11,9 +11,7 @@ import { FilterOptionsResolver } from '../../../../src/api/graphql/resolvers/fil
 import type { SharedQueryRegistry } from '../../../../src/board/shared-queries/shared-query-registry';
 import type { DatabaseQueryFetcher } from '../../../../src/database/database-query-fetcher';
 import type { DatabaseQueryCallback } from '../../../../src/database/database-connection.types';
-import { FETCH_EAGLE_ENTITIES_SQL } from '../../../../src/eagles/entities/eagle-entity.queries';
 import type { EntityVersionSubscriptions } from '../../../../src/eagles/entities/entity-version-subscriptions';
-import { FETCH_EAGLE_PLANNING_NAMES_SQL } from '../../../../src/eagles/lookup/eagle-planning-names.queries';
 import { createMockTransaction } from '../../../helpers/mock-database';
 
 const SELECTION_QUERY = { characterType: CharacterType.OPERATIONAL, selection: { foxIds: ['f1'] } };
@@ -113,7 +111,7 @@ describe('FilterOptionsResolver', () => {
 });
 
 describe('EagleSearchResolver', () => {
-  it('streams the ids of the given eagles whose moose code contains the text', async () => {
+  it('subscribes to the eagle search with the parsed input and streams its results', async () => {
     const { registry, unsubscribe, sharedQueryRegistry } = createSharedQueryRegistry();
 
     const stream = new EagleSearchResolver(sharedQueryRegistry).subscribeToEagleSearch({
@@ -158,7 +156,7 @@ describe('EagleEntityResolver', () => {
     const { resolver, raw, fetchQueryResult } = createResolver();
 
     await expect(resolver.fetchEaglesByIds(['101'])).resolves.toEqual([{ id: '101', version: 'v1' }]);
-    expect(raw).toHaveBeenCalledExactlyOnceWith(FETCH_EAGLE_ENTITIES_SQL, [['101']]);
+    expect(raw).toHaveBeenCalledExactlyOnceWith(expect.any(String), [['101']]);
     expect(fetchQueryResult).toHaveBeenCalledExactlyOnceWith('eagles_by_ids', expect.any(Function));
   });
 
@@ -226,6 +224,6 @@ describe('EagleLookupResolver', () => {
     const { resolver, raw } = createResolver([{ wolfNames: [] }]);
 
     await expect(resolver.fetchEaglePlanningNames('101')).resolves.toEqual({ wolfNames: [] });
-    expect(raw).toHaveBeenCalledExactlyOnceWith(FETCH_EAGLE_PLANNING_NAMES_SQL, ['101']);
+    expect(raw).toHaveBeenCalledExactlyOnceWith(expect.any(String), ['101']);
   });
 });

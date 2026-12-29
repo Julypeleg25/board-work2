@@ -75,7 +75,9 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
   }
 
   private removeResultListener(listener: SharedQueryResultListener<TQueryResult>): void {
-    if (this.resultListeners.delete(listener) && !this.resultListeners.size) this.dispose();
+    this.resultListeners.delete(listener);
+
+    if (!this.resultListeners.size) this.dispose();
   }
 
   private getIsFetchRequired(): boolean {

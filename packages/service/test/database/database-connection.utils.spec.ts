@@ -1,26 +1,11 @@
-import type { Knex } from 'knex';
 import { describe, expect, it, vi } from 'vitest';
-import type { DatabaseQueryCallback } from '../../src/database/database-connection.types';
 import { withReadOnlyTransaction } from '../../src/database/database-connection.utils';
+import { createMockDatabasePool } from '../helpers/mock-database';
 
 const createDatabase = () => {
-  const connection = { end: vi.fn().mockResolvedValue(undefined) };
-  const client = {
-    acquireConnection: vi.fn().mockResolvedValue(connection),
-    releaseConnection: vi.fn().mockResolvedValue(undefined),
-  };
-  const transaction = {} as Knex.Transaction;
-  const startTransaction = vi.fn((queryCallback: DatabaseQueryCallback<unknown>) =>
-    queryCallback(transaction),
-  );
+  const { databasePool, ...databaseMocks } = createMockDatabasePool();
 
-  return {
-    database: { client, transaction: startTransaction } as unknown as Knex,
-    client,
-    connection,
-    transaction,
-    startTransaction,
-  };
+  return { database: databasePool, ...databaseMocks };
 };
 
 describe('withReadOnlyTransaction', () => {

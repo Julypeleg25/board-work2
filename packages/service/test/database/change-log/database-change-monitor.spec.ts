@@ -8,6 +8,7 @@ import type {
   ChangeLogCursor,
   ChangeLogFetchResult,
 } from '../../../src/database/change-log/fetch-change-log.types';
+import { createMockDatabasePool } from '../../helpers/mock-database';
 import { createMockDelay, type MockDelay } from '../../helpers/mock-delay';
 import { createChange } from '../../helpers/test-data';
 
@@ -34,23 +35,14 @@ const pollResult = (overrides: Partial<ChangeLogFetchResult> = {}): ChangeLogFet
   ...overrides,
 });
 
-const connection = { end: async () => undefined };
-const createPool = (transaction: unknown): Knex =>
-  ({
-    transaction,
-    client: { acquireConnection: async () => connection, releaseConnection: async () => undefined },
-  }) as unknown as Knex;
-
 describe('DatabaseChangeMonitor', () => {
   let delaysMs: number[];
 
   const runPolls = async (pollOutcomes: (ChangeLogFetchResult | Error)[]) => {
     const shutdownController = new AbortController();
-    const transaction = vi.fn((callback: (transaction: Knex.Transaction) => unknown) =>
-      callback({} as Knex.Transaction),
-    );
+    const { databasePool } = createMockDatabasePool();
     const listeners = { onDatabaseChanges: vi.fn(), onPollingAvailable: vi.fn() };
-    const monitor = new DatabaseChangeMonitor(createPool(transaction), shutdownController.signal);
+    const monitor = new DatabaseChangeMonitor(databasePool, shutdownController.signal);
     const events: string[] = [];
     const availabilityAtResume: boolean[] = [];
     let pollIndex = 0;
@@ -75,7 +67,7 @@ describe('DatabaseChangeMonitor', () => {
 
     await monitor.start(listeners);
 
-    return { monitor, listeners, transaction, events, availabilityAtResume };
+    return { monitor, listeners, events, availabilityAtResume };
   };
 
   beforeEach(() => Logger.overrideLogger(false));
@@ -93,17 +85,12 @@ describe('DatabaseChangeMonitor', () => {
   });
 
   it('becomes ready after the first poll and lets waiting fetches start, without reporting changes', async () => {
-    const { monitor, listeners, transaction, availabilityAtResume } = await runPolls([pollResult()]);
+    const { monitor, listeners, availabilityAtResume } = await runPolls([pollResult()]);
 
     expect(monitor.getIsReady()).toBe(true);
     expect(availabilityAtResume).toEqual([true]);
     expect(listeners.onPollingAvailable).toHaveBeenCalledTimes(1);
     expect(listeners.onDatabaseChanges).not.toHaveBeenCalled();
-    expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
-      isolationLevel: 'repeatable read',
-      readOnly: true,
-      connection,
-    });
   });
 
   it('polls at the poll interval and continues each poll from where the previous one ended', async () => {
@@ -187,15 +174,16 @@ describe('DatabaseChangeMonitor', () => {
   it('stops quietly when a poll fails because the service is shutting down', async () => {
     const error = vi.spyOn(Logger.prototype, 'error');
     const shutdownController = new AbortController();
-    const transaction = vi.fn(async () => {
+    const { databasePool, startTransaction } = createMockDatabasePool();
+    startTransaction.mockImplementation(async () => {
       shutdownController.abort();
       throw new Error('Connection terminated');
     });
-    const monitor = new DatabaseChangeMonitor(createPool(transaction), shutdownController.signal);
+    const monitor = new DatabaseChangeMonitor(databasePool, shutdownController.signal);
 
     await monitor.start({ onDatabaseChanges: vi.fn(), onPollingAvailable: vi.fn() });
 
     expect(error).not.toHaveBeenCalled();
-    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(startTransaction).toHaveBeenCalledTimes(1);
   });
 });

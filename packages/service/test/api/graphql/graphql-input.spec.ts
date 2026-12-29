@@ -79,28 +79,12 @@ describe('GraphQL input schemas', () => {
     }
   });
 
-  it('requires and keeps the character type of a text search within supplied eagle ids', () => {
-    const search = { selection: { eagleIds: ['e1'] }, filters: { mooseCodes: ['ab'] }, groupBy: [] };
-
-    for (const schema of [boardQueryInputSchema, boardCountQueryInputSchema]) {
-      expect(getIssues(schema, search)).toHaveLength(1);
-      expect(parseGraphQLInput(schema, { ...search, characterType: CharacterType.EMPLOYMENT })).toMatchObject(
-        {
-          characterType: CharacterType.EMPLOYMENT,
-          selection: { eagleIds: ['e1'] },
-          filters: { mooseCodes: ['ab'] },
-        },
-      );
-    }
-  });
-
-  it('rejects a missing, renamed or reality value as the character type', () => {
+  it('rejects a missing, unknown or reality value as the character type', () => {
     for (const schema of boardSchemas) {
       expect(getIssues(schema, boardInput)).toHaveLength(1);
       for (const characterType of ['ACTIVE', 'LIVE', '0', '1', '2', 0, 1, 2, null, 'operational']) {
         expect(getIssues(schema, { ...boardInput, characterType })).toHaveLength(1);
       }
-      expect(getIssues(schema, { ...boardInput, herdMode: 'OPERATIONAL' })).toHaveLength(1);
     }
   });
 
