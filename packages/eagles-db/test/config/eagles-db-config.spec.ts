@@ -1,8 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadEaglesDbConfig } from '../../src/config/eagles-db-config';
 
-const loadConfigFrom = (environment: { HERD_EAGLES_DB_PORT?: string }) => {
-  vi.stubEnv('HERD_EAGLES_DB_PORT', environment.HERD_EAGLES_DB_PORT);
+const OPR_URL = 'postgresql://owner@opr.test:5432/herd';
+const SIM_URL = 'postgresql://owner@sim.test:5432/herd';
+
+const CONFIG_VARIABLES = [
+  'HERD_EAGLES_DB_PORT',
+  'HERD_EAGLES_DB_PRIMARY_URL_OPR',
+  'HERD_EAGLES_DB_PRIMARY_URL_DRL',
+  'HERD_EAGLES_DB_PRIMARY_URL_SIM',
+] as const;
+
+const loadConfigFrom = (environment: Partial<Record<(typeof CONFIG_VARIABLES)[number], string>>) => {
+  for (const variable of CONFIG_VARIABLES) vi.stubEnv(variable, environment[variable]);
 
   return loadEaglesDbConfig();
 };
@@ -10,15 +20,37 @@ const loadConfigFrom = (environment: { HERD_EAGLES_DB_PORT?: string }) => {
 describe('loadEaglesDbConfig', () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it('uses the default port when none is set', () => {
-    expect(loadConfigFrom({})).toEqual({ port: 3001 });
+  it('uses the default port and holds one database for each reality that has a URL', () => {
+    expect(
+      loadConfigFrom({ HERD_EAGLES_DB_PRIMARY_URL_OPR: OPR_URL, HERD_EAGLES_DB_PRIMARY_URL_SIM: SIM_URL }),
+    ).toEqual({
+      port: 3001,
+      databases: [
+        { reality: 'opr', url: OPR_URL },
+        { reality: 'sim', url: SIM_URL },
+      ],
+    });
   });
 
   it('reads the port from its environment variable', () => {
-    expect(loadConfigFrom({ HERD_EAGLES_DB_PORT: '8080' })).toEqual({ port: 8080 });
+    expect(
+      loadConfigFrom({ HERD_EAGLES_DB_PRIMARY_URL_OPR: OPR_URL, HERD_EAGLES_DB_PORT: '8080' }).port,
+    ).toBe(8080);
   });
 
   it('refuses a port that is not a port number', () => {
-    expect(() => loadConfigFrom({ HERD_EAGLES_DB_PORT: '70000' })).toThrow('HERD_EAGLES_DB_PORT');
+    expect(() =>
+      loadConfigFrom({ HERD_EAGLES_DB_PRIMARY_URL_OPR: OPR_URL, HERD_EAGLES_DB_PORT: '70000' }),
+    ).toThrow('HERD_EAGLES_DB_PORT');
+  });
+
+  it('refuses a database URL that is not a URL', () => {
+    expect(() => loadConfigFrom({ HERD_EAGLES_DB_PRIMARY_URL_DRL: 'not a url' })).toThrow(
+      'HERD_EAGLES_DB_PRIMARY_URL_DRL',
+    );
+  });
+
+  it('refuses a configuration with no database', () => {
+    expect(() => loadConfigFrom({})).toThrow('set HERD_EAGLES_DB_PRIMARY_URL_OPR, _DRL or _SIM');
   });
 });

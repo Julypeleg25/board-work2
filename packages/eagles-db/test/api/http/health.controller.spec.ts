@@ -7,4 +7,10 @@ describe('HealthController', () => {
       expect(new HealthController().getLiveness()).toEqual({ status: 'ok' });
     });
   });
+
+  describe('readiness', () => {
+    it('is ok', () => {
+      expect(new HealthController().getReadiness()).toEqual({ status: 'ok' });
+    });
+  });
 });

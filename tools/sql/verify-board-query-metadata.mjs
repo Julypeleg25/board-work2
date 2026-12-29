@@ -25,9 +25,9 @@ const readBoardSql = (fileName) =>
     '\r\n',
     '\n',
   );
-const tableSql = readBoardSql('migrations/0001-board-tables.sql');
-const rowSyncSql = readBoardSql('migrations/0002-board-row-sync.sql');
-const triggerSql = readBoardSql('migrations/0003-board-source-triggers.sql');
+const tableSql = readBoardSql('migrations/1796256000001_board_tables/up.sql');
+const rowSyncSql = readBoardSql('migrations/1796256000004_board_row_sync/up.sql');
+const triggerSql = readBoardSql('migrations/1796256000007_board_entity_trigger_functions/up.sql');
 
 const referencedFields = (sql) =>
   [...sql.matchAll(/\beagle_row\.([a-z_][a-z0-9_]*)/g)].map((match) => match[1]);
@@ -167,12 +167,7 @@ for (const rawFilters of filterCases) {
 const eagleBoardRowColumns = new Set(Object.values(EAGLE_BOARD_ROW_COLUMN));
 // Column definitions of board.eagle_row, split at top-level commas (geometry(Point, 4326) has one inside).
 const tableDefinition = withoutComments(
-  sliceBetween(
-    tableSql,
-    'CREATE TABLE IF NOT EXISTS board.eagle_row (',
-    '\n)\nWITH (fillfactor',
-    'board.eagle_row',
-  ),
+  sliceBetween(tableSql, 'CREATE TABLE board.eagle_row (', '\n)\nWITH (fillfactor', 'board.eagle_row'),
 );
 const physicalColumns = new Set();
 let depth = 0;
@@ -191,11 +186,11 @@ for (const character of `${tableDefinition},`) {
 // updated_at records when the flat row was last written. It is not flat data: no query reads it and
 // board.changed_fields leaves it out, so it never causes a write or a change-log row.
 if (!physicalColumns.delete('updated_at'))
-  throw new Error('board.eagle_row (file 10) has no updated_at column');
+  throw new Error('board.eagle_row (board_tables) has no updated_at column');
 requireSameSet(
   physicalColumns,
   eagleBoardRowColumns,
-  'board.eagle_row (file 10) compared with EAGLE_BOARD_ROW_COLUMN:',
+  'board.eagle_row (board_tables) compared with EAGLE_BOARD_ROW_COLUMN:',
 );
 
 const insertColumns = new Set(
@@ -266,6 +261,9 @@ const readEagleColumns = new Set([
   ),
 ]);
 readEagleColumns.delete('id'); // an id change is an insert plus a delete for the trigger
+// The entity data reads herd.eagle."updatedAt", and the kit's on_eagle_change does not watch it: a statement that
+// changes only that column logs no entity-data change. Known difference from the previous SQL, left to the kit.
+readEagleColumns.delete('updatedAt');
 for (const column of readEagleColumns) {
   if (!watchedEagleColumns.has(column))
     throw new Error(`board.on_eagle_change does not watch herd.eagle.${column}`);

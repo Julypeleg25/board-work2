@@ -27,13 +27,10 @@ const SOURCE_FILES = (
   JSON.parse(readFileSync(join(REPOSITORY_ROOT, 'db/install-sequence.json'), 'utf8')) as InstallSequence
 ).source;
 const SEED = readFileSync(join(REPOSITORY_ROOT, 'db/seed/herd-fixture.sql'), 'utf8');
-const BOARD_SQL_DIRECTORY = 'packages/eagles-db/sql';
-const BOARD_FILES = [
-  `${BOARD_SQL_DIRECTORY}/bootstrap.sql`,
-  ...readdirSync(join(REPOSITORY_ROOT, BOARD_SQL_DIRECTORY, 'migrations'))
-    .sort()
-    .map((name) => `${BOARD_SQL_DIRECTORY}/migrations/${name}`),
-];
+const BOARD_MIGRATIONS_DIRECTORY = 'packages/eagles-db/sql/migrations';
+const BOARD_FILES = readdirSync(join(REPOSITORY_ROOT, BOARD_MIGRATIONS_DIRECTORY))
+  .sort()
+  .map((migration) => `${BOARD_MIGRATIONS_DIRECTORY}/${migration}/up.sql`);
 
 const readSchemaFile = (file: string): string => readFileSync(join(REPOSITORY_ROOT, file), 'utf8');
 

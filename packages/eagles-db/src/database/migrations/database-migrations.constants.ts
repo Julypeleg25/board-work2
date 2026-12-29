@@ -1,0 +1,9 @@
+import { join } from 'node:path';
+
+export const MIGRATIONS_DIRECTORY = join(__dirname, '..', '..', '..', 'sql', 'migrations');
+
+export const UP_FILE = 'up.sql';
+
+export const DOWN_FILE = 'down.sql';
+
+export const MIGRATION_TABLE = 'eagles_db_migrations';

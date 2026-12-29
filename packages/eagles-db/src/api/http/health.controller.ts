@@ -7,4 +7,9 @@ export class HealthController {
   getLiveness(): HealthCheckResponse {
     return { status: 'ok' };
   }
+
+  @Get('readiness')
+  getReadiness(): HealthCheckResponse {
+    return { status: 'ok' };
+  }
 }
