@@ -55,18 +55,25 @@ the queries those rows affect are fetched (`docs/04-board-api-service.md` 3.4). 
 cleanup deleted before a pod read it is a change that pod never hears of: the boards it affects stay old,
 with no error, until something else changes them.
 
-So the retention must be longer than the sum of three things: the longest time a pod can be unable to poll
-and still be running, the delay of the replica, and the longest transaction the replicator holds open (a
+So the retention must be longer than the sum of three things: the longest gap in polling that a pod bridges
+from the log, the delay of the replica, and the longest transaction the replicator holds open (a
 row's age is counted from the start of its transaction, not from its commit). None of the three was
 measured; they are in `docs/TO-ANSWER.md`. The owner set three hours on 2026-12-29 as a value "for now",
 with the setting so that it can be changed without a code change. A pod that restarts is not affected: it starts with no result and
 fetches everything.
+
+The first of the three is bounded by the code: after 10 seconds of failed polls the pod closes its sockets
+and so drops every result it holds (`docs/04-board-api-service.md` 3.4). A longer outage therefore loses
+nothing. What remains is the 10 seconds, plus the one poll that is running when they pass. The other two
+numbers are not known.
 
 ### 2.2 The API service side
 
 | Number | Where | Larger | Smaller |
 |---|---|---|---|
 | Poll interval, 250 ms | `POLL_INTERVAL_MS` | Every change is seen later by up to that much. | More polls: each is two statements on the replica, from every pod, also when nothing changed. |
+| Polling outage delay, 10 s | `POLLING_OUTAGE_DELAY_MS` | Clients sit longer on results that do not change before they are sent to another pod. The change-log retention must cover this time. | A brief failure of the replica disconnects every client of the pod, and each reconnects and fetches everything again: a burst of load at the moment the database is already in trouble. |
+| Close code for that, 1013 | `TRY_AGAIN_LATER_CLOSE_CODE` | Not a size. The `graphql-ws` client reconnects after this code and gives up after some others, so another code can leave the clients disconnected. | |
 | Poll statement timeout, 5 s | `CHANGE_MONITOR_STATEMENT_TIMEOUT_MS` | A stuck poll is noticed later. | A slow replica makes polls fail; each failure turns the pod not ready and stops fetching until the next success. |
 | Retry after a failed fetch or poll, 1 s | `FAILED_FETCH_RETRY_DELAY_MS` | Recovery is slower. | A database that is down is asked more often. |
 | Read pool, 8 | `HERD_PG_MAX_CONNECTIONS` | More fetches run at once on the replica. Multiply by the number of pods. | Fetches wait for a connection (`eagles_bff_pending_read_acquisitions`); a wait longer than `HERD_PG_ACQUIRE_TIMEOUT_MS` fails the fetch, which is then retried. |
@@ -111,6 +118,7 @@ fetches everything.
 | Fetching in parallel when a query is marked out of date during a fetch | An older result could arrive after a newer one and be sent last. Today the query fetches once more after the running fetch ends. |
 | Polling in place of notifications | Not a free choice: `LISTEN` does not work on a replica. Moving the service to the primary would allow it and would put the read load there. |
 | Sending only the difference between two results | Not built. The whole result is compared and sent again. `docs/04-board-api-service.md` 5.3. |
+| The closing of sockets on a polling outage is removed | A pod that could not poll for longer than the change-log retention comes back with boards that miss changes, and no error. The retention must then cover the longest outage a running pod can have, which nothing bounds. |
 | The order of shutdown steps | The shutdown signal must come first: it cancels running reads and ends the poll loop. The pools close last, after the loops have ended, or a running read fails on a closed pool. |
 | `characterType` gets a default, or SQL starts to read it | It is part of the shared-query key and of no SQL today. `docs/decisions/003-...` says what was decided and why not to change it alone. |
 

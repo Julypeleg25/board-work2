@@ -128,8 +128,9 @@ not yet confirmed.
 - **Today:** `10-change-impact.md` 2.1 says it must be longer than the sum of three times, and names them.
   The owner set it to three hours "for now" on 2026-12-29 and made it a setting. That is a value, not yet an
   answer: this entry stays open until the three numbers are known.
-- **Missing:** the three numbers: the longest time a pod can be unable to poll and still be running, the
-  delay of the replica, the longest transaction the replicator holds open.
+- **Missing:** two numbers: the delay of the replica, and the longest transaction the replicator holds open.
+  The third, the longest polling gap a pod bridges from the log, is now bounded by the code at about 10
+  seconds (`04-board-api-service.md` 3.4).
 - **How:** ask the owner. If they answer "production must be measured", move it to the open production
   questions.
 - **Goes to:** `10-change-impact.md` 2.1.

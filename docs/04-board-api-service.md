@@ -116,10 +116,26 @@ so the first successful poll delivers everything that was missed, and then the w
 (`onPollingAvailable`).
 
 This catch-up is from the change log, not by fetching everything again. When polling returns, a query
-fetches only if it was already out of date or one of the missed rows affects it. A row that the cleanup
-deleted during the gap is therefore a lost change; the retention must be longer than any gap
-(`docs/10-change-impact.md` 2.1). A fetch that fails while polling is down is not retried on a timer: it
-waits for polling to return.
+fetches only if it was already out of date or one of the missed rows affects it. A fetch that fails while
+polling is down is not retried on a timer: it waits for polling to return.
+
+**When polling stays down, the clients are sent away.** A short failure is bridged as above. Once polls have
+failed for 10 seconds (`POLLING_OUTAGE_DELAY_MS`, counted from the first failed poll), each further failed
+poll closes every open socket (`onPollingOutage`, `WebSocketConnections.closeAll`) with close code 1013, "try
+again later" (`TRY_AGAIN_LATER_CLOSE_CODE`). The reasons:
+
+- Until then the clients of this pod sat on results that no longer changed, with nothing telling them. A
+  closed socket is something a client can act on: the `graphql-ws` client reconnects after this code.
+- `/readiness` is already 503 (7.9), so a reconnecting client is given another pod, where there is one.
+- Closing the sockets removes every listener, so every shared query and every entity stream of the pod is
+  disposed (5.2). The pod then holds no result at all, and whoever comes back later starts with a fresh
+  fetch. So an outage longer than those 10 seconds cannot leave a missed change behind, whatever the
+  cleanup deleted meanwhile. Only a gap shorter than that relies on the change log
+  (`docs/10-change-impact.md` 2.1).
+
+The sockets are closed again at every failed poll, once a second, so a client that connects to the pod
+during the outage is sent away too. When every pod has lost the replica, clients reconnect and are closed in
+a loop until it is back; how often depends on the client's retry settings.
 
 ### 3.5 The monitor does not know who listens
 
@@ -380,19 +396,20 @@ The file reaches `dist` only through `scripts/copy-assets.mjs`, which `npm run b
 | HTTP `POST /graphql` | Apollo, on Fastify | Queries. |
 | WebSocket `/graphql` | The GraphQL module's own subscription support, with the `graphql-ws` protocol, on the same HTTP server | Subscriptions, and `updateEntityVersionSubscriptions`. |
 
-Both transports are set up in one place, `GraphQLModule.forRoot` in `app.module.ts`, so they serve the same
+Both transports are set up in one place, `GraphQLModule.forRootAsync` in `app.module.ts`, so they serve the same
 schema and resolvers. The service has no WebSocket server of its own. What it adds to the WebSocket side is
-three hooks, in `graphql-websocket.options.ts`:
+three hooks, built by `createGraphQLWebSocketOptions` in `graphql-websocket.options.ts`:
 
 | Hook | What the service does in it |
 |---|---|
-| `onConnect` | Counts an opened connection. |
-| `onClose` | Counts a closed connection, with its close code. |
+| `onConnect` | Counts an opened connection, and adds its socket to `WebSocketConnections`. |
+| `onClose` | Counts a closed connection, with its close code, and removes its socket. |
 | `onNext` | Shapes the errors of every result before it is sent (7.7). |
 
 ### 7.3 What the service keeps for a socket
 
-The service keeps nothing of its own for a socket. `getGraphQLContext` builds the GraphQL context for both
+The service keeps one thing of its own for a socket: `WebSocketConnections` holds the set of open sockets, only
+so that all of them can be closed when polling stays down (3.4). `getGraphQLContext` builds the GraphQL context for both
 transports: over the WebSocket it takes the socket from what `graphql-ws` passes along, and over HTTP the
 socket is `undefined`. Resolvers read it with `@Context('webSocket')`. Only the entity stream uses it, as the
 key in 6.2. This is why `updateEntityVersionSubscriptions` must be sent over the WebSocket: sent
@@ -494,7 +511,8 @@ stand-in repository that function returns the text unchanged.
 
 While polling is down no shared query fetches (3.4), so a subscription to a query that is not running yet
 would get no result. A subscriber that joins a query which already has a result still gets that result at
-once (5.1); it is the last one fetched before polling failed. Between start and the first successful poll the
+once (5.1); it is the last one fetched before polling failed. After 10 seconds of failed polls the sockets
+are closed and no such query is left (3.4). Between start and the first successful poll the
 answer is 503. A database with no `board` schema fails every poll, so the answer stays 503. The answer is
 the same state the metric `eagles_bff_database_change_polling_available` shows
 (`getIsChangePollingAvailable`). It turns 503 on the first failed poll and 200 again on the next success.

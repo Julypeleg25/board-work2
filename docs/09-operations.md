@@ -30,7 +30,10 @@ numbered steps; section 4 below uses the same path.
 | `GET /readiness` | Change polling works: the last poll succeeded, and the service is not shutting down. The same state as `eagles_bff_database_change_polling_available`. | 503 |
 
 A pod whose polling is down is not ready, and cannot tell its clients about changes. It does not serve stale results as fresh ones:
-a shared query does not fetch while polling is down, and fetches again when polling returns.
+a shared query does not fetch while polling is down, and fetches again when polling returns. After 10 seconds
+of failed polls the pod closes every client socket with code 1013, so its clients reconnect and reach a pod
+that works. You see it as a step in `eagles_bff_websocket_connections_closed_total` with `code="1013"`, and
+as the log line `Database change polling failed` once a second.
 
 ### 2.2 The database service
 
@@ -241,6 +244,7 @@ There is no documented way to recompute one single eagle by hand. The only repai
 | The source tables are replaced, about monthly. | The database service turns not ready within a minute; boards stop changing. If the pod restarts in this state it does not come up again. | Section 4, step 2, and the warning in section 5. |
 | The first install in a reality. | Source writes wait until the initial build commits. The pod is not ready until then. | Allow for it in the pod's start-up time. `docs/decisions/002-...` |
 | The database service restarts. | The queue is not drained for some seconds. Changes that sync inside the writer's transaction are not affected. | Nothing. |
+| An API pod cannot read the replica for more than 10 seconds. | The pod is not ready and closes its sockets with code 1013, again every second while it lasts. Clients reconnect; with another healthy pod they get fresh results there. If no pod can read the replica, clients reconnect and are closed in a loop until it is back. | Find why polling fails: the log line `Database change polling failed` carries the error. The `graphql-ws` client (5.16) treats 1013 as worth a retry, but by default gives up after 5 failed connection attempts in a row; the stand-in client in `packages/client` retries without end. **To fill in the actual repo:** how the real client retries after code 1013. If it keeps the default, an outage of every pod ends with clients that stay disconnected. |
 | An API service pod restarts. | Its clients lose their connection. A client that connects and subscribes again gets a fresh result. | Nothing on the service. **To fill in the actual repo:** whether the real client reconnects by itself. |
 | The replica falls behind. | Every board is late by the same amount. `/readiness` stays 200. | Section 4, step 6. |
 
