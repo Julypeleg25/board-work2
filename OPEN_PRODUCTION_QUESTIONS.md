@@ -1217,6 +1217,11 @@ Recommendation, not decided: reject the second subscription with a GraphQL error
 
 Answered (owner, 2026-12-27): the client never opens a second stream on one socket, so nothing is added to the service for it.
 
+Update 2026-12-29: a bug hunt reproduced the third way against the real application. The error thrown on
+close is not caught anywhere, so it ended the whole service process and dropped every client. On the owner's
+instruction to fix the crash, `addUpdateStream` now closes the socket's previous stream when a new one opens
+(one line, commit `4535ceb`). Nothing is needed from the client.
+
 ## 34. Should `eaglePlanningNames` list a wolf that has no hawk?
 
 Asked 2026-12-27. Who can answer: whoever knows the old service's result for this query.
@@ -1638,3 +1643,200 @@ A list, so nothing is lost. Details are under each number.
 - 36: the real client's performance changes and their original code.
 - 39: `characterType` is required but no SQL reads it (`herdEnvironment` was removed).
 - 40: whether the real models library holds zod schemas, and whether the real client uses the shared query keys.
+
+## 41. Does the replicator write with `session_replication_role = replica`?
+
+**Where:** every Board trigger. All are set to `ENABLE ALWAYS` (`board.install_source_triggers`), and the
+database service's verify fails when one is not.
+
+In a session with `session_replication_role = replica`, PostgreSQL skips ordinary triggers. `ENABLE ALWAYS`
+makes the Board triggers fire in that mode too. The replicator is application code that writes ordinary SQL
+statements (question 17), so it most likely does not set this mode, and `ENABLE ALWAYS` is then a safety
+margin. This is not confirmed.
+
+**How to find out:** in the replicator's code or connection settings, look for `session_replication_role`;
+or on the database, `SELECT rolname, rolconfig FROM pg_roles WHERE rolname = '<the replicator role>'` and
+`SELECT datname, setconfig FROM pg_db_role_setting JOIN pg_database ON oid = setdatabase`.
+
+**What the answer changes:** only the wording of the reason in `docs/02-board-database.md` section 5.3. The
+writer's recommendation is to keep the triggers `ENABLE ALWAYS` either way; the owner has not ruled on it.
+
+## 42. Can a wolf have no name?
+
+Asked 2026-12-29. Who can answer: anyone who can run a read-only query on the source data.
+
+**Where:** `eaglePlanningNames` (`eagle-planning-names.queries.ts`). It collects the names of the wolves, hawks
+and campaigns linked to an eagle. For hawks and campaigns the query leaves out a missing name
+(`FILTER (WHERE ... name IS NOT NULL)`). For wolves it does not.
+
+**Why it matters:** the API declares `wolfNames: [String!]!`, a list with no missing entries. If one linked wolf
+has no name, the list holds a missing entry and the whole `eaglePlanningNames` request fails with an error,
+for that eagle, every time.
+
+**The question:** can a row of `herd.wolf` have `name` empty (NULL)?
+
+**How to find out,** on any reality's database:
+
+```sql
+SELECT count(*) AS wolves_without_a_name FROM herd.wolf WHERE name IS NULL;
+
+SELECT is_nullable FROM information_schema.columns
+ WHERE table_schema = 'herd' AND table_name = 'wolf' AND column_name = 'name';
+```
+
+**If the count is above 0, or the column allows NULL and the replicator can write one:** add the same filter
+to the wolf names. One line of SQL.
+
+**If the column is NOT NULL:** nothing to change; the case cannot happen.
+
+Partly answered (owner, 2026-12-29): "The missing-name concern is resolved for this database. No null-name
+filter or GraphQL contract change is needed on that basis. Other realities remain unverified." So no code
+change was made. Still open: the same two queries on the other realities. Which reality "this database" is
+was not said.
+
+## 43. Should the "no" filter of `isAlternative` and `hasPartner` include eagles with no value?
+
+Asked 2026-12-29. Who can answer: someone who knows the original board's behaviour, and anyone who can run a
+read-only query on the source data.
+
+**Where:** `buildFilterConditions` (`board-filters.sql.ts`). Both filters are a plain equality:
+`eagle_row.is_alternative = <true or false>` and `eagle_row.moose_has_partner = <true or false>`.
+
+**How it works today:** both columns may be empty (NULL). An eagle with an empty value is shown when the
+filter is off, and hidden under both "yes" and "no".
+
+- `is_alternative` is copied from the eagle's `isAlternative`. It is empty when the source value is empty.
+- `moose_has_partner` is copied from the moose's `hasPartner`. It is empty when the source value is empty,
+  and for every eagle whose moose row is missing.
+
+The other true/false filters (`isGrazing`, `isTimeCritical`, `policy`, `onlyExistingSites`) read columns that
+cannot be empty, so they do not have this case.
+
+**The questions:**
+
+1. Does the source ever hold an empty `isAlternative` on an eagle, or an empty `hasPartner` on a moose?
+2. In the original board, does choosing "no" show the eagles with an empty value, or only those marked no?
+
+**How to find out,** on any reality's database:
+
+```sql
+SELECT count(*) AS eagles_without_is_alternative FROM herd.eagle WHERE "isAlternative" IS NULL;
+
+SELECT count(*) AS mooses_without_has_partner FROM herd.moose WHERE "hasPartner" IS NULL;
+
+SELECT count(*) AS board_eagles_without_a_moose_row FROM board.eagle_row WHERE NOT moose_exists;
+```
+
+For question 2: in the original board, pick an eagle that one of the first two queries counts, choose "no" in
+that filter, and see whether the eagle is listed.
+
+**If all three counts are 0:** nothing to change; the case does not happen.
+
+**If "no" should include the empty ones:** write the "no" side of the two filters as `IS NOT TRUE`. Two lines
+of SQL.
+
+**If "no" should show only eagles marked no:** nothing to change; that is what the service does today.
+
+Partly answered (owner, 2026-12-29), from the recovered original normalization, the same for
+`isAlternativeOptions` and `hasPartner`:
+
+| Request value | Normalized filter |
+|---|---|
+| `[true]` | `true` |
+| `[false]` | `false` |
+| `[true, false]` | no filter |
+| missing or `[]` | no filter |
+
+What this settles: the filter is one true/false value after normalization, as in the service, and choosing
+both "yes" and "no" shows every eagle, also those with an empty value.
+
+Still open:
+
+- Question 2 above: what `false` alone does with an empty value in the original's query. The normalization
+  does not say.
+- Where the normalization runs. The service accepts one true/false value under the names `isAlternative` and
+  `hasPartner`. If the real client sends the list form (`isAlternativeOptions: [true]`) to the service, the
+  service refuses it today.
+
+## 44. In which form does the real client send the `isAlternative` and `hasPartner` filters?
+
+Asked 2026-12-29. Who can answer: the team that owns the INT client, or anyone who can read the original
+server's request type and the query it builds.
+
+**Where:** the `BoardFiltersInput` type in `schema.graphql`, `boardFiltersSchema` in
+`packages/models/src/board-filters/board-filters.schemas.ts`, and `normalizeBoardFilters` in
+`packages/utils/src/board-filters/board-filters.utils.ts`.
+
+**What the original does:** its recovered normalization turns a list into one value (table in question 43):
+`[true]` becomes `true`, `[false]` becomes `false`, and `[true, false]`, `[]` or a missing value mean no
+filter. The request field for the first filter is named `isAlternativeOptions`.
+
+**What the service does today:** it accepts only the converted form, `isAlternative: Boolean` and
+`hasPartner: Boolean`. `normalizeBoardFilters` runs on the server and copies both values as they are. Nothing
+converts a list, and the name `isAlternativeOptions` does not exist in the service.
+
+**Why it matters:** if the original converted on the server, the real client sends lists. The service then
+refuses the request: `isAlternativeOptions` is an unknown input field, and `hasPartner: [true]` is a list
+where one value is expected. Every board query with one of these filters would fail.
+
+**The questions:**
+
+1. Where does the original's list-to-value conversion run: in the client before the request is sent, or on
+   the server after it arrives?
+2. What exactly does the real client put in the request for these two filters? Please copy the two fields
+   from a real request, with their names and values, once with "yes" chosen and once with both chosen.
+3. Is the request field of the second filter named `hasPartner` (a list under the plain name) or
+   `hasPartnerOptions`?
+4. From question 43, still open: in the original's query, does `false` alone show eagles with an empty value?
+   Please copy the condition the original builds for each of the two filters.
+
+**How to find out:** for 1 to 3, the network tab of the original board with the filter set, or the client's
+code that builds the board query variables. For 4, the original server's code that turns these two filters
+into a query condition.
+
+**If the client sends the single value:** nothing to change.
+
+**If the client sends lists:** accept the list form under the original's names and convert it in
+`boardFiltersSchema`, the way `latestEventAt` is already converted there. The SQL, `normalizeBoardFilters`
+and the query keys stay as they are. Two fields in `schema.graphql`, two in the zod schema, their tests, and
+the stand-in client's types.
+
+Answered for 1 to 3 (owner, 2026-12-29): the original declares `isAlternativeOptions: [Boolean]` and
+`hasPartner: [Boolean]`. The conversion runs on the server, in `AllocationBoardSearchParametersEntity`:
+`[true]` becomes `true`, `[false]` becomes `false`, and `[true, false]`, `[]` or a missing value mean no
+filter.
+
+Done the same day: the service accepts both filters as lists under the original's names and converts them in
+`boardFiltersSchema` (`singleBooleanOptionSchema`). The filter is named `isAlternativeOptions` in every place;
+after the input schema it holds one true/false value or nothing. The SQL is unchanged.
+
+Still open:
+
+- Part 4, the same as question 43: what `false` alone does with an empty value in the original's query.
+- The original's type `[Boolean]` allows an empty entry (`null`) in the list. The service refuses a list that
+  holds one, as invalid input. Does the real client ever send one, and what does the original do with it?
+
+## 45. Which Apollo Server version does the service load in the actual repo?
+
+Asked 2026-12-29. Who can answer: anyone with a checkout of the actual repo and its installed packages.
+
+**What was found here:** `packages/service/package.json` asks for `@apollo/server` version 5, but the service
+runs version 4.13.0, which is end-of-life. The service code never loads Apollo Server itself.
+`@nestjs/apollo` loads it, and it finds the copy at the top of `node_modules`. That copy is version 4 because
+`@nestjs/apollo` depends on `@apollo/server-plugin-landing-page-graphql-playground` 4.0.1, which requires
+Apollo Server 4. Every test in this repository ran on version 4.
+
+**Why it is a question and not a fix:** which copy is loaded depends on the lock file, and the actual repo
+has its own. The owner decided (2026-12-29) not to force the version here with an npm `overrides` entry.
+
+**How to find out,** in the actual repo after installing:
+
+```
+npm ls @apollo/server
+```
+
+**If it shows one version 5 and nothing marked "invalid":** nothing to do.
+
+**If it shows version 4 marked "invalid", as here:** the service runs an end-of-life Apollo Server there too.
+The usual ways out are a newer `@nestjs/apollo` that no longer pulls in the playground package, or an
+`overrides` entry in the root `package.json`; the team that owns the actual repo decides.

@@ -1,0 +1,244 @@
+# Operations
+
+This document is for the person who is asked "the board is wrong" or "the board is slow". It says what runs,
+what each signal means, and where to look, in the order a change travels.
+
+It gives no thresholds and no alert rules: those depend on production numbers that were not measured.
+
+> A line marked **To fill in the actual repo** describes something that exists only there.
+
+## 1. What runs
+
+| What | How many | Connects to | Changes data |
+|---|---|---|---|
+| The API service | **To fill in the actual repo** | A read replica, one address | No |
+| The database service | One pod | The primary of each reality | Yes: the `board` schema and its triggers |
+
+The two do not talk to each other. Their only link is the database: the database service installs and keeps
+the `board` schema on the primary, and the API service reads it on the replica.
+
+Read `docs/01-overview.md` section 3 first. It follows one change from a source table to a client's screen in
+numbered steps; section 4 below uses the same path.
+
+## 2. The health answers
+
+### 2.1 The API service
+
+| Address | 200 means | Otherwise |
+|---|---|---|
+| `GET /liveness` | The process is up. | No answer. |
+| `GET /readiness` | The first change-log poll succeeded, and the service is not shutting down. It stays 200 if later polls fail: watch `eagles_bff_database_change_polling_available` for that. | 503 |
+
+A pod whose polling is down cannot tell its clients about changes. It does not serve stale results as fresh ones:
+a shared query does not fetch while polling is down, and fetches again when polling returns.
+
+### 2.2 The database service
+
+`GET /health` answers 200 when every check of every reality passed at the last verify, and 503 otherwise. The
+body lists each reality with its checks, each with a name, whether it passed, and a detail text.
+
+| Check | Fails when |
+|---|---|
+| `the verify ran` | The database could not be reached or the statement failed. |
+| `board objects installed` | One of the three Board tables is missing, or one of the three functions the queue drain and the cleanup need. |
+| `board triggers installed and always enabled` | The number of Board triggers is not the expected one, or one is not `ENABLE ALWAYS`. |
+| `no invalid index on the board or source tables` | An index is invalid or not ready. |
+
+From start until the first verify ends, the answer is 503 with the check `the database was verified` not
+passed. The verify then runs every minute. **The service repairs nothing it reports.**
+
+## 3. The metrics
+
+Each service answers `GET /metrics`. **To fill in the actual repo:** in production the metrics go through the
+organisation's own service; the names below may be the same or mapped.
+
+### 3.1 The API service
+
+| Metric | What it tells you |
+|---|---|
+| `eagles_bff_database_change_polling_available` | 1 after a successful poll, 0 otherwise. **At 0, no board on this pod is being updated.** |
+| `eagles_bff_database_change_polls_total` by `status` | Polls that succeeded and failed. |
+| `eagles_bff_database_change_poll_duration_seconds` | How long one poll takes. A poll runs every 250 ms. |
+| `eagles_bff_database_changes_total` | Change-log rows read. Flat at zero while source data is changing means changes are not arriving. |
+| `eagles_bff_shared_query_refresh_duration_seconds` by `kind` | From a change marking a query out of date until its new result is fetched. **This is the delay a user sees**, without replication lag. |
+| `eagles_bff_shared_query_fetches_total` by `kind`, `outcome` | Fetches whose result `changed` or was `unchanged`. A high share of `unchanged` means queries are run that did not need to be. |
+| `eagles_bff_query_fetch_duration_seconds` by `query`, `status` | Each database read. `status` is `ok`, `read_cancelled` or an error. |
+| `eagles_bff_shared_query_result_items` by `kind` | The size of results. |
+| `eagles_bff_active_shared_queries` by `kind` | Distinct live queries on this pod. |
+| `eagles_bff_shared_query_subscriptions` by `kind` | Subscriptions to them. The gap between the two is how much sharing saves. |
+| `eagles_bff_subscription_updates_sent_total` by `kind` | Updates handed to clients. |
+| `eagles_bff_entity_version_streams` | Open entity streams, one for each connected client that uses them. |
+| `eagles_bff_entity_version_subscriptions` | Watched eagles, counted once for each client that watches. |
+| `eagles_bff_websocket_connections_opened_total`, `..._closed_total` by `code` | Connections. |
+| `eagles_bff_active_read_connections` | Pool connections in use. The pool holds `HERD_PG_MAX_CONNECTIONS`. |
+| `eagles_bff_pending_read_acquisitions` | Reads waiting for a free connection. Above zero for long means the pool is too small for the load, or queries are slow. |
+
+The kinds are `board`, `count`, `filter_options` and `eagle_search`. The updates-sent metric has one more,
+`entity_versions`.
+
+### 3.2 The database service
+
+Every metric below has the label `reality`. The process metrics of the metrics library are served too,
+without it.
+
+| Metric | What it tells you |
+|---|---|
+| `eagles_db_check_passed` by `check` | 1 or 0 for each check of 2.2, at the last verify. |
+| `eagles_db_queue_rows` by `state` | Rows in the sync queue at the last verify: all of them, and those that failed before. |
+| `eagles_db_queue_oldest_age_seconds` | The age of the oldest queue row. **This is how far behind the oldest waiting eagle is.** |
+| `eagles_db_job_handled_rows_total` by `job` | Queue rows synced by `queue drain`; change-log rows deleted by `change-log cleanup`. |
+| `eagles_db_job_failures_total` by `job` | Runs of a job that failed. |
+| `eagles_db_job_batch_duration_seconds` by `job` | How long one run takes. |
+
+A queue with rows in it is normal: a large statement puts its eagles there, and they are synced within about
+a second. A queue whose oldest age keeps growing is not.
+
+## 4. A board shows old or wrong data
+
+Work along the path of the change. Each step either clears a part or names it.
+
+The queries below only read. Run them on the **primary** of the reality unless the step says otherwise.
+
+### Step 1. Is it one eagle, or everything?
+
+| What you see | Go to |
+|---|---|
+| No board changes at all, on any client. | Step 2, then step 5. |
+| Changes arrive, but late. | Step 6. |
+| One eagle, or a few, are wrong; the rest are current. | Step 3. |
+| An eagle is right in the data and missing from one board. | Step 7. |
+
+### Step 2. Are the triggers there?
+
+```sql
+SELECT * FROM board.health;
+SELECT count(*) AS triggers, count(*) FILTER (WHERE NOT ok) AS not_always FROM board.trigger_status;
+```
+
+The trigger count must equal `EXPECTED_TRIGGER_COUNT` (57 here) and `not_always` must be 0. The database
+service's `/health` reports the same thing within a minute.
+
+**Fewer triggers than expected:** the source tables were replaced, which happens about once a month, and the
+triggers went with them. From that moment no change reaches the flat table. Nothing puts them back: see
+`docs/08-not-built.md` 1.1. This is the first thing to rule out when everything is frozen.
+
+In `board.health`, `eagle_rows` and `eagle_source_rows` should be equal, and `last_change_at` should be recent
+if source data is changing.
+
+### Step 3. Is the eagle waiting in the queue?
+
+```sql
+SELECT id, queue_reason, created_at, updated_at, failed_attempts
+  FROM board.eagle_sync_queue WHERE eagle_id = '<the eagle id>';
+```
+
+| Result | Meaning |
+|---|---|
+| No row. | It is not waiting. Go to step 4. |
+| A row with `failed_attempts` 0. | It is waiting for the drain. If `created_at` is more than a few seconds old, the drain is not running: check that the database service's pod is up and `eagles_db_job_failures_total`. |
+| A row with `failed_attempts` above 0. | Its sync fails. It is retried with a growing delay, 5 minutes at most. The reason is in the database log, as a warning that names the eagle. |
+
+`queue_reason` says why it was queued: `large_statement` (the statement changed more than 200 eagles),
+`sync_failed` (its sync inside the writer's transaction failed), `change_log_failed` (its change could not be
+logged).
+
+### Step 4. Is the flat row right?
+
+```sql
+SELECT updated_at, * FROM board.eagle_row WHERE eagle_id = '<the eagle id>';
+```
+
+Compare the columns with the source rows. `updated_at` is when the row was last written.
+
+**The flat row is wrong and the eagle is not queued:** this is the overlap case of
+`docs/02-board-database.md` 4.2, or a missing trigger comparison for the column that changed. Any later
+change to the eagle corrects the row. Section 5 lists what can correct it without one.
+
+**The flat row is right:** the database did its part. Go on.
+
+### Step 5. Was the change logged, and did the API service read it?
+
+```sql
+SELECT sequence, kind, operation, keys, impact, changed_fields, source_table, changed_at
+  FROM board.change_log WHERE eagle_id = '<the eagle id>' ORDER BY sequence DESC LIMIT 20;
+```
+
+Rows are kept for one day. `changed_fields` lists the flat-row columns that changed; `impact` says who must
+hear of it (1 board queries, 2 the entity stream, 4 filter options, added together).
+
+- **No row for the change:** nothing was logged. Either the change touched nothing the Board uses, or the sync
+  found the flat row already equal. Go back to step 4.
+- **A row is there:** the same row must be on the replica. Run the query there. If it is missing, the replica
+  is behind:
+
+  ```sql
+  SELECT now() - pg_last_xact_replay_timestamp() AS replica_delay;
+  ```
+
+- **The row is on the replica:** look at the API service. `eagles_bff_database_change_polling_available`
+  must be 1 and `eagles_bff_database_changes_total` must be rising. If polling is at 0, the pod's log says why
+  each poll fails.
+
+### Step 6. Changes arrive late
+
+The time a user waits is the sum of these, in order:
+
+| Part | Where to see it |
+|---|---|
+| The queue, for an eagle that went through it. | `eagles_db_queue_oldest_age_seconds` |
+| Replication to the replica. | `replica_delay` in step 5 |
+| The poll. | Up to 250 ms, plus `eagles_bff_database_change_poll_duration_seconds` |
+| Running the query again. | `eagles_bff_shared_query_refresh_duration_seconds`, and `eagles_bff_query_fetch_duration_seconds` for the read alone |
+| Waiting for a pool connection. | `eagles_bff_pending_read_acquisitions` above zero |
+
+A query that is marked out of date while it is still fetching is fetched once more after it finishes, not in
+parallel. Under a stream of changes, a slow board query is therefore always one fetch behind.
+
+### Step 7. The data is right and one board does not show it
+
+The change reached the service and this query was not run again, or was run and gave the same result.
+
+- **The board has more eagles than `HERD_BOARD_RESULT_LIMIT`** (10,000 by default). The result holds the
+  first ones in sort order; the eagle is beyond the limit. The result's `total` and `limitedCount` differ.
+- **The filter is `isTimeCritical` alone.** It takes effect only next to certain other filters; alone it is
+  ignored. `docs/05-packages.md` 3.2.
+- **The board selects by a preset.** A preset's content is read with each fetch; a change to the preset is a
+  change-log row of kind 1.
+- **None of these:** the query's declared columns may not cover the column that changed, so the change was
+  judged not to affect it. That is a defect, the kind `npm run typecheck` exists to catch
+  (`docs/04-board-api-service.md` 4.2). Record the query and the changed column.
+
+Reconnecting the client makes it subscribe again and fetch a fresh result. It is a way to confirm the data is
+right, not a fix.
+
+## 5. What can put things right
+
+Each of these writes to the primary. **To fill in the actual repo:** who may run them, and how.
+
+| Action | What it does | Cost |
+|---|---|---|
+| Restart the database service. | It applies pending migrations, verifies, and takes up the queue again. It does not rebuild rows or triggers. | The queue waits while it is down. |
+| `CALL board.rebuild();` | Recomputes every flat row, 500 eagles to a transaction: restores a missing row, removes a leftover one, corrects a wrong one. It cannot run inside a transaction. | About one full pass over the data. The source tables are not locked; a write to an eagle waits while the 500 that include it are recomputed. |
+| `CALL board.count_stale_rows(NULL);` | Counts the flat rows a rebuild would insert or correct, and changes nothing. It does not count leftover rows of eagles that are gone. | About the same as a rebuild. |
+| A new migration that installs the triggers again. | The only way to put back triggers that were lost. | A code change and a deploy. `docs/08-not-built.md` 1.1. |
+
+After lost triggers are back, the changes made while they were missing are still not in the flat table. A
+rebuild is needed as well.
+
+## 6. Events to expect
+
+| Event | What you see | What to do |
+|---|---|---|
+| The source tables are replaced, about monthly. | The database service turns not ready within a minute; boards stop changing. | Section 4, step 2. |
+| The first install in a reality. | Source writes wait until the initial build commits. The pod is not ready until then. | Allow for it in the pod's start-up time. `docs/decisions/002-...` |
+| The database service restarts. | The queue is not drained for some seconds. Changes that sync inside the writer's transaction are not affected. | Nothing. |
+| An API service pod restarts. | Its clients lose their connection. A client that connects and subscribes again gets a fresh result. | Nothing on the service. **To fill in the actual repo:** whether the real client reconnects by itself. |
+| The replica falls behind. | Every board is late by the same amount. `/readiness` stays 200. | Section 4, step 6. |
+
+## 7. To fill in the actual repo
+
+- The number of API service pods, and how clients are spread over them.
+- Where the logs of both services are read.
+- The dashboards and the alert rules, with their thresholds.
+- Who may run the actions of section 5 on a production primary.
+- Who is called when a reality's triggers are lost.
