@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { Knex } from 'knex';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { WebSocketConnections } from '../../src/api/graphql/web-socket-connections';
 import { EaglesLifecycle } from '../../src/app/eagles.lifecycle';
 import type { SharedQueryRegistry } from '../../src/board/shared-queries/shared-query-registry';
 import type { DatabaseChangeMonitor } from '../../src/database/change-log/database-change-monitor';
@@ -35,12 +36,14 @@ const createLifecycle = () => {
     resumePendingFetches: vi.fn(),
     stop: vi.fn(() => stopped.entitySubscriptions.promise),
   };
+  const webSocketConnections = { closeAll: vi.fn() };
   const readDatabasePool = {} as Knex;
   const serviceShutdownController = new AbortController();
   const lifecycle = new EaglesLifecycle(
     databaseChangeMonitor as unknown as DatabaseChangeMonitor,
     sharedQueryRegistry as unknown as SharedQueryRegistry,
     entityVersionSubscriptions as unknown as EntityVersionSubscriptions,
+    webSocketConnections as unknown as WebSocketConnections,
     readDatabasePool,
     serviceShutdownController,
   );
@@ -51,6 +54,7 @@ const createLifecycle = () => {
     databaseChangeMonitor,
     sharedQueryRegistry,
     entityVersionSubscriptions,
+    webSocketConnections,
     serviceShutdownController,
   };
 };
@@ -79,6 +83,17 @@ describe('EaglesLifecycle', () => {
 
     expect(sharedQueryRegistry.resumePendingFetches).toHaveBeenCalledTimes(1);
     expect(entityVersionSubscriptions.resumePendingFetches).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the open sockets on a polling outage, so clients reconnect to a ready instance', () => {
+    const { lifecycle, databaseChangeMonitor, webSocketConnections } = createLifecycle();
+    lifecycle.onApplicationBootstrap();
+
+    databaseChangeMonitor.start.mock.calls[0][0].onPollingOutage();
+
+    expect(webSocketConnections.closeAll).toHaveBeenCalledExactlyOnceWith(
+      'Database change polling is not available',
+    );
   });
 
   it('signals shutdown to the whole service as soon as the modules are being destroyed', () => {

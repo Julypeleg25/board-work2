@@ -12,7 +12,7 @@ import {
   databaseChangePollDurationMetric,
 } from '../../common/metrics/metrics';
 import { CHANGE_POLL_STATUS } from '../../common/metrics/metrics.constants';
-import { POLL_INTERVAL_MS } from './database-change-monitor.constants';
+import { POLL_INTERVAL_MS, POLLING_OUTAGE_DELAY_MS } from './database-change-monitor.constants';
 import type { DatabaseChangeMonitorListeners } from './database-change-monitor.types';
 import { fetchChangeLog } from './fetch-change-log';
 import type { ChangeLogCursor } from './fetch-change-log.types';
@@ -25,6 +25,7 @@ export class DatabaseChangeMonitor {
 
   private cursor?: ChangeLogCursor;
   private isPollingAvailable = false;
+  private pollingFailedSinceMs?: number;
 
   constructor(
     @Inject(DATABASE_CHANGE_MONITOR_POOL) private readonly changeMonitorDatabasePool: Knex,
@@ -53,6 +54,12 @@ export class DatabaseChangeMonitor {
         if (this.shutdownSignal.aborted) return;
 
         this.setIsPollingAvailable(false);
+        this.pollingFailedSinceMs ??= performance.now();
+
+        if (performance.now() - this.pollingFailedSinceMs >= POLLING_OUTAGE_DELAY_MS) {
+          this.listeners.onPollingOutage();
+        }
+
         logger.error({
           message: 'Database change polling failed',
           retryDelayMs: FAILED_FETCH_RETRY_DELAY_MS,
@@ -89,6 +96,7 @@ export class DatabaseChangeMonitor {
     }
 
     this.cursor = nextCursor;
+    this.pollingFailedSinceMs = undefined;
     this.setIsPollingAvailable(true);
   }
 

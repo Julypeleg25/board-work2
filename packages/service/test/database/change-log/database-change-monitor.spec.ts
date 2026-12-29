@@ -3,7 +3,10 @@ import type { Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DatabaseChangeMonitor } from '../../../src/database/change-log/database-change-monitor';
 import { FAILED_FETCH_RETRY_DELAY_MS } from '../../../src/common/fetch-retry.constants';
-import { POLL_INTERVAL_MS } from '../../../src/database/change-log/database-change-monitor.constants';
+import {
+  POLL_INTERVAL_MS,
+  POLLING_OUTAGE_DELAY_MS,
+} from '../../../src/database/change-log/database-change-monitor.constants';
 import type {
   ChangeLogCursor,
   ChangeLogFetchResult,
@@ -41,11 +44,14 @@ describe('DatabaseChangeMonitor', () => {
   const runPolls = async (pollOutcomes: (ChangeLogFetchResult | Error)[]) => {
     const shutdownController = new AbortController();
     const { databasePool } = createMockDatabasePool();
-    const listeners = { onDatabaseChanges: vi.fn(), onPollingAvailable: vi.fn() };
+    const listeners = { onDatabaseChanges: vi.fn(), onPollingAvailable: vi.fn(), onPollingOutage: vi.fn() };
     const monitor = new DatabaseChangeMonitor(databasePool, shutdownController.signal);
     const events: string[] = [];
     const availabilityAtResume: boolean[] = [];
     let pollIndex = 0;
+    let nowMs = 0;
+
+    vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
 
     listeners.onDatabaseChanges.mockImplementation(() => events.push('changes'));
     listeners.onPollingAvailable.mockImplementation(() => {
@@ -62,6 +68,7 @@ describe('DatabaseChangeMonitor', () => {
     delaysMs = mockDelay.delaysMs;
     mocks.delay = async (...delayArguments) => {
       await mockDelay.delay(...delayArguments);
+      nowMs += delayArguments[0];
       if (pollIndex >= pollOutcomes.length) shutdownController.abort();
     };
 
@@ -158,6 +165,24 @@ describe('DatabaseChangeMonitor', () => {
     expect(monitor.getIsChangePollingAvailable()).toBe(false);
   });
 
+  it('reports an outage only once polls have failed for the outage delay, then on every failed poll', async () => {
+    const failedPollsWithinDelay = POLLING_OUTAGE_DELAY_MS / FAILED_FETCH_RETRY_DELAY_MS;
+    const failPolls = (count: number) => Array.from({ length: count }, () => new Error('connection lost'));
+
+    const withinDelay = await runPolls([pollResult(), ...failPolls(failedPollsWithinDelay)]);
+    expect(withinDelay.listeners.onPollingOutage).not.toHaveBeenCalled();
+
+    const pastDelay = await runPolls([pollResult(), ...failPolls(failedPollsWithinDelay + 2)]);
+    expect(pastDelay.listeners.onPollingOutage).toHaveBeenCalledTimes(2);
+  });
+
+  it('measures the outage from the first failed poll after the last successful one', async () => {
+    const failPolls = (count: number) => Array.from({ length: count }, () => new Error('connection lost'));
+    const { listeners } = await runPolls([pollResult(), ...failPolls(8), pollResult(), ...failPolls(8)]);
+
+    expect(listeners.onPollingOutage).not.toHaveBeenCalled();
+  });
+
   it('reports the changes of the recovering poll before it resumes waiting fetches', async () => {
     const { events } = await runPolls([
       pollResult(),
@@ -178,7 +203,11 @@ describe('DatabaseChangeMonitor', () => {
     });
     const monitor = new DatabaseChangeMonitor(databasePool, shutdownController.signal);
 
-    await monitor.start({ onDatabaseChanges: vi.fn(), onPollingAvailable: vi.fn() });
+    await monitor.start({
+      onDatabaseChanges: vi.fn(),
+      onPollingAvailable: vi.fn(),
+      onPollingOutage: vi.fn(),
+    });
 
     expect(error).not.toHaveBeenCalled();
     expect(startTransaction).toHaveBeenCalledTimes(1);

@@ -3,15 +3,21 @@ import {
   webSocketConnectionClosedCountMetric,
   webSocketConnectionOpenedCountMetric,
 } from '../../common/metrics/metrics';
+import type { WebSocketConnections } from './web-socket-connections';
+import type { GraphQLWebSocketConnection } from './graphql-context.types';
 import { formatWebSocketResult } from './graphql-errors.utils';
 
-export const GRAPHQL_WEBSOCKET_OPTIONS: GraphQLWsSubscriptionsConfig = {
-  onConnect: () => {
+export const createGraphQLWebSocketOptions = (
+  webSocketConnections: WebSocketConnections,
+): GraphQLWsSubscriptionsConfig => ({
+  onConnect: ({ extra }) => {
+    webSocketConnections.add((extra as GraphQLWebSocketConnection).socket);
     webSocketConnectionOpenedCountMetric.inc();
   },
-  onClose: (_connection, closeCode) => {
+  onClose: ({ extra }, closeCode) => {
+    webSocketConnections.remove((extra as GraphQLWebSocketConnection).socket);
     webSocketConnectionClosedCountMetric.inc({ code: String(closeCode) });
   },
   onNext: (_connection, _operationId, _operation, _operationArguments, executionResult) =>
     formatWebSocketResult(executionResult),
-};
+});

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { WebSocketConnections } from '../api/graphql/web-socket-connections';
 import { BoardResolver } from '../api/graphql/resolvers/board.resolver';
 import { EagleEntityResolver } from '../api/graphql/resolvers/eagle-entity.resolver';
 import { EagleLookupResolver } from '../api/graphql/resolvers/eagle-lookup.resolver';
@@ -33,7 +34,9 @@ import { ShutdownModule } from './shutdown.module';
     EagleLookupResolver,
     EagleSearchResolver,
 
+    WebSocketConnections,
     EaglesLifecycle,
   ],
+  exports: [WebSocketConnections],
 })
 export class EaglesModule {}
