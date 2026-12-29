@@ -1921,3 +1921,39 @@ The other on/off filters already follow the rule, because their columns can neve
 
 Not covered by this answer: `isPrevented` has three states (blocked, not blocked, empty), not two, and every
 state requires the moose row to exist. See question 46, row l.
+
+## 47. Does the real client close the old subscription, and wait after the last click?
+
+Asked 2026-12-29. Who can answer: the team that owns the INT client, by reading the code that opens the board
+subscription.
+
+**Where:** `SharedQuery` in `packages/service/src/board/shared-queries/shared-query.ts`. The client side is in
+the actual repo.
+
+**What the service does:** a change of grouping, filter or sort is a different query. The service cancels the
+running fetch of the old query only when its last subscriber leaves. It never cancels a fetch because its
+result will be out of date, and it sends every result as soon as it is ready.
+
+**Why it matters:** the client takes a while to build the board from one result.
+
+- If the client leaves the old subscription open, the old query keeps running and keeps sending results. The
+  client builds boards nobody looks at, and the old fetches hold connections of the pool of 8.
+- If the client subscribes on every click, a user who clicks through five options gets up to five results
+  when the query is fast, and builds up to five boards.
+
+**The questions:**
+
+1. When the user changes grouping, a filter or the sort, does the client close the previous board
+   subscription before or when it opens the new one?
+2. Does the client wait a short time after the last click before it subscribes (for example 200 to 300 ms)?
+3. Does the client ignore a result that belongs to a subscription it has already closed?
+4. Roughly how long does the client take to build the board from one result?
+
+**If 1 is no:** the client must close it. Nothing in the service can replace that.
+
+**If 2 is no:** add the wait in the client. A wait in the service would delay every first result, also for a
+user who clicked once.
+
+**If the answer to 4 is longer than about 250 ms:** while data keeps changing, the service can send a board up
+to four times a second, faster than the client can build it. The fix on the service side is a minimum time
+between fetches of one query. Proposed on 2026-12-29 and not built.
