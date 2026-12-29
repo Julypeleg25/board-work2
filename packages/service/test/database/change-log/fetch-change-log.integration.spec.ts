@@ -68,5 +68,3 @@ describe('fetchChangeLog against the board change log', () => {
     expect(repeatedChanges).toEqual([]);
   });
 });
-
-describe('eagle sync queue stats query against the board sync queue', () => {});
