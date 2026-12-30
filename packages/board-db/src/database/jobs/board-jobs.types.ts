@@ -1,17 +1,22 @@
+export interface JobParameters {
+  readonly maxRows: number;
+  readonly [name: string]: number;
+}
+
 export interface BoardJob {
   readonly name: string;
   readonly statement: string;
-  readonly maxRows: number;
+  readonly parameters: JobParameters;
   readonly intervalMs: number;
-  readonly isQueueStateReported: boolean;
+  readonly isQueueStateRecorded: boolean;
 }
 
 export interface JobRunResult {
-  handled_rows: string | number;
+  handledRows: number;
 }
 
 export interface QueueState {
-  queued_rows: number;
-  failed_rows: number;
-  oldest_waiting_seconds: number | null;
+  queuedRows: number;
+  failedRows: number;
+  oldestWaitingSeconds: number | null;
 }

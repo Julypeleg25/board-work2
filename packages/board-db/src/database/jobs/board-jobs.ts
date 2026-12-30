@@ -17,8 +17,9 @@ import { BOARD_DB_CONFIG } from '../../config/config.tokens';
 import type { BoardDbConfig, Reality } from '../../config/board-db-config.types';
 import type { RealityDatabasePool } from '../database-pool.types';
 import { DATABASE_POOLS } from '../database.tokens';
-import { CHANGE_LOG_CLEANUP_JOB, QUEUE_STATE_STATEMENT, SYNC_QUEUE_DRAIN_JOB } from './board-jobs.constants';
+import { QUEUE_STATE_STATEMENT } from './board-jobs.constants';
 import type { BoardJob, JobRunResult, QueueState } from './board-jobs.types';
+import { createBoardJobs } from './create-board-jobs';
 
 @Injectable()
 export class BoardJobs implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -32,7 +33,7 @@ export class BoardJobs implements OnApplicationBootstrap, OnApplicationShutdown 
   ) {}
 
   onApplicationBootstrap(): void {
-    const jobs = [SYNC_QUEUE_DRAIN_JOB, CHANGE_LOG_CLEANUP_JOB];
+    const jobs = createBoardJobs(this.config);
 
     this.isRunning = true;
 
@@ -62,18 +63,15 @@ export class BoardJobs implements OnApplicationBootstrap, OnApplicationShutdown 
 
   private async runJob(reality: Reality, pool: Knex, job: BoardJob): Promise<void> {
     try {
-      let handledRows = job.maxRows;
+      let handledRows: number;
 
-      while (handledRows >= job.maxRows && this.isRunning) {
-        const result = await pool.raw<{ rows: JobRunResult[] }>(job.statement, {
-          maxRows: job.maxRows,
-          changeLogRetentionMs: this.config.changeLogRetentionMs,
-        });
+      do {
+        const result = await pool.raw<{ rows: JobRunResult[] }>(job.statement, job.parameters);
 
-        handledRows = Number(result.rows[0].handled_rows);
+        handledRows = result.rows[0].handledRows;
 
-        if (job.isQueueStateReported) await this.recordQueueState(reality, pool);
-      }
+        if (job.isQueueStateRecorded) await this.recordQueueState(reality, pool);
+      } while (handledRows >= job.parameters.maxRows && this.isRunning);
     } catch (error) {
       if (!this.isRunning) return;
 
@@ -93,8 +91,8 @@ export class BoardJobs implements OnApplicationBootstrap, OnApplicationShutdown 
     const result = await pool.raw<{ rows: QueueState[] }>(QUEUE_STATE_STATEMENT);
     const queueState = result.rows[0];
 
-    syncQueueRowsMetric.set({ reality }, queueState.queued_rows);
-    syncQueueFailedRowsMetric.set({ reality }, queueState.failed_rows);
-    syncQueueOldestWaitingSecondsMetric.set({ reality }, queueState.oldest_waiting_seconds ?? 0);
+    syncQueueRowsMetric.set({ reality }, queueState.queuedRows);
+    syncQueueFailedRowsMetric.set({ reality }, queueState.failedRows);
+    syncQueueOldestWaitingSecondsMetric.set({ reality }, queueState.oldestWaitingSeconds ?? 0);
   }
 }

@@ -117,9 +117,6 @@ Build it with `npm run build:board-db`, then run `npm run start:board-db`, which
 service brings every reality that has an address to the state `sql/migrations.json` describes, then stays up:
 it drains the sync queue and cleans the change log.
 
-`npm run knex:board-db -- migrate:list --env opr` runs Knex's own command line against one reality, to list
-the migrations or to apply or revert one by hand. See `docs/03-board-db.md` 4.4.
-
 | Variable | Meaning | Default |
 |---|---|---|
 | `HERD_BOARD_DB_PRIMARY_URL_OPR` | The primary database of the reality `opr`. | optional |

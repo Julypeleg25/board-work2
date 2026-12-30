@@ -3,6 +3,7 @@ import type { Client } from 'pg';
 import {
   ACQUIRE_TIMEOUT_MS,
   CLIENT_CONNECTION_CHECK_INTERVAL_MS,
+  CONNECT_TIMEOUT_MS,
   APPLICATION_NAME,
   IDLE_TRANSACTION_TIMEOUT_MS,
   MAX_CONNECTIONS,
@@ -34,7 +35,7 @@ export const createDatabasePool = (url: string): Knex =>
     connection: {
       connectionString: url,
       application_name: APPLICATION_NAME,
-      connectionTimeoutMillis: ACQUIRE_TIMEOUT_MS,
+      connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
       keepAlive: true,
       idle_in_transaction_session_timeout: IDLE_TRANSACTION_TIMEOUT_MS,
     },

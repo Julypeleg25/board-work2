@@ -16,7 +16,6 @@
     "build": "npm run build:service && npm run build:board-db && tsc -b packages/client && npm run check:query-metadata && npm run build -w @herd/web",
     "build:board-db": "tsc -b packages/board-db",
     "start:board-db": "node --env-file=.env.local packages/board-db/dist/main.js",
-    "knex:board-db": "node --env-file=.env.local node_modules/knex/bin/cli.js --knexfile packages/board-db/dist/knexfile.js",
     "build:service": "tsc -b packages/models packages/utils packages/service && node scripts/copy-assets.mjs",
     "typecheck": "tsc -b packages/models packages/utils packages/service packages/board-db packages/client --pretty && tsc -p packages/models/tsconfig.test.json --pretty && tsc -p packages/utils/tsconfig.test.json --pretty && tsc -p packages/service/tsconfig.test.json --pretty && tsc -p packages/sql-migrations/tsconfig.test.json --pretty && tsc -p packages/board-db/tsconfig.test.json --pretty && npm run check:query-metadata && npm run check:api-lists",
     "check:query-metadata": "node tools/sql/verify-board-query-metadata.mjs",

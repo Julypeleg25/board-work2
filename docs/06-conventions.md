@@ -87,7 +87,7 @@ is not part of `npx vitest run`.
 | Functions are constants holding arrow functions: `export const buildX = (...) => ...`. | No `function` declaration. |
 | Fixed sets of values are constant objects with `as const` and a type of the same name, not `enum`. | No `enum`. See `docs/05-packages.md` section 2.4. |
 | No `any`. | None. |
-| Named exports only. | One `export default`: `knexfile.ts` of the database service, the file Knex's command line reads. |
+| Named exports only. | No `export default`. |
 | `import type` for an import that is only a type. | Throughout. |
 | Fields of a type that are not reassigned are `readonly`; lists that are not changed are `readonly T[]`. | Throughout the `.types.ts` files. |
 | The compiler is strict, and also refuses an unused local, an unused parameter, a `switch` case that falls through, and an override without `override`. | `tsconfig.base.json`. |

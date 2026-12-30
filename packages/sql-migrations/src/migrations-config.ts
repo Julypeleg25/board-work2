@@ -29,5 +29,13 @@ export const parseMigrationsConfig = (json: string, migrationNames: readonly str
 export const loadMigrationsConfig = ({
   migrationsDirectory,
   migrationsConfigFile,
-}: SqlMigrationsLocation): MigrationConfig[] =>
-  parseMigrationsConfig(readFileSync(migrationsConfigFile, 'utf8'), listMigrationNames(migrationsDirectory));
+}: SqlMigrationsLocation): MigrationConfig[] => {
+  try {
+    return parseMigrationsConfig(
+      readFileSync(migrationsConfigFile, 'utf8'),
+      listMigrationNames(migrationsDirectory),
+    );
+  } catch (error) {
+    throw new Error(`${migrationsConfigFile}: ${(error as Error).message}`, { cause: error });
+  }
+};

@@ -128,8 +128,7 @@ not yet confirmed.
   `board_source_triggers` again, then `CALL board.rebuild()`.
 - **Missing:** whether that works when the triggers are already gone. Read as text, the `down.sql` of
   `1796256000010_board_source_triggers` drops each of the 57 triggers by name, without `IF EXISTS`. Also
-  missing: how it is done with the database service, through `sql/migrations.json` and two deploys, or
-  through Knex's command line while the service runs.
+  missing: how it is done with the database service, through `sql/migrations.json` and two deploys.
 - **How:** test, on a disposable database: drop and create a source table, try each way, then check the
   trigger count (`09-operations.md` section 4, step 2) and run a rebuild. Then ask the owner which way is the
   procedure.

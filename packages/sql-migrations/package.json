@@ -9,10 +9,13 @@
     "dist"
   ],
   "dependencies": {
-    "knex": "^3.1.0",
     "zod": "4.6.6"
   },
   "devDependencies": {
+    "knex": "^3.1.0",
     "pg": "^8.13.0"
+  },
+  "peerDependencies": {
+    "knex": "^3.1.0"
   }
 }

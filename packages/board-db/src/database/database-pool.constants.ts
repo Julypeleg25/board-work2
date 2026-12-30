@@ -8,4 +8,6 @@ export const APPLICATION_NAME = 'herd-board-db';
 
 export const MAX_CONNECTIONS = 2;
 
+export const CONNECT_TIMEOUT_MS = 10_000;
+
 export const ACQUIRE_TIMEOUT_MS = 10_000;

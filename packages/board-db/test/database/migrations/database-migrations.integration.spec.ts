@@ -1,11 +1,11 @@
-import { listMigrationNames, type MigrationConfig, type MigrationState } from '@herd/sql-migrations';
+import { loadMigrationsConfig, type MigrationConfig, type MigrationState } from '@herd/sql-migrations';
 import type { Knex } from 'knex';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DatabaseMigrations } from '../../../src/database/migrations/database-migrations';
 import { BOARD_MIGRATIONS_LOCATION } from '../../../src/database/migrations/database-migrations.constants';
 import { createTestPool, loadSeededSource } from '../../fixtures/source-database';
 
-const MIGRATIONS = listMigrationNames(BOARD_MIGRATIONS_LOCATION.migrationsDirectory);
+const MIGRATIONS = loadMigrationsConfig(BOARD_MIGRATIONS_LOCATION).map(({ name }) => name);
 
 const FINISH_BUILD = '1796256000013_board_finish_build';
 const INITIAL_BUILD = '1796256000012_board_initial_build';

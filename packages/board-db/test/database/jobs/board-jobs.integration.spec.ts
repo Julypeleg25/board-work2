@@ -4,12 +4,10 @@ import type { Knex } from 'knex';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { metricsRegistry } from '../../../src/common/metrics/metrics.registry';
 import { BoardJobs } from '../../../src/database/jobs/board-jobs';
-import { SYNC_QUEUE_DRAIN_JOB } from '../../../src/database/jobs/board-jobs.constants';
+import { SYNC_QUEUE_DRAIN_INTERVAL_MS } from '../../../src/database/jobs/board-jobs.constants';
 import { DatabaseMigrations } from '../../../src/database/migrations/database-migrations';
 import { BOARD_MIGRATIONS_LOCATION } from '../../../src/database/migrations/database-migrations.constants';
 import { createTestPool, loadSeededSource } from '../../fixtures/source-database';
-
-const DRAIN_INTERVAL_MS = SYNC_QUEUE_DRAIN_JOB.intervalMs;
 
 let pool: Knex;
 let boardJobs: BoardJobs;
@@ -83,7 +81,7 @@ describe('BoardJobs', () => {
     await queueEagle('101');
 
     await vi.waitFor(async () => expect(await countQueuedRows()).toBe(0), {
-      timeout: DRAIN_INTERVAL_MS * 3,
+      timeout: SYNC_QUEUE_DRAIN_INTERVAL_MS * 3,
     });
   });
 
@@ -133,7 +131,7 @@ describe('BoardJobs', () => {
 
     boardJobs.onApplicationShutdown();
     await queueEagle('101');
-    await delay(DRAIN_INTERVAL_MS * 2);
+    await delay(SYNC_QUEUE_DRAIN_INTERVAL_MS * 2);
 
     expect(await countQueuedRows()).toBe(1);
   });

@@ -64,12 +64,22 @@ describe('loadMigrationsConfig', () => {
     ]);
   });
 
-  it('fails when the configuration file does not list the migration folders', () => {
+  it('fails with the name of the configuration file when it does not list the migration folders', () => {
     expect(() =>
       loadMigrationsConfig({
         ...TEST_MIGRATIONS_LOCATION,
         migrationsDirectory: join(TEST_MIGRATIONS_LOCATION.migrationsDirectory, '1_first'),
       }),
-    ).toThrow('it must list every migration once, in order');
+    ).toThrow(
+      `${TEST_MIGRATIONS_LOCATION.migrationsConfigFile}: Invalid migrations configuration: it must list every migration once, in order`,
+    );
+  });
+
+  it('fails with the name of the configuration file when it is not JSON', () => {
+    const migrationsConfigFile = join(TEST_MIGRATIONS_LOCATION.migrationsDirectory, '1_first', 'up.sql');
+
+    expect(() => loadMigrationsConfig({ ...TEST_MIGRATIONS_LOCATION, migrationsConfigFile })).toThrow(
+      `${migrationsConfigFile}: `,
+    );
   });
 });

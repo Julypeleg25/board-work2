@@ -148,24 +148,16 @@ Three things to know:
   second one fails its start and changes nothing, and its restart finds the work done. This was read from
   Knex's code and not tested.
 
-### 4.4 Commands by hand
+### 4.4 Looking at the state, and failures
 
-`src/knexfile.ts` is a file for Knex's own command line. It has one environment for each reality, with the
-same migration source and history table as the service, and it reads the same variables. `--env` names the
-reality.
+There is no command to apply or revert one migration by hand. The only way to change the state of a
+migration is `sql/migrations.json` and a start of the service, so the file and the database cannot disagree.
 
-```bash
-npm run knex:board-db -- migrate:list --env opr
-npm run knex:board-db -- migrate:down 1796256000013_board_finish_build --env opr
-npm run knex:board-db -- migrate:up 1796256000013_board_finish_build --env opr
+To see what is applied in a reality, ask its primary database:
+
+```sql
+SELECT name, migration_time FROM public.board_db_migrations ORDER BY id;
 ```
-
-- Each command runs one migration in its own transaction.
-- A reality whose address is not set fails with the name of the missing variable.
-- **The file is the lasting state; a command is for now.** A migration reverted by hand is applied again at the
-  next start while `sql/migrations.json` still says `up`.
-- The service keeps running during a command. Reverting a migration the jobs need makes them log and count
-  errors until it is applied again.
 
 **A failed migration** is reported as `Migration <name> failed (<up.sql or down.sql>): <the database error>`,
 with the reality in front. Knex's own message, which holds the whole SQL file, is kept only as the cause.
@@ -182,13 +174,14 @@ installed the same way. It has no NestJS, no realities and no knowledge of the B
 | `historyTable` | `board_db_migrations` |
 | `historySchema` | `public` |
 
-It exports three functions:
+It exports two functions:
 
 | Function | What it does |
 |---|---|
 | `loadMigrationsConfig(location)` | Reads the configuration file and fails when it does not list every migration folder once, in order (4.2). |
 | `setMigrationStates(database, location, migrationsConfig)` | Puts every migration in the state the configuration gives it: does the three steps of 4.3 in one transaction and returns the names it reverted and applied. |
-| `createKnexMigratorConfig(location)` | Returns the Knex migrator configuration: the migration source that reads `up.sql` and `down.sql`, and the history table. `setMigrationStates` uses it itself; the only other user is `src/knexfile.ts`, for Knex's command line. |
+
+How to use the package in another service is in its own `README.md`.
 
 The package has its own tests, with two small migrations of its own (`packages/sql-migrations/test`). The
 tests of this service cover the Board's SQL: its `up.sql` and `down.sql` files and the built board.
@@ -289,7 +282,6 @@ An invalid value fails the start with the name of the variable.
 | `src/database/jobs` | `BoardJobs`: the two jobs, their runs for each reality, their errors and their metrics. |
 | `src/api/http` | The health paths and the metrics path. |
 | `src/common` | The metrics and `getErrorInfo`. |
-| `src/knexfile.ts` | The file for Knex's command line. |
 | `sql` | The migrations and `migrations.json`. |
 
 ## 10. What the design costs
@@ -310,14 +302,15 @@ An invalid value fails the start with the name of the variable.
 
 ## 11. Changing this code
 
-- **A new job:** add a `BoardJob` and put it in the list in `BoardJobs.onApplicationBootstrap`. Its
-  statement names `:maxRows` and returns a column named `handled_rows`. A third job
+- **A new job:** add a `BoardJob` to the list that `createBoardJobs` returns (`create-board-jobs.ts`). Its
+  statement names `:maxRows`, with the value in the job's `parameters`, and returns a column named
+  `"handledRows"`. A third job
   makes three runs for each reality against two connections (`MAX_CONNECTIONS`), so a run can then wait for a
   connection.
 - **A new reality:** add it to `REALITIES`, add its variable to `boardDbEnvironmentSchema`, and add it to
   `urlByReality` in `loadBoardDbConfig`.
 - **A new migration:** render it from the board kit into `sql/migrations/` and add its line to
   `sql/migrations.json` (4.2).
-- **A new setting of a job:** follow `changeLogRetentionMs`, from the variable to the named parameter in
-  the statement of `CHANGE_LOG_CLEANUP_JOB`. `BoardJobs.runJob` gives every statement the same named values;
-  a statement uses the ones it names.
+- **A new setting of a job:** follow `changeLogRetentionMs`, from the variable to the `parameters` of the
+  change-log cleanup in `createBoardJobs`, and to the named parameter in its statement. Each job is given
+  only its own parameters.
