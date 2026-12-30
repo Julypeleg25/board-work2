@@ -52,6 +52,12 @@ export class SharedQueryRegistry {
     this.queryChangeNotifier.notifyImpactedQueries(changes);
   }
 
+  invalidateAllQueries(): void {
+    for (const queries of Object.values(this.queriesByKind)) {
+      for (const query of queries.values()) query.invalidate();
+    }
+  }
+
   resumePendingFetches(): void {
     for (const queries of Object.values(this.queriesByKind)) {
       for (const query of queries.values()) query.fetchIfRequired();

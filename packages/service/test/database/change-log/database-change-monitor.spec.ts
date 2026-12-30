@@ -90,7 +90,7 @@ describe('DatabaseChangeMonitor', () => {
     expect(monitor.getIsChangePollingAvailable()).toBe(false);
   });
 
-  it('becomes available after the first poll and lets waiting fetches start, without reporting changes', async () => {
+  it('becomes available after the first poll and lets waiting fetches start', async () => {
     const { listeners, availabilityAtResume } = await runPolls([pollResult()]);
 
     expect(availabilityAtResume).toEqual([true]);
@@ -165,7 +165,7 @@ describe('DatabaseChangeMonitor', () => {
     expect(monitor.getIsChangePollingAvailable()).toBe(false);
   });
 
-  it('reports an outage only once polls have failed for the outage delay, then on every failed poll', async () => {
+  it('reports an outage once the last successful poll is older than the outage delay, then on every failed poll', async () => {
     const failedPollsWithinDelay = POLLING_OUTAGE_DELAY_MS / FAILED_FETCH_RETRY_DELAY_MS;
     const failPolls = (count: number) => Array.from({ length: count }, () => new Error('connection lost'));
 
@@ -176,7 +176,19 @@ describe('DatabaseChangeMonitor', () => {
     expect(pastDelay.listeners.onPollingOutage).toHaveBeenCalledTimes(2);
   });
 
-  it('measures the outage from the first failed poll after the last successful one', async () => {
+  it('starts from the current end of the change log after an outage, not from where it stopped', async () => {
+    const failPolls = (count: number) => Array.from({ length: count }, () => new Error('connection lost'));
+    const outagePollCount = POLLING_OUTAGE_DELAY_MS / FAILED_FETCH_RETRY_DELAY_MS + 1;
+
+    await runPolls([pollResult(), ...failPolls(3), pollResult()]);
+    expect(mocks.fetchChangeLog.mock.calls.at(-1)?.[1]).toEqual(cursor('10'));
+    mocks.fetchChangeLog.mockClear();
+
+    await runPolls([pollResult(), ...failPolls(outagePollCount), pollResult()]);
+    expect(mocks.fetchChangeLog.mock.calls.at(-1)?.[1]).toBeUndefined();
+  });
+
+  it('measures the outage from the last successful poll', async () => {
     const failPolls = (count: number) => Array.from({ length: count }, () => new Error('connection lost'));
     const { listeners } = await runPolls([pollResult(), ...failPolls(8), pollResult(), ...failPolls(8)]);
 

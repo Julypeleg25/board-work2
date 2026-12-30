@@ -259,6 +259,15 @@ describe('EntityVersionSubscriptions', () => {
 
       expect(fetches).toEqual([['101', '102']]);
     });
+
+    it('rechecks every watched entity when asked to, as after a polling outage', async () => {
+      const { subscriptions, fetches } = await watch({ '101': 'v1', '102': 'v1' }, ['101', '102']);
+
+      subscriptions.requestAllEntityVersions();
+      await flushPromises();
+
+      expect(fetches).toEqual([['101', '102']]);
+    });
   });
 
   describe('several sockets', () => {

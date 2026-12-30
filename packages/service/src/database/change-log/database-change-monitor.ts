@@ -25,7 +25,7 @@ export class DatabaseChangeMonitor {
 
   private cursor?: ChangeLogCursor;
   private isPollingAvailable = false;
-  private pollingFailedSinceMs?: number;
+  private lastPollSucceededAtMs = 0;
 
   constructor(
     @Inject(DATABASE_CHANGE_MONITOR_POOL) private readonly changeMonitorDatabasePool: Knex,
@@ -34,6 +34,7 @@ export class DatabaseChangeMonitor {
 
   start(listeners: DatabaseChangeMonitorListeners): Promise<void> {
     this.listeners = listeners;
+    this.lastPollSucceededAtMs = performance.now();
 
     return this.runPollingLoop();
   }
@@ -54,9 +55,9 @@ export class DatabaseChangeMonitor {
         if (this.shutdownSignal.aborted) return;
 
         this.setIsPollingAvailable(false);
-        this.pollingFailedSinceMs ??= performance.now();
 
-        if (performance.now() - this.pollingFailedSinceMs >= POLLING_OUTAGE_DELAY_MS) {
+        if (performance.now() - this.lastPollSucceededAtMs >= POLLING_OUTAGE_DELAY_MS) {
+          this.cursor = undefined;
           this.listeners.onPollingOutage();
         }
 
@@ -96,7 +97,7 @@ export class DatabaseChangeMonitor {
     }
 
     this.cursor = nextCursor;
-    this.pollingFailedSinceMs = undefined;
+    this.lastPollSucceededAtMs = performance.now();
     this.setIsPollingAvailable(true);
   }
 

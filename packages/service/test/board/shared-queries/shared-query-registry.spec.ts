@@ -227,7 +227,7 @@ describe('SharedQueryRegistry', () => {
     });
   });
 
-  describe('availability and shutdown', () => {
+  describe('availability', () => {
     it('holds fetches while change polling is unavailable and runs them when resumed', async () => {
       const { registry, boardQueryFetcher, state } = createRegistry();
       state.isChangePollingAvailable = false;
@@ -243,6 +243,25 @@ describe('SharedQueryRegistry', () => {
 
       expect(boardQueryFetcher.fetchBoardCount).toHaveBeenCalledTimes(1);
       expect(boardQueryFetcher.fetchFilterOptions).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches every open query again once all were invalidated, as after a polling outage', async () => {
+      const { registry, boardQueryFetcher, state } = createRegistry();
+      registry.subscribeToBoardCount(createCountQuery(), vi.fn());
+      registry.subscribeToFilterOptions(createCountQuery(), vi.fn());
+      await flushPromises();
+
+      state.isChangePollingAvailable = false;
+      registry.invalidateAllQueries();
+      await flushPromises();
+      expect(boardQueryFetcher.fetchBoardCount).toHaveBeenCalledTimes(1);
+
+      state.isChangePollingAvailable = true;
+      registry.resumePendingFetches();
+      await flushPromises();
+
+      expect(boardQueryFetcher.fetchBoardCount).toHaveBeenCalledTimes(2);
+      expect(boardQueryFetcher.fetchFilterOptions).toHaveBeenCalledTimes(2);
     });
   });
 });

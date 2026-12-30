@@ -53,6 +53,8 @@ export class EaglesLifecycle implements OnApplicationBootstrap, OnModuleDestroy,
       },
       onPollingOutage: () => {
         this.webSocketConnections.closeAll('Database change polling is not available');
+        this.sharedQueryRegistry.invalidateAllQueries();
+        this.entityVersionSubscriptions.requestAllEntityVersions();
       },
     });
   }

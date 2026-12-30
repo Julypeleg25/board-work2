@@ -101,7 +101,7 @@ export class EntityVersionSubscriptions {
       if (!hasQueryImpact(change, QUERY_IMPACT.ENTITY_DATA)) continue;
 
       if (change.kind === CHANGE_KIND.SOURCE_ROW && change.changeKeys.includes(ALL_ENTITIES_KEY)) {
-        this.versionFetcher.requestEntityVersions(this.subscribersByEntityId.keys());
+        this.requestAllEntityVersions();
 
         return;
       }
@@ -112,6 +112,10 @@ export class EntityVersionSubscriptions {
     }
 
     this.versionFetcher.requestEntityVersions(changedEntityIds);
+  }
+
+  requestAllEntityVersions(): void {
+    this.versionFetcher.requestEntityVersions(this.subscribersByEntityId.keys());
   }
 
   resumePendingFetches(): void {

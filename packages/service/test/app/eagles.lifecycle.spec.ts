@@ -29,10 +29,12 @@ const createLifecycle = () => {
   };
   const sharedQueryRegistry = {
     onDatabaseChanges: vi.fn(),
+    invalidateAllQueries: vi.fn(),
     resumePendingFetches: vi.fn(),
   };
   const entityVersionSubscriptions = {
     onDatabaseChanges: vi.fn(),
+    requestAllEntityVersions: vi.fn(),
     resumePendingFetches: vi.fn(),
     stop: vi.fn(() => stopped.entitySubscriptions.promise),
   };
@@ -86,7 +88,13 @@ describe('EaglesLifecycle', () => {
   });
 
   it('closes the open sockets on a polling outage, so clients reconnect to a ready instance', () => {
-    const { lifecycle, databaseChangeMonitor, webSocketConnections } = createLifecycle();
+    const {
+      lifecycle,
+      databaseChangeMonitor,
+      webSocketConnections,
+      sharedQueryRegistry,
+      entityVersionSubscriptions,
+    } = createLifecycle();
     lifecycle.onApplicationBootstrap();
 
     databaseChangeMonitor.start.mock.calls[0][0].onPollingOutage();
@@ -94,6 +102,8 @@ describe('EaglesLifecycle', () => {
     expect(webSocketConnections.closeAll).toHaveBeenCalledExactlyOnceWith(
       'Database change polling is not available',
     );
+    expect(sharedQueryRegistry.invalidateAllQueries).toHaveBeenCalledTimes(1);
+    expect(entityVersionSubscriptions.requestAllEntityVersions).toHaveBeenCalledTimes(1);
   });
 
   it('signals shutdown to the whole service as soon as the modules are being destroyed', () => {
