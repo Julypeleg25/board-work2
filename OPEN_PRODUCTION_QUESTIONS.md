@@ -1957,3 +1957,205 @@ user who clicked once.
 **If the answer to 4 is longer than about 250 ms:** while data keeps changing, the service can send a board up
 to four times a second, faster than the client can build it. The fix on the service side is a minimum time
 between fetches of one query. Proposed on 2026-12-29 and not built.
+
+Added 2026-12-30, one more question for the same team:
+
+5. How many times does the client try to reconnect after its socket closes, and does it ever stop? Since
+   2026-12-29 the service closes every client socket with code 1013 ("try again later") when change polling
+   has failed for 10 seconds. The graphql-ws client library reconnects on that code, but by default it gives
+   up after 5 attempts in a row. A client on that default stays disconnected for good after an outage longer
+   than a few attempts, until the user reloads the page. **If it stops:** set `retryAttempts` in the client
+   so that it keeps trying.
+
+## 48. Grouped by wolf or hawk: which wolves name the group?
+
+Asked 2026-12-30. Who can answer: someone who knows the original board, or who can read the original
+server's grouping query.
+
+**Where:** `buildGroupKeySql` in `packages/service/src/board/sql/board-grouping.sql.ts`.
+
+**What the service does:** the name of a wolf group depends on how the eagles were selected.
+
+- The selection holds no `wolfIds`: the group is named after all the wolves of the eagle. An eagle with
+  wolves A and B is in the group "A, B".
+- The selection holds `wolfIds`: the group is named after the selected wolves only. With wolf A selected,
+  the same eagle is in the group "A". An eagle that came in through a fox and has none of the selected
+  wolves is in the group of no value.
+
+The same holds for hawks with `hawkIds`. Question 46 row i records the same behaviour for boars.
+
+**Example:** eagle 102 has the wolves "Pack A" and "Pack B".
+
+| Selection | Group of eagle 102 |
+|---|---|
+| by fox only | "Pack A, Pack B" |
+| by wolf "Pack A" | "Pack A" |
+| by fox, and by wolf "Pack C" | no value |
+
+The first row was run on the test data. The other two are read from the code.
+
+**The questions:**
+
+1. In the original board, grouped by wolf: is an eagle with two wolves shown in one group named after both,
+   or once under each wolf?
+2. When the user selected specific wolves, does the original name the group after the selected wolves only,
+   or after all the wolves of the eagle?
+3. Where does the original put an eagle that has wolves, but none of the selected ones?
+4. Are the answers the same for hawks?
+
+**How to find out:** in the original board, select by one wolf, group by wolf, and look at an eagle that has
+two wolves. Then select the same eagle by its fox and compare.
+
+**If the original always names the group after all wolves:** drop the selected-wolves branch for wolf and
+hawk. The group label then comes from the row itself, and the two label queries go away.
+
+**If the original shows the eagle once under each wolf:** that is a different grouping (one eagle in several
+groups) and needs its own design.
+
+Answered (owner, 2026-12-30), from the original:
+
+1. An eagle with two wolves appears once, in a combined group such as "Wolf A, Wolf B".
+2. With specific wolves selected, the group label holds only the selected wolves linked to that eagle. An
+   eagle with A and B, with only A selected, is labelled "Wolf A".
+3. An eagle with none of its wolves selected: if the wolf selection is the only selection that could admit
+   it, it is not on the board. If another selection admits it, it is in the group of no value.
+4. Hawks follow the same three rules.
+
+This is what the service does. Nothing to change. The same point for boars, question 46 row i, is not
+answered by this.
+
+## 49. Is an empty text the same as no value, in groups and in filter options?
+
+Asked 2026-12-30. Who can answer: anyone who can run a read-only query on the source data, and someone who
+knows the original board.
+
+**Where:** `buildGroupKeySql` in `board-grouping.sql.ts` and `filter-options.sql.ts` in
+`packages/service/src/board/sql/`.
+
+**What the service does:** a text column can hold a value, an empty text (`''`) or nothing (NULL). The service
+treats the empty text in three different ways:
+
+| Place | Empty text is |
+|---|---|
+| Groups by wolf, hawk, hornet, elephant and boar | the same as no value: one group |
+| Groups by tangle, tangle reason, clan, fang, tether status, fox name and the other plain text columns | its own group, next to the group of no value: two blank-looking groups |
+| Filter options for tangle and tangle reason | left out of the list |
+| Filter options for fang | listed, as a blank entry |
+
+The test data has this case: eagle 101 has an empty tangle reason, so grouping by tangle reason gives a group
+with the key `''`.
+
+**The questions:**
+
+1. Does the source hold empty texts in these columns? The counts below answer it.
+2. In the original board, is an eagle with an empty text shown in the group of no value, or in a group of its
+   own?
+3. Does the original list an empty entry in the filter options?
+
+**How to find out,** on any reality's database:
+
+```sql
+SELECT count(*) FILTER (WHERE tangle = '')           AS empty_tangle,
+       count(*) FILTER (WHERE "tangleReason" = '')   AS empty_tangle_reason,
+       count(*) FILTER (WHERE clan = '')             AS empty_clan,
+       count(*) FILTER (WHERE fang = '')             AS empty_fang
+  FROM herd.eagle;
+```
+
+**If all counts are 0:** nothing to change; the case does not happen.
+
+**If empty texts exist and the original shows them as no value:** wrap the plain text group column in
+`NULLIF(column, '')`, one line, and leave the empty fang out of the filter options, one condition.
+
+## 50. Where do eagles with no value go when the board is sorted?
+
+Asked 2026-12-30. Who can answer: someone who knows the original board.
+
+**Where:** `buildEagleSortSql` in `packages/service/src/board/sql/board-grouping.sql.ts`.
+
+**What the service does:**
+
+- Eagles with no value in the sort column are last, both ascending and descending. Sorted by latest event,
+  an eagle with no event is at the bottom in both directions.
+- Eagles with the same value are ordered by eagle id, ascending always, also when the sort is descending.
+- Question 46 row g covers the order of groups. This question is about the order of eagles.
+
+**The questions:**
+
+1. In the original, sorted descending, are eagles with no value at the top or at the bottom?
+2. In the original, how are eagles with the same sort value ordered among themselves?
+
+**If the original puts them first on descending:** remove `NULLS LAST` for the descending direction. One
+line.
+
+## 51. What exactly do the list filters, the date range and the polygons match?
+
+Asked 2026-12-30. Who can answer: the team that owns the INT client for the polygon format, and someone who
+can read the original server's filter query for the rest.
+
+**Where:** `buildFilterConditions` and `polygonCoordinatesToWkt` in
+`packages/service/src/board/sql/board-filters.sql.ts`.
+
+**What the service does:**
+
+- `hornet`, `wolfFilter` and `hawkFilter`: an eagle matches when it has at least one of the given values.
+  It does not need to have all of them.
+- `latestEventAt` as a from-to range: both ends are included. An event exactly on the boundary belongs to
+  two ranges that touch.
+- `polygons`:
+  - Several polygons: an eagle matches when its moose is inside any of them.
+  - Each corner is written as `x y`, and the database reads that as longitude then latitude. So `x` must be
+    the longitude.
+  - The service closes the polygon itself, by repeating the first corner at the end. A client that already
+    sends a closed polygon gets that corner twice.
+  - The corners are reordered by `serialNumber` only when the first corner has one. A corner without a
+    number counts as 0.
+  - An eagle whose moose has no location never matches.
+
+**The questions:**
+
+1. For `hornet`, `wolfFilter` and `hawkFilter` with several values: does the original show eagles that have
+   any of them, or only eagles that have all of them?
+2. Does the original include both ends of the date range?
+3. Which of `x` and `y` does the real client send as the longitude?
+4. Does the real client send the polygon already closed (first corner repeated at the end)?
+5. Does the real client send `serialNumber` on every corner, on none, or on some? Are the corners already in
+   drawing order?
+6. Can a user draw a polygon that crosses itself, and what does the original do with it?
+
+**Why it matters:** swapped axes or a different corner order give a wrong or empty board with no error.
+
+**If the client always sends `serialNumber`:** sort by it always. **If the corners are always in order:**
+remove the field and the sort, about 4 lines and one schema field.
+
+## 52. Watching entities and planning names: what do "no version" and "unknown eagle" mean?
+
+Asked 2026-12-30. Who can answer: the team that owns the INT client.
+
+**Where:** `updateSubscribedEntities` in
+`packages/service/src/eagles/entities/entity-version-subscriptions.ts`, `fetchEagleVersions` in
+`eagle-entity.queries.ts`, and `eagle-planning-names.queries.ts` in `packages/service/src/eagles/lookup/`.
+
+**What the service does:**
+
+- When the client starts to watch an entity it may give the version it already has. The service sends a
+  version only when it differs from the given one.
+  - Version left out: the service sends the current version, or `null` when the entity does not exist.
+  - Version given as `null`: the service takes it as "the client knows the entity does not exist". For an
+    entity that does not exist it then sends nothing.
+- The version is a hash of the whole entity as the service builds it. It is not a number from the database.
+  Two releases of the service that build the entity differently give different versions for the same data.
+- `eaglePlanningNames` for an eagle id that does not exist returns three empty lists, the same answer as for
+  an eagle with no wolf, hawk or campaign.
+
+**The questions:**
+
+1. When the client has no version yet, does it leave `version` out or send `null`?
+2. After the client hears that a version changed and fetches the entity, does it send the watch request again
+   with the new version? If it does, and two releases run side by side during a rollout, the client can loop:
+   watch, changed, fetch, watch. Question 29 asks whether the fetch can reach another pod than the socket.
+3. Does the client need to tell "this eagle does not exist" from "this eagle has no planning names"?
+
+**If the client sends `null` for "no version":** treat `null` like a missing version. One line.
+
+**If 3 is yes:** return an error, or nothing, for an unknown eagle. A few lines in the query.
