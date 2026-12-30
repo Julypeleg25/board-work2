@@ -1,19 +1,14 @@
 ---
 name: change-board-sql
-description: Change anything the Board installs in the database (a function, procedure, trigger function, trigger, view, index, grant or table of the `board` schema) by adding a new forward-only migration file. Use when asked to fix, change, add or remove board SQL. Not for adding a flat-row column, which has its own steps.
+description: Change anything the Board installs in the database (a function, procedure, trigger function, trigger, index, grant or table of the `board` schema) by changing its template in the board kit and rendering the migrations again. Use when asked to fix, change, add or remove board SQL. Not for adding a flat-row column, which has its own skill.
 ---
 
 # Change board SQL
 
-> **STOP: this skill is out of date. Do not follow it.** It describes migrations as numbered `.sql` files that
-> are never edited, with a new file for every change. The migrations are now folders with an `up.sql` and a
-> `down.sql`, rendered from the board kit and listed in `packages/board-db/sql/migrations.json`
-> (`docs/03-board-db.md` section 4). The steps below and the scripts of `change-board-sql` do not fit them.
-> Ask the owner how to make the change; do not work it out from this text.
-
-Everything the Board installs in the database is a numbered SQL file in
-`packages/board-db/sql/migrations`. The files are applied in name order, each once, and **never edited after
-they are merged**. A change is always a new file.
+Everything the Board installs in the database is written once, as a template, in the board kit
+(`migrations-opencode/board-kit/templates/<migration>/up.sql` and `down.sql`). The kit renders the templates
+into the folders of `packages/board-db/sql/migrations`, and the database service applies those folders at
+start. A change is made in the template and rendered. A rendered folder is never edited.
 
 Background, if you need it: `docs/02-board-database.md`, and `docs/03-board-db.md` section 4.
 
@@ -21,155 +16,191 @@ Background, if you need it: `docs/02-board-database.md`, and `docs/03-board-db.m
 
 - **Do not guess.** If something below is not known from the request or the code, STOP and ask the person who
   asked. The stop points are marked **STOP**.
-- **Never edit, rename or delete an existing migration file.** Not to fix a typo, not to reformat.
+- **Never edit a file under `packages/board-db/sql/migrations`.** It is output. The next render overwrites it.
 - **Change only what was asked.** No clean-ups of nearby SQL.
+- **The names in this repository are correct.** If a table or column name in the request differs from the
+  names file, report it. Do not rename anything.
 - Report every step you did and every one you could not do. Nothing silent.
 
-## Step 0. Stop here if the change is one of these
+## Step 0. Stop here if one of these is true
 
-- **A new column of `board.eagle_row`.** Use the skill `add-flat-row-column` instead. It has the six places
-  that must agree.
-- **Creating `board.eagle_row` again, or changing its columns without the word `COLUMN`**
-  (`ALTER TABLE ... ADD <name>`). **STOP.** `tools/sql/verify-board-query-metadata.mjs`, which is part of
-  `npm run typecheck`, reads the table from its one `CREATE TABLE` and from later `ADD COLUMN`,
-  `DROP COLUMN` and `RENAME COLUMN` statements only.
-- **Putting triggers back after the source tables were replaced.** **STOP.** That operation is not designed
-  yet.
-- **A change whose migration would rebuild the flat table on a live database.** **STOP** and ask: it locks
-  source writes for the whole build (`docs/decisions/002-...`).
+- **You do not know whether a database outside the tests has applied the migrations.** **STOP** and ask the
+  owner. This skill is for the time before the first one has.
+- **A database outside the tests has applied them.** **STOP.** The service applies a migration once for each
+  database, by its name. A changed template then changes nothing in that database, and nothing reports it.
+  The change needs a new migration (a new template folder, its name added to `MIGRATIONS` in `render.mjs`,
+  and a new line in `packages/board-db/sql/migrations.json`). The steps for that are not written yet, and
+  the owner decides them.
+- **The change is a new column of `board.eagle_row`.** Use the skill `add-flat-row-column`.
+- **The change puts triggers or indexes back after the source tables were replaced.** **STOP.** That
+  operation is not designed yet (`OPEN_PRODUCTION_QUESTIONS.md`, question 54).
+- **You were not told which names file this repository renders with.** **STOP** and ask. In this repository it
+  is `names.herd.json`.
 
-## Step 1. Find the definition that is in force
+## Step 1. Find the template
 
-For a function, procedure or view, run from the repository root:
+Search the kit's templates for the object's name:
 
 ```
-node .opencode/skills/change-board-sql/scripts/show-current-definition.mjs board.<name>
+git grep -n "board.<name>" -- migrations-opencode/board-kit/templates
 ```
 
-It prints the statement from the last migration that defines the object, and which migrations defined it
-before. This is your starting text. Do not start from an older file, and do not write the function from
-memory.
+Each object is created in exactly one template. That template is your starting text. Do not write a function
+from memory.
 
-## Step 2. Create the new file
-
-- **Name:** the next number, four digits, then lower-case words with dashes that say what the file does, then
-  `.sql`. After `0007-board-source-index.sql` comes `0008-<words>.sql`. The name must sort after every
-  existing file.
-- **First line:** the comment the other files have, with this file's name in it.
-- **Then a comment that says what the file changes and why,** in one to three lines. The SQL files carry such
-  comments; a later reader has only this file to learn why the definition changed.
-- **If the file touches a source table** (creates a trigger or an index on one, or locks one): begin with
-  `SET LOCAL lock_timeout = '30s';`. On a busy table the migration then fails after 30 seconds and the pod's
-  restart retries it, instead of waiting without end behind writers.
-
-One file holds one change. All pending files of a run are applied in one transaction, so do not write
-`BEGIN`, `COMMIT`, or `CREATE INDEX CONCURRENTLY`.
-
-## Step 3. Write the change
-
-### A function, procedure or view
-
-Paste the whole statement from step 1 and change it. The file must hold the **complete**
-`CREATE OR REPLACE` statement. The definition in force is the one in the last file that defines it.
-
-- **You changed the argument list** (added, removed, retyped or reordered an argument): add, before the
-  `CREATE`, a `DROP FUNCTION board.<name>(<old argument types>);` (or `DROP PROCEDURE`). Without it the old
-  one stays and both exist.
-- **You changed the return type:** the same `DROP` is required, or the `CREATE OR REPLACE` fails.
-- **A view whose columns changed** other than by adding columns at the end: `DROP VIEW` first.
-
-Then look for callers. Search `packages/board-db/src`, `packages/service/src`, both packages' `test`
-folders, `scripts`, `tools`, `db`, `docs` and the other migrations for the object's name. The integration
-tests call board functions by name and signature, and nothing but running them shows a stale call. These read board SQL by name or signature today:
-
-| Reader | What it expects |
+| Migration | What it holds |
 |---|---|
-| `packages/board-db/src/maintenance/maintenance.constants.ts` | `board.sync_queued_eagles(?)` and `board.delete_expired_change_log_rows(?)`, each returning one value named `handled_rows` |
-| `packages/board-db/src/verify/verify.constants.ts` (`BOARD_CATALOG_SQL`) | The exact signatures `board.sync_eagle_rows(text[])`, `board.sync_queued_eagles(integer)`, `board.delete_expired_change_log_rows(integer, interval)`, and the three tables |
-| `packages/service/src/database/change-log/change-log.queries.ts` | The columns of `board.change_log` |
-| `packages/service/src/database/change-log/change-event.constants.ts` | The values of `kind` and the bits of `impact` in `board.change_log` |
+| `board_schema` | The schema |
+| `board_tables` | `board.eagle_row`, `board.change_log`, `board.eagle_sync_queue`, and the comments on their columns |
+| `board_indexes` | The indexes of the change log and the sync queue |
+| `board_source_indexes` | `board.required_source_indexes()` and the indexes on the source tables |
+| `board_row_sync` | `board.selection_keys`, `board.changed_fields`, `board.write_eagle_rows`, `board.sync_eagle_rows` |
+| `board_sync_queue` | `board.sync_or_queue_eagles`, `board.sync_queued_eagles` and the functions they call |
+| `board_source_lookups` | The functions that find the eagles of a changed source row |
+| `board_entity_trigger_functions`, `board_membership_trigger_functions`, `board_notification_trigger_functions` | The trigger functions |
+| `board_source_triggers` | `board.expected_source_triggers()` and the triggers |
+| `board_maintenance` | `board.rebuild`, `board.delete_expired_change_log_rows` |
+| `board_initial_build` | The first fill of `board.eagle_row` |
+| `board_finish_build` | The indexes of `board.eagle_row` |
 
-Change every caller in the same piece of work. **STOP** if a caller is outside this repository.
+## Step 2. Know how a template names source tables and columns
+
+A template never holds the real name of a source table or column. It holds a placeholder, and the render
+puts in the name from the names file.
+
+| Written in the template | Becomes |
+|---|---|
+| `{{eagle}}`, `{{eagle@schema}}`, `{{eagle.clan}}` | The bare name of the table, its schema, the column |
+| `{{i:eagle}}`, `{{i:eagle.clan}}` | The same name as an identifier, in double quotes when it needs them |
+| `"{{eagle.featherCode}}"` | The column name inside the quotes the template wrote |
+| `--#if mooseEssence` … `--#else` … `--#end` | The part that is kept only when that table exists |
+
+Names of the Board itself (`board.eagle_row`, `fox_id`, `board.on_fox_change`) are written as they are.
+
+**A source column or table the kit does not know yet** needs three additions, or the render stops with
+`unknown placeholder`:
+
+1. `SOURCE_COLUMNS` in `migrations-opencode/board-kit/render.mjs`: the key and its type family.
+2. Every names file of the kit (`names.herd.json`, `names.json`): the key and the actual name. **STOP** and
+   ask if you do not know the actual name. Do not derive it from the key.
+3. `migrations-opencode/board-kit/NAMES.md`: the key in the list of its table.
+
+## Step 3. Change the template
+
+Change `up.sql`, and change `down.sql` so that it still removes exactly what `up.sql` creates.
+
+### A function or procedure
+
+Change the statement where it is. Then:
+
+- **You changed the argument list:** `down.sql` names the function with its argument types
+  (`DROP FUNCTION board.write_eagle_rows(text[], boolean);`). Change that line to match.
+- **Look for callers.** Search for the object's name in the other templates, `packages/board-db/src`,
+  `packages/service/src`, both packages' `test` folders, `scripts`, `tools` and `docs`. These read board SQL
+  by name or signature today:
+
+  | Reader | What it expects |
+  |---|---|
+  | `packages/board-db/src/database/jobs/create-board-jobs.ts` | `board.sync_queued_eagles(integer)` and `board.delete_expired_change_log_rows(integer, interval)`, each returning one number |
+  | `packages/service/src/database/change-log/` | The columns of `board.change_log`, the values of `kind` and the bits of `impact` |
+  | `tools/sql/verify-board-query-metadata.mjs` | The text of `board.changed_fields`, `board.write_eagle_rows` and `board.on_eagle_change` |
+
+  The full list is in `docs/10-change-impact.md` section 1. Change every caller in the same piece of work.
+  **STOP** if a caller is outside this repository.
 
 ### A new trigger function
 
-- Write it as the existing ones in `0003-board-source-triggers.sql`: `RETURNS trigger`,
+- Write it as the existing ones in `board_entity_trigger_functions`: `RETURNS trigger`,
   `LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp`, schema-qualified names
   everywhere inside, `RETURN NULL` at the end.
 - It reads the statement's rows from `old_rows` and `new_rows`, finds the affected eagle ids, and passes them
   to `board.sync_or_queue_eagles`. It never writes `board.eagle_row` itself.
-- After the `CREATE`, add `REVOKE ALL ON FUNCTION board.<name>() FROM PUBLIC;`. The loop that does this in
-  `0003` ran once and does not cover a later function.
+- After the `CREATE`, add `REVOKE ALL ON FUNCTION board.<name>() FROM PUBLIC;`.
+- Add `DROP FUNCTION board.<name>();` to the `down.sql` of the same migration.
+- **A lookup in a source table by a column that has no index** makes every source write scan that table.
+  The lookups and their indexes are listed in `board.required_source_indexes()` (`board_source_indexes`).
+  **STOP** and ask before adding a row there: it creates an index on a source table.
 
 ### Adding or removing triggers
 
-- **Add:** `SELECT board.install_source_triggers('<schema>', '<table>', 'board.<function>');`. It creates the
-  three triggers (insert, update, delete) and sets them `ENABLE ALWAYS`. Do not write `CREATE TRIGGER`
-  yourself. A second set on the same table needs `trigger_name_prefix => '<prefix>'`.
-- **Remove:** `DROP TRIGGER` for each of the three names: `<prefix>_after_insert`, `<prefix>_after_update`,
-  `<prefix>_after_delete`.
-- **Then change the count and the list.** Each installation is three triggers. `check-migrations.mjs`
-  compares the count only with `EXPECTED_TRIGGER_COUNT`, and not at all once any migration holds
-  `DROP TRIGGER`; the rest of this list is yours to keep right.
-  - `EXPECTED_TRIGGER_COUNT` in `packages/board-db/src/verify/verify.constants.ts`
-  - `packages/board-db/test/migrate/migrate.integration.spec.ts` (the trigger count it expects)
-  - `packages/board-db/test/verify/verify.integration.spec.ts` (the count appears inside expected texts,
-    such as `57 of 57 installed`, and in the "lost its triggers" case)
-  - `db/checks/board-expected-triggers.sql`: the list of installations by table and function. The API
-    service's install test and `scripts/database.mjs` compare the database with it.
-  - The number written in `docs/01-overview.md`, `docs/02-board-database.md`, `docs/03-board-db.md` and
-    `docs/09-operations.md`
+The triggers are not written one by one. They are created from the rows of
+`board.expected_source_triggers()` in `board_source_triggers`: three triggers for each row (after insert,
+after update, after delete), all `ENABLE ALWAYS`. The `down.sql` reads the same list.
 
-  A wrong count ends the service at start: the first verify fails.
+- **Add:** one row: schema, table, name prefix, function name, argument. A second set on the same table
+  needs another name prefix.
+- **Remove:** delete the row.
+- **Then change the count.** Nineteen rows make 57 triggers today. The number is written in:
+  - `packages/board-db/test/database/migrations/board-migrations.integration.spec.ts`
+  - `docs/02-board-database.md`, `docs/08-not-built.md`, `docs/09-operations.md` and
+    `docs/10-change-impact.md`
 
-### An index, a grant, a data fix, a table change
+### An index
 
-Plain SQL in the new file. `CREATE INDEX` on a table that is written while the migration runs makes those
-writes wait until it ends. **STOP** and ask before adding an index to a source table.
+- **On `board.eagle_row`:** a `CREATE INDEX` in `board_finish_build/up.sql` and its `DROP INDEX` in the
+  `down.sql`. An index is not limited to eagles that have a moose: the board also returns eagles without one.
+- **On `board.change_log` or `board.eagle_sync_queue`:** in `board_indexes`, both files.
+- **On a source table:** **STOP** and ask. It is a row of `board.required_source_indexes()`, and the index is
+  built on a table the replicator writes.
 
-## Step 4. Prove it is complete
+### A table change other than a column of the flat row
+
+In `board_tables`, both files. A changed column of `board.change_log` is read by the API service: see the
+callers above.
+
+## Step 4. Render, and put the result in the service
+
+Run from `migrations-opencode/board-kit`, with the names file of this repository and a folder outside the
+repository as the output:
+
+```
+node render.mjs names.herd.json <output folder>
+```
+
+The render stops with `RENDER FAILED` and writes nothing if a placeholder or a name is wrong. Fix the cause.
+
+Then copy the folders of `<output folder>/migrations/` over those of `packages/board-db/sql/migrations/`.
+Copy nothing else from the output folder.
+
+Look at `git diff -- packages/board-db/sql/migrations`. It must show your change and nothing else. **STOP**
+and report if another file changed.
+
+## Step 5. Prove it
 
 Run these from the repository root, in this order. Each must pass before the next.
 
-1. `node .opencode/skills/change-board-sql/scripts/check-migrations.mjs --base <branch the work merges into>`
-   Checks the file names and numbers, that no existing migration was changed, that a changed argument list
-   has its `DROP`, and that the trigger count matches the verify. Without `--base` it compares with `main`.
-2. `npm run typecheck`
-3. `npx vitest run`
-   The unit tests.
-4. The integration tests of the database service, **only if the person who asked agreed to run them, and
-   gave you a disposable database.** The tests refuse a database that is not marked as the disposable test database. On one that is, they drop the schemas `board`, `herd`, `zoo` and `upstream` of the
-   database in `HERD_PG_URL`, source tables and data included, and build them again from a fixture. Read
+1. `npm run typecheck`
+2. `npm run build:board-db`, then `npx vitest run`
+3. The integration tests, **only if the person who asked agreed to run them, and gave you a disposable
+   database.** On a database marked as the disposable test database they drop the schemas `board`, `herd`,
+   `zoo` and `upstream`, source tables and data included, and build them again from a fixture. Read
    `docs/07-development.md` section 6.2 first. **STOP** if you were not told which database to use; never
-   choose one yourself. Then: `npm run build:board-db`, and
-   `npx vitest run --config vitest.integration.config.ts packages/board-db`.
+   choose one yourself. Then: `npm run test:integration`.
 
-   If they were not run, say so in the report: the SQL of the new file was then **not executed anywhere**.
+   If they were not run, say so in the first line of the report: the changed SQL was then **not executed
+   anywhere**. Steps 1 and 2 read the SQL as text and do not run it.
 
 If a command fails, fix the cause. Do not weaken a check. If you cannot make it pass, STOP and report the
 output.
 
-## Step 5. Tests for the change
+## Step 6. Tests for the change
 
-- **Changed behaviour of a function:** add or change a case in the integration spec that covers it under
-  `packages/board-db/test`. Test names are sentences that say what the code does.
-- **Every new migration file must be added to `packages/board-db/test/migrate/migrate.integration.spec.ts`:**
-  its name at the end of `MIGRATIONS`, `LAST_MIGRATION` set to it, and the number in `PROBE` raised so that it
-  still sorts after the last real file. Without this the test fails. It needs no other test for being
-  applied.
-- **A changed function** changes its recorded fingerprint in `db/checks/local-expected.json`, which
-  `npm run schema:check` compares. Say so in the report; do not edit that file by hand.
+- **Changed behaviour of a function:** add or change a case in an integration spec under
+  `packages/board-db/test` or `packages/service/test`. Test names are sentences that say what the code does.
+- **A changed trigger count:** step 3 names the test.
 
-## Step 6. Report
+## Step 7. Report
 
-- The new file's name and what it changes.
-- For a function: which file held the definition you started from, and whether the signature changed.
+- The template you changed, and what the change is.
+- For a function: whether the signature changed, and the line of `down.sql` you changed for it.
 - Every caller you changed, and every caller you found and did not change, with the reason.
-- The output of each command of step 4, and which of them were not run.
-- Anything you were unsure about. Nothing silent.
+- Every addition to `render.mjs`, the names files and `NAMES.md`, and where each actual name came from.
+- The output of each command of step 5, and which of them were not run.
+- Anything you were unsure about, and any mismatch with the request. Nothing silent.
 
 ## What this skill does not cover
 
-- A new column of the flat row.
-- Removing the Board from a database: that is the operator script `db/board/99-board-uninstall.sql`.
+- A new column of the flat row: the skill `add-flat-row-column`.
+- A change to a database that already applied the migrations.
+- Removing the Board from a database.
 - Roles and their passwords.

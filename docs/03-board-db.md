@@ -98,10 +98,25 @@ ignored.
 ### 4.1 The SQL is the rendered board kit
 
 `sql/migrations/` holds one folder for each migration, with an `up.sql` and a `down.sql`. The folders are the
-output of the board kit (`migrations-opencode/board-kit`, `render.mjs` with `names.herd.json`). They are not
-edited by hand: a change is made in the kit's template and rendered again.
+output of the board kit (`migrations-opencode/board-kit`, `render.mjs` with `names.herd.json`). The kit holds
+the SQL once, as templates in which every source table and column is a placeholder, and the names file gives
+the name each one has in this repository's database.
 
-**To fill in the actual repo:** how a changed migration reaches a database that already applied the old one.
+**How the SQL is changed.** The service applies a migration once for each database, by its name. It does not
+look at the SQL of a migration it has applied. This gives two cases:
+
+| Has a database outside the tests applied the migration? | How it is changed |
+|---|---|
+| No. This is the state today. | The template is changed and rendered again, and the rendered folders replace those of `sql/migrations/`. A rendered folder is never edited by hand. |
+| Yes | The applied migration is never changed again: a changed folder would change nothing in that database, and nothing would report it. The change is a new migration: a new template folder, its name at the end of `MIGRATIONS` in `render.mjs`, and a new line in `sql/migrations.json` (4.2). |
+
+The steps of the first case are the skills `change-board-sql` and `add-flat-row-column`
+(`.opencode/skills`).
+
+**To fill in the actual repo:** the steps of the second case. They are not written and were never done. What
+is known: a new migration that changes a function holds the whole function again, and its `down.sql` holds
+the whole old one; a new column of the flat row also needs a way to give the rows that exist their value,
+either through the sync queue or under a lock on the source tables.
 
 ### 4.2 The file that says which state each migration must have
 

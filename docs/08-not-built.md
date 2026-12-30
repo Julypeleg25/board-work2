@@ -29,9 +29,10 @@ section 10. The skill `change-board-sql` stops at this case.
 A migration can add a column and teach the sync to compute it. Nothing then computes it for the rows that
 already exist: a row gets the new value only when its eagle next changes.
 
-**Today:** the skill `add-flat-row-column` stops and asks the owner how the existing rows are to be filled,
-every time. A way through the sync queue was discussed (a queue reason of its own, real changes drained
-first, a separate measurement) and is not built or decided.
+**Today:** this cannot happen yet. No database outside the tests has applied the migrations, so a column is
+added in the template and the first build computes it for every row. The skill `add-flat-row-column` covers
+only that case, and stops when a database has applied them. A way through the sync queue was discussed (a
+queue reason of its own, real changes drained first, a separate measurement) and is not built or decided.
 
 ### 1.3 A regular measurement of flat rows that are wrong
 
@@ -62,9 +63,8 @@ What exists:
   order.
 - An integration test (`board-migrations.integration.spec.ts`) asserts the 57 triggers. It needs a
   database, so it is not part of `npm run typecheck`.
-- The check script of the skill `change-board-sql` (`check-migrations.mjs`) does not run: it reads migration
-  files named `NNNN-words.sql` and the file `packages/board-db/src/verify/verify.constants.ts`, and neither
-  exists.
+- Nothing checks that an applied migration was not changed. The skill `change-board-sql` stops and asks
+  when a database outside the tests has applied the migrations.
 
 The other list checks run in `npm run typecheck` (`check:api-lists`): a filter in every place, the API enums
 against the models, and the operations against the resolvers.

@@ -234,6 +234,5 @@ clean them up: that work is thrown away when they are replaced.
 |---|---|
 | `npm run typecheck` | The compiler rules, the complete lists of 3.2, the metadata check (each statement reads only declared columns, and the flat row's column list is the same everywhere), and the list checks: a filter in every place, the API enums against the models, the operations against the resolvers. |
 | `npx vitest run` | The unit tests. |
-| `check-migrations.mjs` of the skill `change-board-sql` | Nothing today: the script does not run on the migration folders. `docs/08-not-built.md` 1.5. |
 
 Nothing checks the rules of sections 1, 3.3, 3.4 and 3.5. They are held in review.

@@ -105,7 +105,7 @@ numbers are not known.
 | A flat-row column is renamed or dropped, and one SQL place is missed | The migration succeeds. Every sync then fails on the missing column; the trigger catches that, so writers are not failed, and every changed eagle goes to the queue as `sync_failed` and stays there. Boards stop changing. You see it as a queue that only grows and warnings in the database log, not as an error. The places: the table, `board.changed_fields`, `board.sync_eagle_rows`, the indexes of `0006` that name the column, and the views. There is no skill for this change. |
 | The API service meets a name in `changed_fields` it does not know | It matches no query, so nothing is fetched for that column. This is what makes adding a column safe before the service knows it, and what makes a renamed column silent. |
 | The text of a change-log key, or a `kind` or `impact` number, is changed | Rows in the old form stay in the log for the retention, and a service that polls reads them. Both forms must be understood until the old rows are gone. |
-| An existing migration file is edited | A database that already applied it never gets the change, and a new database gets a different schema from the old ones. `check-migrations.mjs` finds it when someone runs it. |
+| An existing migration file is edited | A database that already applied it never gets the change, and a new database gets a different schema from the old ones. Nothing finds it: `docs/03-board-db.md` 4.1. |
 
 ## 5. The API service's design
 
