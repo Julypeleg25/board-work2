@@ -1,8 +1,8 @@
-import { migrateDatabase, type MigrationConfig } from '@herd/sql-migrations';
+import { type MigrationConfig, setMigrationStates } from '@herd/sql-migrations';
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { RealityDatabasePool } from '../database-pool.types';
 import { DATABASE_POOLS, MIGRATIONS_CONFIG } from '../database.tokens';
-import { KNEX_MIGRATOR_CONFIG } from './database-migrations.constants';
+import { BOARD_MIGRATIONS_LOCATION } from './database-migrations.constants';
 
 @Injectable()
 export class DatabaseMigrations implements OnModuleInit {
@@ -15,13 +15,15 @@ export class DatabaseMigrations implements OnModuleInit {
 
   async onModuleInit(): Promise<void> {
     for (const { reality, pool } of this.databasePools) {
-      const migrationsResult = await migrateDatabase(pool, this.migrationsConfig, KNEX_MIGRATOR_CONFIG).catch(
-        (error: Error) => {
-          throw new Error(`Database migrations failed for reality ${reality}: ${error.message}`, {
-            cause: error,
-          });
-        },
-      );
+      const migrationsResult = await setMigrationStates(
+        pool,
+        BOARD_MIGRATIONS_LOCATION,
+        this.migrationsConfig,
+      ).catch((error: Error) => {
+        throw new Error(`Database migrations failed for reality ${reality}: ${error.message}`, {
+          cause: error,
+        });
+      });
 
       this.logger.log({ message: 'Database migrations are applied', reality, ...migrationsResult });
     }

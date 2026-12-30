@@ -1,11 +1,8 @@
 import knex, { type Knex } from 'knex';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { migrateDatabase } from '../src/migrate-database';
 import type { MigrationConfig, MigrationState } from '../src/migrations-config.types';
-import { createKnexMigratorConfig } from '../src/sql-migration-source';
+import { setMigrationStates } from '../src/set-migration-states';
 import { TEST_DATABASE_URL, TEST_MIGRATIONS_LOCATION } from './fixtures/test-migrations';
-
-const KNEX_MIGRATOR_CONFIG = createKnexMigratorConfig(TEST_MIGRATIONS_LOCATION);
 
 const configWith = (first: MigrationState, second: MigrationState): MigrationConfig[] => [
   { name: '1_first', state: first },
@@ -15,7 +12,7 @@ const configWith = (first: MigrationState, second: MigrationState): MigrationCon
 let database: Knex;
 
 const migrate = (migrationsConfig: MigrationConfig[]) =>
-  migrateDatabase(database, migrationsConfig, KNEX_MIGRATOR_CONFIG);
+  setMigrationStates(database, TEST_MIGRATIONS_LOCATION, migrationsConfig);
 
 const fetchValue = async <TValue>(sql: string): Promise<TValue> =>
   (await database.raw<{ rows: { value: TValue }[] }>(sql)).rows[0].value;
@@ -28,7 +25,7 @@ const fetchAppliedMigrations = (): Promise<string[]> =>
 const fetchIsTableInstalled = (table: string): Promise<boolean> =>
   fetchValue(`SELECT to_regclass('${table}') IS NOT NULL AS value`);
 
-describe('migrateDatabase', () => {
+describe('setMigrationStates', () => {
   beforeAll(() => {
     database = knex({ client: 'pg', connection: TEST_DATABASE_URL });
   });

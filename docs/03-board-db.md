@@ -122,7 +122,7 @@ edited by hand: a change is made in the kit's template and rendered again.
 
 ### 4.3 What a start does
 
-For each reality, in **one transaction** (`DatabaseMigrations` calls `migrateDatabase` of
+For each reality, in **one transaction** (`DatabaseMigrations` calls `setMigrationStates` of
 `@herd/sql-migrations`):
 
 1. Read which migrations are applied.
@@ -183,8 +183,8 @@ It exports three functions:
 | Function | What it does |
 |---|---|
 | `loadMigrationsConfig(location)` | Reads the configuration file and fails when it does not list every migration folder once, in order (4.2). |
-| `createKnexMigratorConfig(location)` | Returns the Knex migrator configuration: the migration source that reads `up.sql` and `down.sql`, and the history table. The service and `src/knexfile.ts` use the same one. |
-| `migrateDatabase(database, migrationsConfig, knexMigratorConfig)` | Does the three steps of 4.3 in one transaction and returns the names it reverted and applied. |
+| `setMigrationStates(database, location, migrationsConfig)` | Puts every migration in the state the configuration gives it: does the three steps of 4.3 in one transaction and returns the names it reverted and applied. |
+| `createKnexMigratorConfig(location)` | Returns the Knex migrator configuration: the migration source that reads `up.sql` and `down.sql`, and the history table. `setMigrationStates` uses it itself; the only other user is `src/knexfile.ts`, for Knex's command line. |
 
 The package has its own tests, with two small migrations of its own (`packages/sql-migrations/test`). The
 tests of this service cover the Board's SQL: its `up.sql` and `down.sql` files and the built board.
