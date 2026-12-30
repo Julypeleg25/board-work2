@@ -1,5 +1,6 @@
 -- Lookups used by the source triggers: given the rows of a source table that changed, find the eagles whose flat
 -- row or entity data depends on them. Each lookup is served by an index that board.required_source_indexes() lists.
+
 -- The eagles whose column source_column holds one of source_values.
 -- Used for the eagle columns that point at one moose, fox or otter, and for the feather code that wolves list.
 CREATE OR REPLACE FUNCTION board.eagle_ids_by_column(source_column text, source_values text[])

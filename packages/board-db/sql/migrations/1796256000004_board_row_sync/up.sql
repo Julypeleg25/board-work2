@@ -1,3 +1,7 @@
+-- The functions that compute the flat rows from the source tables and write them.
+
+-- The keys of one flat row: a text for each thing a reader can select a board by, such as 'fox:12'. The change log
+-- carries them, so a reader knows which of its queries a change can affect.
 CREATE OR REPLACE FUNCTION board.selection_keys(
   fox text, owl text, boar text, otter text, wolves text[], hawks text[], elephants text[], eagle text)
 RETURNS text[] LANGUAGE sql IMMUTABLE AS $$
@@ -7,11 +11,13 @@ RETURNS text[] LANGUAGE sql IMMUTABLE AS $$
       || coalesce((SELECT array_agg('elephant:' || elephant_id) FROM unnest(elephants) elephant_id), '{}');
 $$;
 
+-- The advisory lock key of one eagle. Two syncs of the same eagle take the same key.
 CREATE OR REPLACE FUNCTION board.eagle_lock_key(eagle_id text)
 RETURNS bigint LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
   SELECT hashtextextended('board.eagle:' || eagle_id, 0)
 $$;
 
+-- The names of the flat columns whose value differs between two flat rows. updated_at is left out on purpose.
 CREATE OR REPLACE FUNCTION board.changed_fields(old_row board.eagle_row, new_row board.eagle_row) RETURNS text[]
 LANGUAGE sql IMMUTABLE AS $$
   SELECT array_remove(ARRAY[
@@ -49,7 +55,8 @@ LANGUAGE sql IMMUTABLE AS $$
     CASE WHEN old_row.moose_has_partner    IS DISTINCT FROM new_row.moose_has_partner    THEN 'moose_has_partner' END,
     CASE WHEN old_row.moose_id             IS DISTINCT FROM new_row.moose_id             THEN 'moose_id' END,
     CASE WHEN old_row.moose_is_prevented   IS DISTINCT FROM new_row.moose_is_prevented   THEN 'moose_is_prevented' END,
-    CASE WHEN public.ST_AsEWKB(old_row.moose_location) IS DISTINCT FROM public.ST_AsEWKB(new_row.moose_location) THEN 'moose_location' END,
+    CASE WHEN public.ST_AsEWKB(old_row.moose_location) IS DISTINCT FROM public.ST_AsEWKB(new_row.moose_location)
+         THEN 'moose_location' END,
     CASE WHEN old_row.moose_meadow         IS DISTINCT FROM new_row.moose_meadow         THEN 'moose_meadow' END,
     CASE WHEN old_row.otter_id             IS DISTINCT FROM new_row.otter_id             THEN 'otter_id' END,
     CASE WHEN old_row.otter_name           IS DISTINCT FROM new_row.otter_name           THEN 'otter_name' END,
@@ -83,9 +90,9 @@ BEGIN
   END IF;
 
   EXECUTE $q$
-
     WITH source_rows AS (
-      SELECT source_row.id, source_row."featherCode", source_row."mooseId", source_row."foxId", source_row."otterId",
+      SELECT source_row.id, source_row."featherCode", source_row."mooseId",
+             source_row."foxId", source_row."otterId",
              source_row."elephantIds", source_row."hornetIds",
              source_row."isGrazing", source_row."isAlternative", source_row."isTimeCritical",
              source_row."trailStepNumber", source_row."groveRank", source_row."reserveRank",
@@ -107,14 +114,15 @@ BEGIN
 
     wolf_data AS (
       SELECT source_row.id::text AS eagle_id,
-             array_agg(DISTINCT wolf_row.id::text ORDER BY wolf_row.id::text)                     AS wolf_ids,
-             array_agg(DISTINCT wolf_row.name ORDER BY wolf_row.name)                                AS wolf_names,
-             coalesce(array_agg(DISTINCT hawk_membership.id::text ORDER BY hawk_membership.id::text) FILTER (WHERE hawk_membership.id IS NOT NULL), '{}') AS hawk_ids,
-             coalesce(array_agg(DISTINCT hawk_row.name ORDER BY hawk_row.name) FILTER (WHERE hawk_row.name IS NOT NULL), '{}') AS hawk_names
+             array_agg(DISTINCT wolf_row.id::text ORDER BY wolf_row.id::text) AS wolf_ids,
+             array_agg(DISTINCT wolf_row.name ORDER BY wolf_row.name) AS wolf_names,
+             coalesce(array_agg(DISTINCT hawk_membership.id::text ORDER BY hawk_membership.id::text)
+                        FILTER (WHERE hawk_membership.id IS NOT NULL), '{}') AS hawk_ids,
+             coalesce(array_agg(DISTINCT hawk_row.name ORDER BY hawk_row.name)
+                        FILTER (WHERE hawk_row.name IS NOT NULL), '{}') AS hawk_names
         FROM source_rows source_row
         JOIN herd.wolf wolf_row ON wolf_row."preyIds" @> ARRAY[source_row."featherCode"]::varchar[]
         LEFT JOIN LATERAL unnest(wolf_row."hawkIds") AS hawk_membership(id) ON true
-
         LEFT JOIN herd.hawk hawk_row ON hawk_row.id = hawk_membership.id
        GROUP BY source_row.id
     ),
@@ -126,88 +134,93 @@ BEGIN
         JOIN herd.elephant elephant_row ON elephant_row."eagleIds" @> ARRAY[source_row.id]::varchar[]
        GROUP BY source_row.id
     ),
+
     elephant_label_data AS (
       SELECT source_row.id::text AS eagle_id,
-             array_agg(DISTINCT elephant_row."callSign" ORDER BY elephant_row."callSign") FILTER (WHERE elephant_row."callSign" IS NOT NULL) AS call_signs
+             array_agg(DISTINCT elephant_row."callSign" ORDER BY elephant_row."callSign")
+                        FILTER (WHERE elephant_row."callSign" IS NOT NULL) AS call_signs
         FROM source_rows source_row
         JOIN LATERAL jsonb_array_elements_text(source_row."elephantIds") AS elephant_membership(id) ON true
         JOIN herd.elephant elephant_row ON elephant_row.id = elephant_membership.id
        GROUP BY source_row.id
     ),
+
     hornet_data AS (
       SELECT source_row.id::text AS eagle_id,
              array_agg(hornet_membership.id ORDER BY hornet_membership.id) AS hornet_ids,
              -- One trumpet per distinct hornet id, in id order: two hornets sharing a trumpet list it twice.
-             array_agg(hornet_row.trumpet ORDER BY hornet_membership.id) FILTER (WHERE hornet_row.trumpet IS NOT NULL) AS trumpets
+             array_agg(hornet_row.trumpet ORDER BY hornet_membership.id)
+                        FILTER (WHERE hornet_row.trumpet IS NOT NULL) AS trumpets
         FROM source_rows source_row
-        JOIN LATERAL (SELECT DISTINCT listed.id FROM jsonb_array_elements_text(source_row."hornetIds") AS listed(id)) AS hornet_membership ON true
-
+        JOIN LATERAL (SELECT DISTINCT listed.id
+                        FROM jsonb_array_elements_text(source_row."hornetIds") AS listed(id)
+                     ) AS hornet_membership ON true
         LEFT JOIN zoo.hornet_main hornet_row ON hornet_row.id = hornet_membership.id
        GROUP BY source_row.id
     ),
 
     computed_rows AS (
-      SELECT source_row.id::text                      AS eagle_id,
-             source_row."mooseId"::text               AS moose_id,
-             fox_row.id::text                      AS fox_id,
-             fox_row."owlId"::text                 AS fox_owl_id,
-             fox_row."boarId"::text                AS fox_boar_id,
-             source_row."otterId"::text               AS otter_id,
-             coalesce(wolf_data.wolf_ids, '{}')       AS wolf_ids,
-             coalesce(wolf_data.hawk_ids, '{}')       AS hawk_ids,
-             coalesce(elephant_selection_data.elephant_ids, '{}')   AS elephant_ids,
-             coalesce(hornet_data.hornet_ids, '{}')     AS hornet_ids,
+      SELECT source_row.id::text AS eagle_id,
+             source_row."mooseId"::text AS moose_id,
+             fox_row.id::text AS fox_id,
+             fox_row."owlId"::text AS fox_owl_id,
+             fox_row."boarId"::text AS fox_boar_id,
+             source_row."otterId"::text AS otter_id,
+             coalesce(wolf_data.wolf_ids, '{}') AS wolf_ids,
+             coalesce(wolf_data.hawk_ids, '{}') AS hawk_ids,
+             coalesce(elephant_selection_data.elephant_ids, '{}') AS elephant_ids,
+             coalesce(hornet_data.hornet_ids, '{}') AS hornet_ids,
              coalesce((SELECT array_agg(DISTINCT score_row."campaignId" ORDER BY score_row."campaignId")
                          FROM herd."eagleScore" score_row WHERE score_row."eagleId" = source_row.id), '{}') AS campaign_ids,
-             EXISTS (SELECT 1 FROM herd."eaglePolicy" policy_row WHERE policy_row."eagleId" = source_row.id)   AS has_policy,
-             moose_row.id IS NOT NULL                  AS moose_exists,
-             moose_row."hasPartner"                    AS moose_has_partner,
-             source_row."isGrazing"                   AS is_grazing,
-             source_row."isAlternative"               AS is_alternative,
-             source_row."isTimeCritical"              AS is_time_critical,
-             source_row."trailStepNumber"             AS trail_step_number,
-             source_row."groveRank"                   AS grove_rank,
-             source_row."reserveRank"                 AS reserve_rank,
-             source_row."latestEventAt"::timestamptz  AS latest_event_at,
-             source_row."trailStep"                   AS trail_step,
-             source_row."roleAndStep"                 AS role_and_step,
-             source_row."tetherStatus"                AS tether_status,
-             source_row."tangleReason"                AS tangle_reason,
-             source_row.clan                          AS clan,
-             source_row."chosenWolvesStatus"          AS chosen_wolves_status,
-             source_row.fang                          AS fang,
-             source_row.tangle                        AS tangle,
-             source_row."huntStatus"                  AS hunt_status,
-             source_row."approvalA"                   AS approval_a,
-             source_row."approvalB"                   AS approval_b,
-             source_row."approvalC"                   AS approval_c,
-             source_row.method                        AS method,
-             source_row."coordinationStatus"          AS coordination_status,
-             source_row.remark                        AS remark,
-             moose_row."isPrevented"::text             AS moose_is_prevented,
-             moose_row.code                            AS moose_code,
-             fox_row.name                            AS fox_name,
-             fox_row."owlCall"                       AS owl_call,
-             boar_row.name                           AS boar_name,
-             moose_row.meadow                          AS moose_meadow,
-             moose_row."biteCause"                     AS moose_bite_cause,
-             otter_row.name                            AS otter_name,
-             coalesce(wolf_data.wolf_names, '{}')     AS wolf_names,
-             coalesce(wolf_data.hawk_names, '{}')     AS hawk_names,
-             coalesce(hornet_data.trumpets, '{}')       AS hornet_trumpets,
-             coalesce(elephant_label_data.call_signs, '{}')     AS elephant_call_signs,
-             moose_row.location                        AS moose_location
+             EXISTS (SELECT 1 FROM herd."eaglePolicy" policy_row WHERE policy_row."eagleId" = source_row.id) AS has_policy,
+             moose_row.id IS NOT NULL AS moose_exists,
+             moose_row."hasPartner" AS moose_has_partner,
+             source_row."isGrazing" AS is_grazing,
+             source_row."isAlternative" AS is_alternative,
+             source_row."isTimeCritical" AS is_time_critical,
+             source_row."trailStepNumber" AS trail_step_number,
+             source_row."groveRank" AS grove_rank,
+             source_row."reserveRank" AS reserve_rank,
+             source_row."latestEventAt"::timestamptz AS latest_event_at,
+             source_row."trailStep" AS trail_step,
+             source_row."roleAndStep" AS role_and_step,
+             source_row."tetherStatus" AS tether_status,
+             source_row."tangleReason" AS tangle_reason,
+             source_row.clan AS clan,
+             source_row."chosenWolvesStatus" AS chosen_wolves_status,
+             source_row.fang AS fang,
+             source_row.tangle AS tangle,
+             source_row."huntStatus" AS hunt_status,
+             source_row."approvalA" AS approval_a,
+             source_row."approvalB" AS approval_b,
+             source_row."approvalC" AS approval_c,
+             source_row.method AS method,
+             source_row."coordinationStatus" AS coordination_status,
+             source_row.remark AS remark,
+             moose_row."isPrevented"::text AS moose_is_prevented,
+             moose_row.code AS moose_code,
+             fox_row.name AS fox_name,
+             fox_row."owlCall" AS owl_call,
+             boar_row.name AS boar_name,
+             moose_row.meadow AS moose_meadow,
+             moose_row."biteCause" AS moose_bite_cause,
+             otter_row.name AS otter_name,
+             coalesce(wolf_data.wolf_names, '{}') AS wolf_names,
+             coalesce(wolf_data.hawk_names, '{}') AS hawk_names,
+             coalesce(hornet_data.trumpets, '{}') AS hornet_trumpets,
+             coalesce(elephant_label_data.call_signs, '{}') AS elephant_call_signs,
+             moose_row.location AS moose_location
         FROM source_rows source_row
-
-        LEFT JOIN herd.fox   fox_row  ON fox_row."denId" = source_row."foxId"
-        LEFT JOIN herd.boar  boar_row ON boar_row.id = fox_row."boarId"
-        LEFT JOIN herd.moose moose_row  ON moose_row.id = source_row."mooseId"
-        LEFT JOIN herd.otter otter_row  ON otter_row.id = source_row."otterId"
+        LEFT JOIN herd.fox fox_row ON fox_row."denId" = source_row."foxId"
+        LEFT JOIN herd.boar boar_row ON boar_row.id = fox_row."boarId"
+        LEFT JOIN herd.moose moose_row ON moose_row.id = source_row."mooseId"
+        LEFT JOIN herd.otter otter_row ON otter_row.id = source_row."otterId"
         LEFT JOIN wolf_data ON wolf_data.eagle_id = source_row.id::text
         LEFT JOIN elephant_selection_data ON elephant_selection_data.eagle_id = source_row.id::text
         LEFT JOIN elephant_label_data ON elephant_label_data.eagle_id = source_row.id::text
         LEFT JOIN hornet_data ON hornet_data.eagle_id = source_row.id::text
     ),
+
     written_rows AS (
       INSERT INTO board.eagle_row AS board_row (
         eagle_id, moose_id, fox_id, fox_owl_id, fox_boar_id, otter_id,
@@ -248,7 +261,6 @@ BEGIN
         wolf_names = EXCLUDED.wolf_names, hawk_names = EXCLUDED.hawk_names, hornet_trumpets = EXCLUDED.hornet_trumpets,
         elephant_call_signs = EXCLUDED.elephant_call_signs, moose_location = EXCLUDED.moose_location,
         updated_at = clock_timestamp()
-
       WHERE board.changed_fields(board_row, EXCLUDED) <> '{}'
       RETURNING board_row.eagle_id, board_row.fox_id, board_row.fox_owl_id, board_row.fox_boar_id, board_row.otter_id,
                 board_row.wolf_ids, board_row.hawk_ids, board_row.elephant_ids, board_row AS row_data
@@ -256,8 +268,12 @@ BEGIN
 
     changed_rows AS MATERIALIZED (
       SELECT written_row.eagle_id,
-             board.selection_keys(written_row.fox_id, written_row.fox_owl_id, written_row.fox_boar_id, written_row.otter_id, written_row.wolf_ids, written_row.hawk_ids, written_row.elephant_ids, written_row.eagle_id)
-             || coalesce(board.selection_keys(previous_row.fox_id, previous_row.fox_owl_id, previous_row.fox_boar_id, previous_row.otter_id, previous_row.wolf_ids, previous_row.hawk_ids, previous_row.elephant_ids, NULL), '{}') AS keys,
+             board.selection_keys(written_row.fox_id, written_row.fox_owl_id, written_row.fox_boar_id,
+                                  written_row.otter_id, written_row.wolf_ids, written_row.hawk_ids,
+                                  written_row.elephant_ids, written_row.eagle_id)
+             || coalesce(board.selection_keys(previous_row.fox_id, previous_row.fox_owl_id, previous_row.fox_boar_id,
+                                              previous_row.otter_id, previous_row.wolf_ids, previous_row.hawk_ids,
+                                              previous_row.elephant_ids, NULL), '{}') AS keys,
              CASE WHEN previous_row.eagle_id IS NOT NULL
                   THEN nullif(board.changed_fields(previous_row.row_data, written_row.row_data), '{}') END AS changed_fields
         FROM written_rows written_row
@@ -270,19 +286,20 @@ BEGIN
          AND NOT EXISTS (SELECT 1 FROM source_rows source_row WHERE source_row.id::text = board_row.eagle_id)
       RETURNING board_row.eagle_id
     ),
+
     logged_changes AS (
       INSERT INTO board.change_log (kind, eagle_id, operation, keys, impact, changed_fields)
-
-      SELECT 0, changed_row.eagle_id, 'U', changed_row.keys,
-             3,
-             changed_row.changed_fields
+      SELECT 0, changed_row.eagle_id, 'U', changed_row.keys, 3, changed_row.changed_fields
         FROM changed_rows changed_row
        WHERE $2
       UNION ALL
       SELECT 0, deleted_row.eagle_id, 'D',
-             coalesce(board.selection_keys(previous_row.fox_id, previous_row.fox_owl_id, previous_row.fox_boar_id, previous_row.otter_id, previous_row.wolf_ids, previous_row.hawk_ids, previous_row.elephant_ids, deleted_row.eagle_id), '{}'),
+             coalesce(board.selection_keys(previous_row.fox_id, previous_row.fox_owl_id, previous_row.fox_boar_id,
+                                           previous_row.otter_id, previous_row.wolf_ids, previous_row.hawk_ids,
+                                           previous_row.elephant_ids, deleted_row.eagle_id), '{}'),
              3, NULL::text[]
-        FROM deleted_rows deleted_row LEFT JOIN previous_rows previous_row ON previous_row.eagle_id = deleted_row.eagle_id
+        FROM deleted_rows deleted_row
+        LEFT JOIN previous_rows previous_row ON previous_row.eagle_id = deleted_row.eagle_id
        WHERE $2
     )
     SELECT (SELECT count(*) FROM changed_rows) + (SELECT count(*) FROM deleted_rows)

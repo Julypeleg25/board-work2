@@ -1,4 +1,3 @@
--- board source indexes
 -- Every lookup the board makes in a source table, and the index that serves it. Without one of them a trigger or
 -- the build scans a whole table for every row it handles.
 SET LOCAL lock_timeout = '30s';
@@ -29,8 +28,8 @@ $$;
 
 -- Creates an index for each lookup that no index serves yet. A lookup is served by any valid, unconditional index
 -- that leads with the column, whatever its name and owner. A new index is named board_<table>_<column> and gets a
--- comment that marks it as the board's: the rollback drops only those. Hasura applies a migration inside a
--- transaction, where CREATE INDEX CONCURRENTLY is not allowed, so writes to a table wait while its index is built.
+-- comment that marks it as the board's: the rollback drops only those. A migration runs inside a transaction,
+-- where CREATE INDEX CONCURRENTLY is not allowed, so writes to a table wait while its index is built.
 DO $$
 DECLARE
   missing    record;

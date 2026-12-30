@@ -18,7 +18,7 @@ CREATE OR REPLACE FUNCTION board.on_eagle_change() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
   changed_ids          text[];  -- eagles whose flat row must be computed again
-  changed_document_ids text[];  -- eagles whose entity data changed outside the flat row
+  entity_changed_ids   text[];  -- eagles whose entity data changed outside the flat row
 BEGIN
   CASE TG_OP
     WHEN 'INSERT' THEN
@@ -66,7 +66,7 @@ BEGIN
 
   IF TG_OP = 'UPDATE' THEN
     -- The eagle columns the entity shows that are not in the flat row. The list of badgers is one of them.
-    SELECT array_agg(new_row.{{i:eagle.id}}::text) INTO changed_document_ids
+    SELECT array_agg(new_row.{{i:eagle.id}}::text) INTO entity_changed_ids
       FROM new_rows new_row
       JOIN old_rows old_row USING ({{i:eagle.id}})
      WHERE old_row.{{i:eagle.pelt}} IS DISTINCT FROM new_row.{{i:eagle.pelt}}
@@ -75,7 +75,7 @@ BEGIN
         OR old_row.{{i:eagle.connectedPlans}} IS DISTINCT FROM new_row.{{i:eagle.connectedPlans}}
         OR old_row.{{i:eagle.linkStatus}} IS DISTINCT FROM new_row.{{i:eagle.linkStatus}}
     ;
-    PERFORM board.log_entity_data_changes(changed_document_ids);
+    PERFORM board.log_entity_data_changes(entity_changed_ids);
   END IF;
   RETURN NULL;
 END $$;
@@ -86,7 +86,7 @@ CREATE OR REPLACE FUNCTION board.on_moose_change() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
   changed_ids          text[];  -- moose rows whose flat columns changed
-  changed_document_ids text[];  -- moose rows whose entity data changed outside the flat row
+  entity_changed_ids   text[];  -- moose rows whose entity data changed outside the flat row
 BEGIN
   CASE TG_OP
     WHEN 'INSERT' THEN
@@ -112,7 +112,7 @@ BEGIN
 
   IF TG_OP = 'UPDATE' THEN
     -- The moose columns the entity shows that are not in the flat row: its document, its name, its essence.
-    SELECT array_agg(new_row.{{i:moose.id}}) INTO changed_document_ids
+    SELECT array_agg(new_row.{{i:moose.id}}) INTO entity_changed_ids
       FROM new_rows new_row
       JOIN old_rows old_row USING ({{i:moose.id}})
      WHERE old_row.{{i:moose.pelt}} IS DISTINCT FROM new_row.{{i:moose.pelt}}
@@ -122,7 +122,7 @@ BEGIN
 --#end
         OR {{x:old_row:moose.name}} IS DISTINCT FROM {{x:new_row:moose.name}}
     ;
-    PERFORM board.log_entity_data_changes(board.eagle_ids_by_column('{{eagle.mooseId}}', changed_document_ids));
+    PERFORM board.log_entity_data_changes(board.eagle_ids_by_column('{{eagle.mooseId}}', entity_changed_ids));
   END IF;
   RETURN NULL;
 END $$;
@@ -185,7 +185,7 @@ BEGIN
   END IF;
   -- The list of otters a board can be filtered by has changed for every reader.
   INSERT INTO board.change_log (kind, eagle_id, operation, keys, impact, source_table)
-    VALUES (2, 0, 'U', ARRAY['options:*'], 4, 'otter');
+    VALUES (2, '0', 'U', ARRAY['options:*'], 4, 'otter');
   PERFORM board.sync_or_queue_eagles(board.eagle_ids_by_column('{{eagle.otterId}}', otter_ids));
   RETURN NULL;
 END $$;

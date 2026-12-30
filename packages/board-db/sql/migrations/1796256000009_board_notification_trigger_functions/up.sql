@@ -2,6 +2,7 @@
 -- other than a flat row changed, so that a reader holding it fetches it again.
 --   kind 1: a saved preset changed.
 --   kind 2: a name or an option list changed. impact 1 = boards, 4 = filter options (5 = both).
+-- Every value of kind and impact is listed in the comments of board.change_log, in migration board_tables.
 
 -- preset: a saved selection of fox, owl and boar ids. A reader that shows the preset is told that it changed.
 CREATE OR REPLACE FUNCTION board.on_preset_change() RETURNS trigger
@@ -62,7 +63,7 @@ BEGIN
   IF coalesce(cardinality(label_keys), 0) > 0 THEN
     -- A hawk is also a filter option; a wolf as a filter option is reported by the function below.
     INSERT INTO board.change_log (kind, eagle_id, operation, keys, impact, source_table)
-      VALUES (2, 0, 'U', label_keys, CASE WHEN label_source = 'hawk' THEN 1 | 4 ELSE 1 END, label_source);
+      VALUES (2, '0', 'U', label_keys, CASE WHEN label_source = 'hawk' THEN 1 | 4 ELSE 1 END, label_source);
   END IF;
   RETURN NULL;
 END $$;
@@ -132,7 +133,7 @@ BEGIN
    WHERE option_key IS NOT NULL;
   IF coalesce(cardinality(option_keys), 0) > 0 THEN
     INSERT INTO board.change_log (kind, eagle_id, operation, keys, impact, source_table)
-      VALUES (2, 0, 'U', option_keys, 4, option_source);
+      VALUES (2, '0', 'U', option_keys, 4, option_source);
   END IF;
   RETURN NULL;
 END $$;

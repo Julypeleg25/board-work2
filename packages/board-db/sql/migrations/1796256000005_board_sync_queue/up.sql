@@ -1,8 +1,13 @@
+-- Sync at once or queue, and the functions of the sync queue drain.
+
+-- The most eagles one source statement may sync inside its own transaction: 200, or the setting board.inline_limit.
+-- A statement that changes more is queued.
 CREATE OR REPLACE FUNCTION board.inline_limit() RETURNS int
 LANGUAGE sql STABLE AS $$
   SELECT greatest(0, coalesce(nullif(current_setting('board.inline_limit', true), '')::int, 200))
 $$;
 
+-- Puts the eagles in the sync queue, with the reason they were not synced at once.
 CREATE OR REPLACE FUNCTION board.queue_eagles(eagle_ids text[], queue_reason text)
 RETURNS void LANGUAGE sql AS $$
   INSERT INTO board.eagle_sync_queue (eagle_id, queue_reason) SELECT queued_id, $2 FROM unnest(eagle_ids) queued_id;
@@ -33,6 +38,8 @@ BEGIN
   END;
 END $$;
 
+-- Writes a change-log row for entity readers (impact 2) for each eagle whose entity data changed while its flat
+-- row did not.
 CREATE OR REPLACE FUNCTION board.log_entity_data_changes(eagle_ids text[])
 RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
@@ -40,6 +47,9 @@ BEGIN
     SELECT 0, changed_id, 'U', ARRAY['eagle:' || changed_id], 2 FROM unnest(eagle_ids) changed_id;
 END $$;
 
+-- Syncs the eagles of the given queue rows and removes the rows from the queue, in the transaction of the caller.
+-- It also writes a change-log row for entity readers for every one of the eagles, whether its flat row changed or
+-- not.
 CREATE OR REPLACE FUNCTION board.sync_queue_rows(queue_row_ids bigint[], eagle_ids text[])
 RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
@@ -50,7 +60,7 @@ BEGIN
 END $$;
 
 -- Keeps failed rows queued and delays their next attempt: 2s, 4s, 8s ... up to 5 minutes. A failing eagle is retried
--- for as long as it stays queued, without taking a slot in every batch.
+-- for as long as it stays queued, without taking a place in every run of the drain.
 CREATE OR REPLACE FUNCTION board.defer_queue_rows(queue_row_ids bigint[])
 RETURNS void LANGUAGE sql AS $$
   UPDATE board.eagle_sync_queue
@@ -60,6 +70,8 @@ RETURNS void LANGUAGE sql AS $$
    WHERE id = ANY(queue_row_ids);
 $$;
 
+-- Syncs one eagle and removes its queue rows. When that fails, the rows stay queued and their next attempt is
+-- delayed.
 CREATE OR REPLACE FUNCTION board.sync_queued_eagle_or_defer(queue_row_ids bigint[], queued_eagle_id text)
 RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
@@ -70,9 +82,9 @@ EXCEPTION WHEN OTHERS THEN
 END $$;
 
 -- Takes the oldest max_queue_rows queue rows that are due, plus every other unlocked row of the same eagles, so each
--- eagle is synced once however often it was queued. Eagles that never failed are synced as one batch, and one by one
--- if the batch fails; eagles that failed before are synced one by one. A row leaves the queue in the transaction
--- that synced its eagle; a failed one stays, deferred.
+-- eagle is synced once however often it was queued. Eagles that never failed are synced together in one call, and
+-- one by one if that call fails; eagles that failed before are synced one by one. A row leaves the queue in the
+-- transaction that synced its eagle; a failed one stays, deferred.
 -- Returns the number of queue rows taken, synced or deferred: less than max_queue_rows means no more rows are due.
 -- A cancelled statement, including a statement timeout, is not caught here: the transaction rolls back and every row
 -- stays queued for the next call.

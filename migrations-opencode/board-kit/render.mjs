@@ -18,7 +18,7 @@ const MIGRATIONS = [
   'board_indexes',                         // indexes of the change log and the queue
   'board_source_indexes',                  // the indexes the Board needs on the source tables
   'board_row_sync',                        // computes and writes flat rows
-  'board_sync_queue',                      // sync at once or queue; the queue worker's functions
+  'board_sync_queue',                      // sync at once or queue; the sync queue drain's functions
   'board_source_lookups',                  // from a changed source row to the eagles it belongs to
   'board_entity_trigger_functions',        // eagle, moose, essence, otter, fox, owl, boar, badger
   'board_membership_trigger_functions',    // wolf, hawk, elephant, hornet, policy, score

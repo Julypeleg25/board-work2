@@ -5,6 +5,7 @@
 -- Like the functions of board_entity_trigger_functions, each one finds the source rows in which a column the Board
 -- reads really changed and calls board.sync_or_queue_eagles() for the eagles whose flat row depends on them.
 -- None of these tables holds entity data outside the flat row, so none calls board.log_entity_data_changes().
+
 -- wolf: lists the eagles it hunts by their feather code, and the hawks that fly with it.
 -- The flat row of an eagle holds the ids and names of its wolves and of their hawks.
 CREATE OR REPLACE FUNCTION board.on_wolf_change() RETURNS trigger

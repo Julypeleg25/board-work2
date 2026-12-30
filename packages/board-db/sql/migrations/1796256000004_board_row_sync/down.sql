@@ -1,4 +1,4 @@
--- Undo board row sync
+-- Undo board row sync: drops the functions that compute and write the flat rows.
 DROP FUNCTION board.sync_eagle_rows(text[]);
 DROP FUNCTION board.write_eagle_rows(text[], boolean);
 DROP FUNCTION board.changed_fields(board.eagle_row, board.eagle_row);
