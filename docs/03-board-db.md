@@ -133,7 +133,7 @@ A migration that is already in its state is skipped. Any failure rolls the whole
 included, and the service does not start.
 
 Knex runs the files through a migration source of our own (`createKnexMigratorConfig` of
-`@herd/sql-migrations`), which reads the two files of a folder. Knex keeps its history in `public.board_db_migrations` and its lock in
+`@herd/sql-migrations`), which reads the two files of a folder. Knex records the applied migrations in `public.board_db_migrations` and its lock in
 `public.board_db_migrations_lock`. They are in `public` because the first migration is the one that creates
 the `board` schema.
 
@@ -167,12 +167,12 @@ with the reality in front. Knex's own message, which holds the whole SQL file, i
 The migrating itself is a package of its own, `packages/sql-migrations`, so that another schema can be
 installed the same way. It has no NestJS, no realities and no knowledge of the Board. It is given a location:
 
-| Field of `SqlMigrationsLocation` | Value in this service (`BOARD_MIGRATIONS_LOCATION`) |
+| Field of `MigrationsLocation` | Value in this service (`BOARD_MIGRATIONS_LOCATION`) |
 |---|---|
 | `migrationsDirectory` | `sql/migrations` |
 | `migrationsConfigFile` | `sql/migrations.json` |
-| `historyTable` | `board_db_migrations` |
-| `historySchema` | `public` |
+| `migrationsStateTable` | `board_db_migrations` |
+| `migrationsStateSchema` | `public` |
 
 It exports two functions:
 
@@ -186,8 +186,8 @@ How to use the package in another service is in its own `README.md`.
 The package has its own tests, with two small migrations of its own (`packages/sql-migrations/test`). The
 tests of this service cover the Board's SQL: its `up.sql` and `down.sql` files and the built board.
 
-**A second service that uses the package** gives its own location, with its own history table. Two services
-that share one history table would each see the other's migrations as missing files.
+**A second service that uses the package** gives its own location, with its own migrations state table. Two services
+that share one migrations state table would each see the other's migrations as missing files.
 
 ## 5. The jobs
 
@@ -277,7 +277,7 @@ An invalid value fails the start with the name of the variable.
 | `src/app` | The two modules. `DatabaseModule` creates the configuration, the pools, the migrations and the jobs, and closes the pools at shutdown. |
 | `src/config` | The variables, their checks, and the configuration made from them. |
 | `src/database` | The pool factory and its settings. |
-| `src/database/migrations` | `DatabaseMigrations`, which migrates each reality at start and names the reality in a failure, and `BOARD_MIGRATIONS_LOCATION`: the SQL folders, `sql/migrations.json` and the history table. |
+| `src/database/migrations` | `DatabaseMigrations`, which migrates each reality at start and names the reality in a failure, and `BOARD_MIGRATIONS_LOCATION`: the SQL folders, `sql/migrations.json` and the migrations state table. |
 | `packages/sql-migrations` | Not in this package. The reading of the configuration file, the migration source for Knex, and the reverts and applies in one transaction (4.5). |
 | `src/database/jobs` | `BoardJobs`: the two jobs, their runs for each reality, their errors and their metrics. |
 | `src/api/http` | The health paths and the metrics path. |

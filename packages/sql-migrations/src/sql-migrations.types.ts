@@ -1,11 +1,11 @@
-export interface SqlMigrationsLocation {
+export interface MigrationsLocation {
   readonly migrationsDirectory: string;
   readonly migrationsConfigFile: string;
-  readonly historyTable: string;
-  readonly historySchema: string;
+  readonly migrationsStateTable: string;
+  readonly migrationsStateSchema: string;
 }
 
-export interface SqlMigration {
+export interface Migration {
   readonly name: string;
 }
 

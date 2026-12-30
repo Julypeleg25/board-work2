@@ -1,17 +1,17 @@
 import type { Knex } from 'knex';
 import type { MigrationConfig } from './migrations-config.types';
 import { createKnexMigratorConfig } from './sql-migration-source';
-import type { MigrationsResult, SqlMigration, SqlMigrationsLocation } from './sql-migrations.types';
+import type { MigrationsResult, Migration, MigrationsLocation } from './sql-migrations.types';
 
 export const setMigrationStates = (
   database: Knex,
-  location: SqlMigrationsLocation,
+  location: MigrationsLocation,
   migrationsConfig: readonly MigrationConfig[],
 ): Promise<MigrationsResult> => {
   const knexMigratorConfig = createKnexMigratorConfig(location);
 
   return database.transaction(async (transaction) => {
-    const [alreadyAppliedMigrations]: [SqlMigration[]] = await transaction.migrate.list(knexMigratorConfig);
+    const [alreadyAppliedMigrations]: [Migration[]] = await transaction.migrate.list(knexMigratorConfig);
     const alreadyAppliedNames = new Set(alreadyAppliedMigrations.map(({ name }) => name));
     const migrationsToRevert = migrationsConfig
       .filter(({ name, state }) => state === 'down' && alreadyAppliedNames.has(name))

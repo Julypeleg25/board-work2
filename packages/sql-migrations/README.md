@@ -36,15 +36,15 @@ The folder names sort in the order the migrations are applied.
 **A location**, which names both and the table where Knex records the applied migrations:
 
 ```ts
-const location: SqlMigrationsLocation = {
+const location: MigrationsLocation = {
   migrationsDirectory: join(__dirname, 'sql', 'migrations'),
   migrationsConfigFile: join(__dirname, 'sql', 'migrations.json'),
-  historyTable: 'board_db_migrations',
-  historySchema: 'public',
+  migrationsStateTable: 'board_db_migrations',
+  migrationsStateSchema: 'public',
 };
 ```
 
-Two services must not share one history table. Each would see the other's migrations as missing files.
+Two services must not share one migrations state table. Each would see the other's migrations as missing files.
 
 ## How to use it
 

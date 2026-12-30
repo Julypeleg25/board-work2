@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Knex } from 'knex';
 import { DOWN_FILE_NAME, UP_FILE_NAME } from './sql-migrations.constants';
-import type { SqlMigration, SqlMigrationsLocation } from './sql-migrations.types';
+import type { Migration, MigrationsLocation } from './sql-migrations.types';
 
 const runSqlFile = async (
   database: Knex,
@@ -25,10 +25,10 @@ export const listMigrationNames = (migrationsDirectory: string): string[] =>
 
 export const createKnexMigratorConfig = ({
   migrationsDirectory,
-  historyTable,
-  historySchema,
-}: SqlMigrationsLocation): Knex.MigratorConfig => {
-  const migrationSource: Knex.MigrationSource<SqlMigration> = {
+  migrationsStateTable,
+  migrationsStateSchema,
+}: MigrationsLocation): Knex.MigratorConfig => {
+  const migrationSource: Knex.MigrationSource<Migration> = {
     getMigrations: async () => listMigrationNames(migrationsDirectory).map((name) => ({ name })),
     getMigrationName: ({ name }) => name,
     getMigration: async ({ name }) => ({
@@ -37,5 +37,5 @@ export const createKnexMigratorConfig = ({
     }),
   };
 
-  return { migrationSource, tableName: historyTable, schemaName: historySchema };
+  return { migrationSource, tableName: migrationsStateTable, schemaName: migrationsStateSchema };
 };

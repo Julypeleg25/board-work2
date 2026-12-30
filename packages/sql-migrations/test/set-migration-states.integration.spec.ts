@@ -19,7 +19,7 @@ const fetchValue = async <TValue>(sql: string): Promise<TValue> =>
 
 const fetchAppliedMigrations = (): Promise<string[]> =>
   fetchValue(
-    `SELECT coalesce(array_agg(name ORDER BY id), '{}') AS value FROM public.sql_migrations_test_history`,
+    `SELECT coalesce(array_agg(name ORDER BY id), '{}') AS value FROM public.sql_migrations_test_state`,
   );
 
 const fetchIsTableInstalled = (table: string): Promise<boolean> =>
@@ -35,7 +35,7 @@ describe('setMigrationStates', () => {
   beforeEach(() =>
     database.raw(
       `DROP SCHEMA IF EXISTS sql_migrations_test CASCADE;
-       DROP TABLE IF EXISTS public.sql_migrations_test_history, public.sql_migrations_test_history_lock`,
+       DROP TABLE IF EXISTS public.sql_migrations_test_state, public.sql_migrations_test_state_lock`,
     ),
   );
 
@@ -85,7 +85,7 @@ describe('setMigrationStates', () => {
 
   it('changes nothing when one migration fails, and names the migration, its file and the database error', async () => {
     await migrate(configWith('up', 'up'));
-    await database.raw(`DELETE FROM public.sql_migrations_test_history WHERE name = '1_first'`);
+    await database.raw(`DELETE FROM public.sql_migrations_test_state WHERE name = '1_first'`);
 
     await expect(migrate(configWith('up', 'down'))).rejects.toThrow(
       new Error('Migration 1_first failed (up.sql): schema "sql_migrations_test" already exists'),
