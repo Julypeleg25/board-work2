@@ -21,7 +21,7 @@
     "typecheck": "tsc -b packages/models packages/utils packages/service packages/board-db packages/client --pretty && tsc -p packages/models/tsconfig.test.json --pretty && tsc -p packages/utils/tsconfig.test.json --pretty && tsc -p packages/service/tsconfig.test.json --pretty && tsc -p packages/sql-migrations/tsconfig.test.json --pretty && tsc -p packages/board-db/tsconfig.test.json --pretty && npm run check:query-metadata && npm run check:api-lists",
     "check:query-metadata": "node tools/sql/verify-board-query-metadata.mjs",
     "check:api-lists": "node .opencode/skills/add-board-filter/scripts/check-board-filters.mjs && node .opencode/skills/add-group-or-sort-option/scripts/check-api-enums.mjs && node .opencode/skills/add-graphql-operation/scripts/check-graphql-operations.mjs",
-    "test": "vitest run",
+    "test": "tsc -b packages/models packages/utils && vitest run",
     "test:watch": "vitest",
     "test:integration": "npm run build:service && vitest run --config vitest.integration.config.ts",
     "start:service": "node packages/service/dist/main.js",

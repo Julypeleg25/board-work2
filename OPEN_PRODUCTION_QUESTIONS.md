@@ -2205,3 +2205,30 @@ rows. `board.write_eagle_rows` writes only the rows that differ, so nothing is e
 locked, and the changes go through the change log to the API service. Not checked: whether flat rows of
 eagles that no longer exist are removed this way, and how long the drain takes for a whole reality at 500
 rows for each run.
+
+## 55. Is there a connection pooler between the API service and the database?
+
+**Why it matters:** the service sets three session settings on every connection it opens: `jit=off`,
+`work_mem=16MB` and `client_connection_check_interval=1s`. It sends them as the `options` start-up parameter
+of the connection (`packages/service/src/database/database-pool.factory.ts`). A pooler such as PgBouncer
+rejects a start-up parameter it does not know, unless it is told to ignore it (`ignore_startup_parameters`).
+A proxy that passes the connection through untouched, such as HAProxy in TCP mode, is not affected.
+
+The third setting is what stops a cancelled query on the database server: the service ends the connection,
+and the server notices within a second. A pooler in transaction mode would also break that, because ending
+the client connection does not end the server connection behind it.
+
+**Questions:**
+
+1. What is on the route from the service to the database in INT and in production: a direct connection, a TCP
+   proxy, or a pooler? If a pooler: which one, and in which mode (session or transaction)?
+2. If there is a pooler, does it pass the `options` start-up parameter?
+
+**If the answer is a direct connection or a TCP proxy:** nothing to change.
+
+**If the answer is a pooler:** the three settings must be set another way (on the database role, or with
+`SET` after connecting), and cancelling a running query needs another design. Both are changes to the pool
+factory and to `withReadOnlyTransaction`.
+
+**Decided by the owner on 2026-12-30:** a table of the Board's own with one row for each wolf and eagle pair,
+which would replace the list search, is not to be built for now.

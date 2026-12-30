@@ -28,7 +28,7 @@
   "devDependencies": {
     "@types/pg": "^8.11.0",
     "@types/ws": "^8.5.0",
-    "graphql-ws": "^5.16.0",
+    "graphql-ws": "^6.0.0",
     "ws": "^8.18.0"
   }
 }

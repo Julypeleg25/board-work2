@@ -20,7 +20,7 @@ by the compiler.**
 |---|---|---|---|
 | Columns of `board.eagle_row` | `0001-board-tables.sql`, and later migrations | `EAGLE_BOARD_ROW_COLUMN` | `npm run typecheck` fails (the metadata check). A removed column that a deployed service still selects fails every board query of that service. |
 | Names in `changed_fields` | `board.changed_fields` writes column names as text | Compared with `EAGLE_BOARD_ROW_COLUMN` values | A column missing from `board.changed_fields`: a change to it alone is never logged, and boards that use it stay old with no error. The metadata check catches a missing comparison. |
-| Columns of `board.change_log` | `0001-board-tables.sql` | `change-log.queries.ts` selects `sequence`, `kind`, `eagle_id`, `keys`, `impact`, `changed_fields`, and filters on `transaction_id` | Every poll fails. `/readiness` turns 503 and no board is updated. |
+| Columns of `board.change_log` | `0001-board-tables.sql` | `fetch-change-log.ts` selects `sequence`, `kind`, `eagle_id`, `keys`, `impact`, `changed_fields`, and filters on `transaction_id` | Every poll fails. `/readiness` turns 503 and no board is updated. |
 | `kind` values `0`, `1`, `2` | Written as numbers in the triggers and the sync | `CHANGE_KIND` | A kind the service does not know is matched to no query: the change is dropped silently. |
 | `impact` bits `1`, `2`, `4` | Written as numbers | `QUERY_IMPACT` | A change reaches the wrong listeners, or none. Silent. |
 | Key prefixes `fox:`, `owl:`, `boar:`, `wolf:`, `hawk:`, `elephant:`, `eagle:`, `preset:` | `board.selection_keys`, and the trigger functions | `EAGLE_SELECTION_KEY_PREFIX` | A query that selected by that kind never hears of a change to it. Silent. The database also writes `otter:` keys; the service ignores them today. |
@@ -48,7 +48,7 @@ that stops writing.
 | Connections for each reality, 2 | `MAX_CONNECTIONS` | More connections taken from the primary. | Below 2, the two jobs wait for each other. |
 | Lock timeout of a migration, 5 s | The first lines of each migration | A migration waits longer for a busy table, and the writers queue behind it for that long. | A migration fails more often on a busy database, and the pod restarts to retry. |
 
-**How short can the retention be?** The boards depend on it. After a gap in polling the API service does
+**How short can the retention be?** The boards depend on it. After a gap in polling shorter than 10 seconds the API service does
 **not** fetch everything again: it keeps its cursor and reads the change log from where it stopped, and only
 the queries those rows affect are fetched (`docs/04-board-api-service.md` 3.4). A change-log row that the
 cleanup deleted before a pod read it is a change that pod never hears of: the boards it affects stay old,
@@ -61,8 +61,9 @@ measured; they are in `docs/TO-ANSWER.md`. The owner set three hours on 2026-12-
 with the setting so that it can be changed without a code change. A pod that restarts is not affected: it starts with no result and
 fetches everything.
 
-The first of the three is bounded by the code: after 10 seconds of failed polls the pod closes its sockets
-and so drops every result it holds (`docs/04-board-api-service.md` 3.4). A longer outage therefore loses
+The first of the three is bounded by the code: once 10 seconds have passed since the last successful poll the
+pod closes its sockets, drops its change-log cursor, marks every shared query out of date and requests every
+watched version again (`docs/04-board-api-service.md` 3.4). A longer outage therefore loses
 nothing. What remains is the 10 seconds, plus the one poll that is running when they pass. The other two
 numbers are not known.
 
@@ -117,7 +118,8 @@ numbers are not known.
 | Fetching in parallel when a query is marked out of date during a fetch | An older result could arrive after a newer one and be sent last. Today the query fetches once more after the running fetch ends. |
 | Polling in place of notifications | Not a free choice: `LISTEN` does not work on a replica. Moving the service to the primary would allow it and would put the read load there. |
 | Sending only the difference between two results | Not built. The whole result is compared and sent again. `docs/04-board-api-service.md` 5.3. |
-| The closing of sockets on a polling outage is removed | A pod that could not poll for longer than the change-log retention comes back with boards that miss changes, and no error. The retention must then cover the longest outage a running pod can have, which nothing bounds. |
+| The closing of sockets on a polling outage is removed | The clients of a pod that cannot poll stay on results that no longer change, with nothing telling them. |
+| The invalidation of all queries or the dropping of the cursor on a polling outage is removed | A pod that could not poll for longer than the change-log retention comes back with boards that miss changes, and no error. The retention must then cover the longest outage a running pod can have, which nothing bounds. |
 | The order of shutdown steps | The shutdown signal must come first: it cancels running reads and ends the poll loop. The pools close last, after the loops have ended, or a running read fails on a closed pool. |
 | `characterType` gets a default, or SQL starts to read it | It is part of the shared-query key and of no SQL today. `docs/decisions/003-...` says what was decided and why not to change it alone. |
 

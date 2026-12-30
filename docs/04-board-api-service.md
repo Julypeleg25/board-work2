@@ -111,27 +111,28 @@ board queries can therefore use up the read pool without delaying the poll.
 ### 3.4 When polling fails
 
 A failed poll is logged and retried after one second. While polling is down, `getIsChangePollingAvailable()`
-is false and **no shared query fetches**: a result fetched now could not be kept current. The cursor is kept,
-so the first successful poll delivers everything that was missed, and then the waiting queries resume
-(`onPollingAvailable`).
+is false and **no shared query fetches**: a result fetched now could not be kept current. For a failure shorter
+than 10 seconds the cursor is kept, so the first successful poll delivers everything that was missed, and then
+the waiting queries resume (`onPollingAvailable`).
 
 This catch-up is from the change log, not by fetching everything again. When polling returns, a query
 fetches only if it was already out of date or one of the missed rows affects it. A fetch that fails while
 polling is down is not retried on a timer: it waits for polling to return.
 
-**When polling stays down, the clients are sent away.** A short failure is bridged as above. Once polls have
-failed for 10 seconds (`POLLING_OUTAGE_DELAY_MS`, counted from the first failed poll), each further failed
-poll closes every open socket (`onPollingOutage`, `WebSocketConnections.closeAll`) with close code 1013, "try
+**When polling stays down, the clients are sent away.** A short failure is bridged as above. Once 10 seconds
+have passed since the last successful poll (`POLLING_OUTAGE_DELAY_MS`; since the start, if no poll has
+succeeded yet), each failed poll closes every open socket (`onPollingOutage`, `WebSocketConnections.closeAll`) with close code 1013, "try
 again later" (`TRY_AGAIN_LATER_CLOSE_CODE`). The reasons:
 
 - Until then the clients of this pod sat on results that no longer changed, with nothing telling them. A
   closed socket is something a client can act on: the `graphql-ws` client reconnects after this code.
 - `/readiness` is already 503 (7.9), so a reconnecting client is given another pod, where there is one.
-- Closing the sockets removes every listener, so every shared query and every entity stream of the pod is
-  disposed (5.2). The pod then holds no result at all, and whoever comes back later starts with a fresh
-  fetch. So an outage longer than those 10 seconds cannot leave a missed change behind, whatever the
-  cleanup deleted meanwhile. Only a gap shorter than that relies on the change log
-  (`docs/10-change-impact.md` 2.1).
+- On each such poll the service also drops its change-log cursor, marks every shared query out of date
+  (`invalidateAllQueries`) and requests the version of every watched eagle again
+  (`requestAllEntityVersions`). When polling returns, the next poll starts at the current end of the log and
+  everything that is still open is fetched again. So an outage longer than those 10 seconds cannot leave a
+  missed change behind, whatever the cleanup deleted meanwhile, and whether or not a socket had finished
+  closing. Only a gap shorter than that relies on the change log (`docs/10-change-impact.md` 2.1).
 
 The sockets are closed again at every failed poll, once a second, so a client that connects to the pod
 during the outage is sent away too. When every pod has lost the replica, clients reconnect and are closed in
@@ -351,8 +352,9 @@ There is one `EntityVersionFetcher` for the whole service. It has a set of eagle
 
 It fetches versions only, with one query for all the ids, through `DatabaseQueryFetcher` on the read pool.
 
-The fetcher does not know about subscribers. It gets a callback at construction and calls it with the fetched
-versions. `EntityVersionSubscriptions` is that callback's owner and does the comparison of 6.3.
+The fetcher does not know about subscribers. It gets two callbacks at construction: one receives the fetched
+versions, the other answers whether an eagle is still watched, and is used only to queue ids again after a
+failed fetch. `EntityVersionSubscriptions` owns both and does the comparison of 6.3.
 
 ### 6.5 Reacting to changes
 
@@ -526,7 +528,7 @@ Shutdown runs in two NestJS phases:
    are cancelled (5.5) and the polling loop ends. In the same phase the GraphQL module stops its server,
    which ends the WebSocket connections. Which of the two runs first is NestJS's order between modules and
    was not established.
-2. **Application shutdown.** `EaglesLifecycle.onApplicationShutdown` waits for the polling loop and the version fetcher to finish, and
+2. **Application shutdown.** `EaglesLifecycle.onApplicationShutdown` waits for the polling loop and the version fetcher to finish, closes every open entity stream, and
    `DatabaseModule` closes the two pools.
 
 ## 8. How the code is divided

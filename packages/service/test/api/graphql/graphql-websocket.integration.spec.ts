@@ -6,7 +6,7 @@ import type {
   EntityVersionChange,
   EntityVersionSubscriptionResponse,
 } from '@herd/models';
-import { createClient, type ExecutionResult } from 'graphql-ws';
+import { createClient, type FormattedExecutionResult } from 'graphql-ws';
 import WebSocket from 'ws';
 import { fetchEagleVersions } from '../../../src/eagles/entities/eagle-entity.queries';
 import { createTestKnex, ID, loadHerdFixture } from '../../fixtures/herd-fixture';
@@ -18,7 +18,7 @@ import {
   stopService,
 } from '../../helpers/service-process';
 
-type OperationResult<TData> = ExecutionResult<TData, unknown>;
+type OperationResult<TData> = FormattedExecutionResult<TData, unknown>;
 
 interface BoardCountData {
   readonly boardCount: BoardCountEvent;

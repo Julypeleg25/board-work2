@@ -61,7 +61,7 @@ mechanism or on jargon.
 | `.constants.ts` | Constant values. In `packages/models`, also the type of the same name as a constant object (`docs/05-packages.md` 2.4). |
 | `.utils.ts` | Functions that keep no state. |
 | `.schemas.ts`, `.schema.ts` | zod schemas. |
-| `.queries.ts` | Functions that run one SQL statement each and return rows. |
+| `.queries.ts` | Functions that run SQL and return rows. |
 | `.sql.ts` | Functions that build SQL text and its parameters. They run nothing. |
 | `.resolver.ts` | A GraphQL resolver class. |
 | `.module.ts`, `.controller.ts`, `.tokens.ts`, `.lifecycle.ts`, `.options.ts`, `.factory.ts`, `.registry.ts`, `.metrics.ts` | The piece that the ending names. |
@@ -72,8 +72,10 @@ mechanism or on jargon.
 `.types.ts` file, except the five types in `packages/models` that share a name with their constant object and
 sit beside it.
 
-**Tests mirror the sources.** The test of `src/board/sql/board-filters.sql.ts` is
-`test/board/sql/board-filters.sql.spec.ts`. A test that needs a database ends in `.integration.spec.ts` and
+**Most tests mirror the sources.** The test of `src/board/sql/board-filters.sql.ts` is
+`test/board/sql/board-filters.sql.spec.ts`. Small files of one folder share a spec (`resolvers.spec.ts`,
+`subscription-streams.spec.ts`), and the grouping SQL is tested through `board-query.sql.spec.ts` and on the
+test database. A test that needs a database ends in `.integration.spec.ts` and
 is not part of `npx vitest run`.
 
 ## 3. TypeScript
@@ -175,8 +177,8 @@ A class is used where NestJS injects it, or where an object holds state over tim
 - **A text match escapes `%` and `_`** with `toContainsPattern`, so they are ordinary characters.
 - **In a board statement, a flat-row column is written through `EAGLE_BOARD_ROW_COLUMN`,** not as a text of
   its own. The metadata check finds the columns a statement reads by this. *Not followed* in two statements
-  the metadata check does not cover: `bank-eagle-ids.queries.ts` and the otter part of
-  `filter-options.sql.ts` write column names as text.
+  the metadata check does not cover: `bank-eagle-ids.queries.ts` and the outer select of
+  `filter-options.sql.ts` (otter, fang, tangle and tangle reason) write column names as text.
 - **Every column a statement reads is declared** in the query's dependencies. See
   `docs/04-board-api-service.md` section 4.2.
 

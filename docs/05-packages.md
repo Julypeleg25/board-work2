@@ -57,7 +57,8 @@ export type EagleSelection = z.output<typeof eagleSelectionSchema>;
 ```
 
 There is one definition. The check that runs on a request and the type the compiler uses cannot drift apart.
-The service validates every board, count, filter-options, bank and search request with these schemas
+The service validates every board, count, filter-options and search request with these schemas; a bank
+request is checked by GraphQL only
 (`04-board-api-service.md`, section 7.5).
 
 **What the service sends back is a plain TypeScript interface**, such as `BoardResult` or `EagleEntity`. The
@@ -149,9 +150,10 @@ from the normal form, and two queries that differ only in it would share one res
 The `isTimeCritical` filter takes effect only together with at least one of a fixed list of other filters
 (`isTimeCriticalFilterActive`). Alone, it is ignored.
 
-That rule is used in three places: the normal form (here), the SQL condition, and the query's dependencies
-(both in the service). It is one function so the three cannot disagree. It is in `utils` and not in the
-service because the client's key must follow the same rule.
+That rule is applied in one place, the normal form (here): an inactive `isTimeCritical` is removed there. The
+SQL condition and the query's dependencies, both in the service, read the normalised filters and hold no copy
+of the rule, so they must never be given filters that were not normalised. The rule is in `utils` and not in
+the service because the client's key must follow it too.
 
 **Why the filter depends on the others.** The behaviour matches the original service, which applies this
 filter only behind the same gate. It was not chosen anew here. The list of activating filters is therefore the

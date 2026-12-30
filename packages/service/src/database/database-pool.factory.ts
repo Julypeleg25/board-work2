@@ -18,4 +18,5 @@ export const createDatabasePool = (poolConfig: DatabasePoolConfig): Knex =>
       max: poolConfig.maxConnections,
     },
     acquireConnectionTimeout: poolConfig.acquireTimeoutMs,
+    compileSqlOnError: false,
   });

@@ -13,7 +13,8 @@ This document says how to build, run and test the code, and what to run before h
   single package.
 - A PostgreSQL database, only for running a service or the integration tests. Building, type checking and
   the unit tests need none. The unit tests do need `packages/models` and `packages/utils` built, because the
-  other packages import them as built packages: run `npm run typecheck` once first.
+  other packages import them as built packages: `npm test` builds the two first. `npx vitest run` alone does
+  not, and then runs against the last build.
 
 ## 2. The packages and their build order
 
@@ -26,7 +27,8 @@ This document says how to build, run and test the code, and what to run before h
 | `packages/board-db` | `sql-migrations` | `npm run build:board-db` |
 
 The TypeScript compiler builds them in this order by project references. The API service's integration tests
-also use the database service, to install the `board` schema, so those tests need both built.
+install the `board` schema by running the migration files of `packages/board-db/sql` directly; they do not
+need the database service built.
 
 Three things about the build are not obvious:
 
@@ -51,7 +53,7 @@ Run all of them from the repository root.
 | `npm run build:board-db` | Builds the database service. | No |
 | `npm run check:query-metadata` | The metadata check alone. Build the service first. | No |
 | `npm run format` | Prettier, over the whole repository. It writes Unix line endings into files that have Windows ones; see `docs/06-conventions.md` section 7. | No |
-| `npm run test:integration` | Builds both services and runs every integration test. | **Yes** |
+| `npm run test:integration` | Builds the API service and runs every integration test. It does not build the database service: run `npm run build:board-db` first for that package's tests. | **Yes** |
 | `npm run start:service` | Starts the built API service. | Yes |
 
 ### 3.1 The metadata check
@@ -104,7 +106,8 @@ Once it runs:
 | `GET /metrics` | The metrics, as text. |
 
 The service only reads. It needs a database in which the database service has already installed the `board`
-schema: all but two of its operations read `board` tables.
+schema: five of its nine operations read `board` tables, and change polling reads `board.change_log`, so
+without the schema every poll fails and the pod is never ready.
 
 **To fill in the actual repo:** which database a developer points `HERD_PG_URL` at.
 
@@ -136,7 +139,7 @@ database you are not allowed to change. See `docs/03-board-db.md`.
 ### 6.1 Unit tests
 
 `npx vitest run` runs every `*.spec.ts` under `packages/*/test` except the integration tests. They need no
-database. They need `packages/models` and `packages/utils` built. A test lives at the same path under `test` as its source has under `src`.
+database. They need `packages/models` and `packages/utils` built, which `npm test` does first. Most tests live at the same path under `test` as their source has under `src`; see `06-conventions.md` section 2 for the shared specs.
 
 `npx vitest run packages/service/test/board` runs one folder; `npx vitest` watches.
 
@@ -156,7 +159,8 @@ time.
   fixture.
 - **Run them only against a disposable database that nothing else uses.** Never put the mark on a database
   that holds anything worth keeping.
-- They need both services built: `npm run test:integration` does that first.
+- `npm run test:integration` builds the API service first. The tests of the database service need
+  `npm run build:board-db` as well.
 - To run those of one package: `npx vitest run --config vitest.integration.config.ts packages/board-db`.
 
 **To fill in the actual repo:** how a developer gets a disposable database for these tests, and whether they
