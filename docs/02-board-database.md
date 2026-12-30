@@ -65,9 +65,8 @@ Its columns fall into four groups:
 | Flags computed from other tables | `has_policy`, `moose_exists`, `moose_has_partner` | Filters. |
 
 The indexes follow the selection: an index on each single id, a GIN index on the wolf, hawk, elephant
-and hornet id arrays, and a GiST index on the location (`1796256000013_board_finish_build`). Three of them, on
-`otter_id`, `hornet_ids` and the location, cover only rows that have a moose. `campaign_ids` has no
-index.
+and hornet id arrays, and a GiST index on the location (`1796256000013_board_finish_build`). Every index
+covers all rows, also those of eagles without a moose. `campaign_ids` has no index.
 
 **Why a flat table.** Two reasons, the first being the one it was built for:
 
