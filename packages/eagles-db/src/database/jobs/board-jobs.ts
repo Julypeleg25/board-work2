@@ -24,7 +24,7 @@ import {
   QUEUE_STATE_STATEMENT,
   SYNC_QUEUE_DRAIN_JOB,
 } from './board-jobs.constants';
-import type { BoardJob, JobRunRow, QueueStateRow } from './board-jobs.types';
+import type { BoardJob, JobRunResult, QueueState } from './board-jobs.types';
 
 @Injectable()
 export class BoardJobs implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -79,7 +79,7 @@ export class BoardJobs implements OnApplicationBootstrap, OnApplicationShutdown 
       let handledRows = job.rowsPerRun;
 
       while (handledRows >= job.rowsPerRun && this.isRunning) {
-        const result = await pool.raw<{ rows: JobRunRow[] }>(job.statement, [job.rowsPerRun]);
+        const result = await pool.raw<{ rows: JobRunResult[] }>(job.statement, [job.rowsPerRun]);
 
         handledRows = Number(result.rows[0].handled_rows);
       }
@@ -101,7 +101,7 @@ export class BoardJobs implements OnApplicationBootstrap, OnApplicationShutdown 
   }
 
   private async recordQueueState(reality: Reality, pool: Knex): Promise<void> {
-    const result = await pool.raw<{ rows: QueueStateRow[] }>(QUEUE_STATE_STATEMENT);
+    const result = await pool.raw<{ rows: QueueState[] }>(QUEUE_STATE_STATEMENT);
     const queueState = result.rows[0];
 
     syncQueueRowsMetric.set({ reality }, queueState.queued_rows);

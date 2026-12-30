@@ -6,11 +6,11 @@ export interface BoardJob {
   readonly isQueueStateReported: boolean;
 }
 
-export interface JobRunRow {
+export interface JobRunResult {
   handled_rows: string | number;
 }
 
-export interface QueueStateRow {
+export interface QueueState {
   queued_rows: number;
   failed_rows: number;
   oldest_waiting_seconds: number | null;
