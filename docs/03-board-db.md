@@ -110,8 +110,8 @@ look at the SQL of a migration it has applied. This gives two cases:
 | No. This is the state today. | The template is changed and rendered again, and the rendered folders replace those of `sql/migrations/`. A rendered folder is never edited by hand. |
 | Yes | The applied migration is never changed again: a changed folder would change nothing in that database, and nothing would report it. The change is a new migration: a new template folder, its name at the end of `MIGRATIONS` in `render.mjs`, and a new line in `sql/migrations.json` (4.2). |
 
-The steps of the first case are the skills `change-board-sql` and `add-flat-row-column`
-(`.opencode/skills`).
+Every operation, with its steps, checks and tests, is in `docs/12-changing-the-board-sql.md`. The exact
+steps of the first case are the skills `change-board-sql` and `add-flat-row-column` (`.opencode/skills`).
 
 **To fill in the actual repo:** the steps of the second case. They are not written and were never done. What
 is known: a new migration that changes a function holds the whole function again, and its `down.sql` holds
@@ -165,8 +165,10 @@ Three things to know:
 
 ### 4.4 Looking at the state, and failures
 
-There is no command to apply or revert one migration by hand. The only way to change the state of a
-migration is `sql/migrations.json` and a start of the service, so the file and the database cannot disagree.
+The service has no command to apply or revert one migration. The way to change the state of a migration is
+`sql/migrations.json` and a start of the service, so the file and the database cannot disagree. A person can
+still do it by hand with `psql`, as an edge case with rules of its own:
+`docs/12-changing-the-board-sql.md` section 9.
 
 To see what is applied in a reality, ask its primary database:
 
@@ -324,8 +326,7 @@ An invalid value fails the start with the name of the variable.
   connection.
 - **A new reality:** add it to `REALITIES`, add its variable to `boardDbEnvironmentSchema`, and add it to
   `urlByReality` in `loadBoardDbConfig`.
-- **A new migration:** render it from the board kit into `sql/migrations/` and add its line to
-  `sql/migrations.json` (4.2).
+- **A new migration, or any change to the SQL:** `docs/12-changing-the-board-sql.md`.
 - **A new setting of a job:** follow `changeLogRetentionMs`, from the variable to the `parameters` of the
   change-log cleanup in `createBoardJobs`, and to the named parameter in its statement. Each job is given
   only its own parameters.

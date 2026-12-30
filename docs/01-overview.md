@@ -181,6 +181,8 @@ Details: `03-board-db.md`.
    does not follow.
 10. `11-where-the-time-goes.md`: before measuring or speeding anything up, the stages a change passes from
     a source write to the screen, and how each is measured.
-11. `TO-ANSWER.md`: what these documents cannot answer yet. Temporary: each entry is answered by a test or
+11. `12-changing-the-board-sql.md`: before changing anything the Board installs in the database: every
+    operation on the migrations, what checks it, and what to do when a start fails.
+12. `TO-ANSWER.md`: what these documents cannot answer yet. Temporary: each entry is answered by a test or
     by the owner, written into the right document, and removed.
-12. `decisions/`: single decisions that cut across the documents above.
+13. `decisions/`: single decisions that cut across the documents above.
