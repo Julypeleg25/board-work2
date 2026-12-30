@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ChildProcess } from 'node:child_process';
-import type { BoardCountEvent, EntityVersionChange, EntityVersionSubscriptionResponse } from '@herd/models';
+import type {
+  BoardCountEvent,
+  BoardResult,
+  EntityVersionChange,
+  EntityVersionSubscriptionResponse,
+} from '@herd/models';
 import { createClient, type ExecutionResult } from 'graphql-ws';
 import WebSocket from 'ws';
 import { fetchEagleVersions } from '../../../src/eagles/entities/eagle-entity.queries';
@@ -116,6 +121,83 @@ afterAll(async () => {
   if (service) await stopService(service);
 
   await db.destroy();
+});
+
+describe('every other operation, called through the schema', () => {
+  const runOperation = async (query: string, variables: Record<string, unknown>) => {
+    const result = await readFirstResult(client.iterate<Record<string, unknown>>({ query, variables }));
+
+    expect(result.errors).toBeUndefined();
+
+    return result.data;
+  };
+  const selectionQuery = { characterType: 'OPERATIONAL', selection: { foxIds: [FIXTURE_FOX_ID] } };
+
+  it('delivers the board of a selection as a tree of groups', async () => {
+    const data = await runOperation(
+      `subscription Board($boardId: ID!, $query: BoardQueryInput!) {
+        board(boardId: $boardId, query: $query) { boardId result }
+      }`,
+      { boardId: BOARD_ID, query: { ...selectionQuery, groupBy: ['CLAN'] } },
+    );
+
+    expect(data).toMatchObject({
+      board: {
+        boardId: BOARD_ID,
+        result: { total: FIXTURE_FOX_EAGLE_COUNT, limitedCount: FIXTURE_FOX_EAGLE_COUNT, eagleIds: [] },
+      },
+    });
+
+    const { result } = (data as { board: { result: BoardResult } }).board;
+
+    expect(result.rootGroupIds.map((groupId) => result.groups[groupId])).toMatchObject([
+      { option: 'CLAN', key: 'ambush', eagleIds: [ID.e2] },
+      { option: 'CLAN', key: 'meadow', eagleIds: [ID.e1] },
+    ]);
+  });
+
+  it('delivers the filter options of a selection', async () => {
+    const data = await runOperation(
+      `subscription BoardFilterOptions($query: FilterOptionsQueryInput!) { boardFilterOptions(query: $query) }`,
+      { query: { characterType: 'OPERATIONAL', selection: { wolfIds: ['701'] } } },
+    );
+
+    expect(data).toMatchObject({ boardFilterOptions: { wolves: [{ id: '701', name: 'Pack A' }] } });
+  });
+
+  it('returns the eagles of the given ids with their version', async () => {
+    const data = await runOperation(
+      `query EaglesByIds($ids: [ID!]!) { eaglesByIds(characterType: OPERATIONAL, ids: $ids) { id version badgers } }`,
+      { ids: [ID.e1] },
+    );
+    const version = (await db.transaction((transaction) => fetchEagleVersions([ID.e1], transaction))).get(
+      ID.e1,
+    );
+
+    expect(data).toMatchObject({ eaglesByIds: [{ id: ID.e1, version }] });
+  });
+
+  it('returns the bank eagle ids of a selection', async () => {
+    const data = await runOperation(
+      `query BankEagleIds($input: EagleBankInput!) { bankEagleIds(input: $input) }`,
+      { input: { characterType: 'OPERATIONAL', presetIds: ['p1'] } },
+    );
+
+    expect(data).toEqual({ bankEagleIds: [ID.e3] });
+  });
+
+  it('returns the planning names of an eagle', async () => {
+    const data = await runOperation(
+      `query EaglePlanningNames($eagleId: ID!) {
+        eaglePlanningNames(eagleId: $eagleId) { wolfNames hawkNames campaignNames }
+      }`,
+      { eagleId: ID.e1 },
+    );
+
+    expect(data).toEqual({
+      eaglePlanningNames: { wolfNames: ['Pack A'], hawkNames: ['Hawk One'], campaignNames: [] },
+    });
+  });
 });
 
 describe('GraphQL WebSocket API', () => {

@@ -153,6 +153,123 @@ describe('repository SQL against the installed schema', () => {
     });
   });
 
+  it('orders the groups by key with the group of no value last, and keeps each group together', async () => {
+    const expectedRows: [GroupOption, [id: string, groupKey: string | null, groupSize: number][]][] = [
+      [
+        'GROVE_RANK_FILTER',
+        [
+          ['102', '1', 1],
+          ['101', '3', 1],
+        ],
+      ],
+      [
+        'TANGLE',
+        [
+          ['101', 'core', 2],
+          ['102', 'core', 2],
+        ],
+      ],
+      [
+        'TANGLE_REASON',
+        [
+          ['101', '', 1],
+          ['102', 'deep', 1],
+        ],
+      ],
+      [
+        'CLAN',
+        [
+          ['102', 'ambush', 1],
+          ['101', 'meadow', 1],
+        ],
+      ],
+      [
+        'TETHER_STATUS',
+        [
+          ['101', null, 2],
+          ['102', null, 2],
+        ],
+      ],
+      [
+        'HORNET',
+        [
+          ['101', 'Sting', 1],
+          ['102', null, 1],
+        ],
+      ],
+      [
+        'OTTER_NAME',
+        [
+          ['101', 'River', 1],
+          ['102', null, 1],
+        ],
+      ],
+      [
+        'HUNT_STATUS',
+        [
+          ['102', 'FULL', 1],
+          ['101', 'NOT', 1],
+        ],
+      ],
+      [
+        'HAWK',
+        [
+          ['101', 'Hawk One', 1],
+          ['102', 'Hawk One, Hawk Two', 1],
+        ],
+      ],
+      [
+        'WOLF',
+        [
+          ['101', 'Pack A', 1],
+          ['102', 'Pack A, Pack B', 1],
+        ],
+      ],
+      [
+        'BOAR',
+        [
+          ['101', 'Boar One', 2],
+          ['102', 'Boar One', 2],
+        ],
+      ],
+    ];
+
+    await db.transaction(async (transaction) => {
+      const presets = await fetchPresetSelection(undefined, transaction);
+
+      for (const [group, expected] of expectedRows) {
+        const result = await fetchBoardRows(query({ groupBy: [group] }), transaction, presets);
+
+        expect(
+          result.rows.map(({ id, g0, n0 }) => [id, g0, n0]),
+          group,
+        ).toEqual(expected);
+      }
+    });
+  });
+
+  it('orders the eagles by the sort field in the given direction, with eagles of no value last', async () => {
+    const expectedIds: [SortOption, ascending: string[], descending: string[]][] = [
+      ['EAGLE_ID', ['101', '102'], ['102', '101']],
+      ['GROVE_RANK', ['102', '101'], ['101', '102']],
+      ['MOOSE_CODE', ['101', '102'], ['102', '101']],
+      ['RESERVE_RANK', ['102', '101'], ['101', '102']],
+      ['TRAIL_STEP', ['102', '101'], ['101', '102']],
+      ['LATEST_EVENT_AT', ['101', '102'], ['101', '102']],
+    ];
+
+    await db.transaction(async (transaction) => {
+      const presets = await fetchPresetSelection(undefined, transaction);
+      const fetchIds = async (sort: BoardQuery['sort']) =>
+        (await fetchBoardRows(query({ sort }), transaction, presets)).rows.map(({ id }) => id);
+
+      for (const [field, ascending, descending] of expectedIds) {
+        expect(await fetchIds({ field, direction: 'ASC' }), field).toEqual(ascending);
+        expect(await fetchIds({ field, direction: 'DESC' }), field).toEqual(descending);
+      }
+    });
+  });
+
   it('expands presets and reads filter options, eagle search and planning names in one transaction', async () => {
     await db.transaction(async (transaction) => {
       const selection = { presetIds: ['p1'] };

@@ -92,7 +92,7 @@ describe('boardFiltersSchema', () => {
   });
 
   describe('latestEventAt', () => {
-    it("accepts ['true'], ['false'], an empty list and two ISO times with an offset", () => {
+    it("accepts ['true'], ['false'], an empty list and a from-to pair of times", () => {
       for (const latestEventAt of [
         ['true'],
         ['false'],
