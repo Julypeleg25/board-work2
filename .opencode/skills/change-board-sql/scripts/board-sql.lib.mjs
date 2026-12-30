@@ -2,8 +2,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const MIGRATIONS_DIRECTORY = 'packages/eagles-db/sql/migrations';
-export const VERIFY_CONSTANTS_FILE = 'packages/eagles-db/src/verify/verify.constants.ts';
+export const MIGRATIONS_DIRECTORY = 'packages/board-db/sql/migrations';
+export const VERIFY_CONSTANTS_FILE = 'packages/board-db/src/verify/verify.constants.ts';
 export const MIGRATION_NAME_PATTERN = /^(\d{4})-[a-z0-9]+(-[a-z0-9]+)*\.sql$/;
 
 export const readMigrations = (repositoryRoot) => {

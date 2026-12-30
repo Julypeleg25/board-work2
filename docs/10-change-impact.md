@@ -25,7 +25,7 @@ by the compiler.**
 | `impact` bits `1`, `2`, `4` | Written as numbers | `QUERY_IMPACT` | A change reaches the wrong listeners, or none. Silent. |
 | Key prefixes `fox:`, `owl:`, `boar:`, `wolf:`, `hawk:`, `elephant:`, `eagle:`, `preset:` | `board.selection_keys`, and the trigger functions | `EAGLE_SELECTION_KEY_PREFIX` | A query that selected by that kind never hears of a change to it. Silent. The database also writes `otter:` keys; the service ignores them today. |
 | The keys `entities:*` and `options:*` | Written by `board.rebuild`, the initial build, and `board.on_otter_change` | `ALL_ENTITIES_KEY`, `ALL_FILTER_OPTIONS_KEY` | After a rebuild, clients are not told to fetch their watched eagles again; filter options are not refreshed. Silent. |
-| Functions the database service calls | `board.sync_queued_eagles(integer)`, `board.delete_expired_change_log_rows(integer, interval)` | `SYNC_QUEUE_DRAIN_JOB` and `BoardJobs.getChangeLogCleanupJob` | A changed signature: the job fails every run. It is logged, and `eagles_db_job_failures_total` rises. |
+| Functions the database service calls | `board.sync_queued_eagles(integer)`, `board.delete_expired_change_log_rows(integer, interval)` | `SYNC_QUEUE_DRAIN_JOB` and `BoardJobs.getChangeLogCleanupJob` | A changed signature: the job fails every run. It is logged, and `board_db_job_failures_total` rises. |
 | The trigger count | `board.expected_source_triggers()` in the migration `board_source_triggers`, three triggers each | Only the test `database-migrations.integration.spec.ts`, which expects 57 | The test fails. The service does not read the count. |
 | The allowed values of `queue_reason` | A `CHECK` on `board.eagle_sync_queue` | Not read by the service | A new reason without changing the `CHECK` fails the insert. In a trigger that fails the writer's statement (see 4). |
 
@@ -43,7 +43,7 @@ that stops writing.
 | Queue chunk, 500 | `SYNC_QUEUE_DRAIN_JOB.rowLimit` | Each drain call is one longer transaction holding more locks. One failing eagle makes the whole chunk be retried one eagle at a time. | More calls for the same work. A call that handles a full chunk is followed at once by the next, so a backlog is still worked through without waiting. |
 | Drain interval, 1 s | `SYNC_QUEUE_DRAIN_JOB.intervalMs` | A queued eagle waits longer before its row is current. | More empty calls on the primary. |
 | Retry delay, 2 s doubled for each failed attempt, at most 5 minutes | Written in `board.defer_queue_rows`; there is no setting | A row that failed for a passing reason stays wrong longer. | A row that always fails is retried more often, and logs a warning each time. |
-| Change-log retention, 3 hours | `HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS` of the database service, whole hours, at least 1. The service passes it to `board.delete_expired_change_log_rows` on every call. The SQL function's own default, 1 day, applies only to someone who calls it by hand with one argument. | The table is larger. | See below. |
+| Change-log retention, 3 hours | `HERD_BOARD_DB_CHANGE_LOG_RETENTION_HOURS` of the database service, whole hours, at least 1. The service passes it to `board.delete_expired_change_log_rows` on every call. The SQL function's own default, 1 day, applies only to someone who calls it by hand with one argument. | The table is larger. | See below. |
 | Cleanup limit and interval, 10,000 and 1 hour | `CHANGE_LOG_CLEANUP_MAX_ROWS`, `CHANGE_LOG_CLEANUP_INTERVAL_MS` | Fewer, larger deletes. | More, smaller deletes. A full run is followed at once by the next. |
 | Connections for each reality, 2 | `MAX_CONNECTIONS` | More connections taken from the primary. | Below 2, the two jobs wait for each other. |
 | Lock timeout of a migration, 5 s | The first lines of each migration | A migration waits longer for a busy table, and the writers queue behind it for that long. | A migration fails more often on a busy database, and the pod restarts to retry. |
@@ -85,7 +85,7 @@ numbers are not known.
 | Change | What happens |
 |---|---|
 | More API service pods | Supported. Each pod polls on its own and keeps its own shared queries; pods share nothing. The cost is one more poll loop and up to one more read pool on the replica. A client must send its entity stream and its watch-list mutation on the same socket, so they reach the same pod. |
-| A second database service pod | Not designed for; the owner decided on one pod. The drain and the cleanup take rows with `SKIP LOCKED`, so two pods would not corrupt data. Two pods that start a first install or a revert at the same moment are not coordinated (`docs/03-eagles-db.md` 4.3). The metrics would be reported twice, and nothing was tested with two. |
+| A second database service pod | Not designed for; the owner decided on one pod. The drain and the cleanup take rows with `SKIP LOCKED`, so two pods would not corrupt data. Two pods that start a first install or a revert at the same moment are not coordinated (`docs/03-board-db.md` 4.3). The metrics would be reported twice, and nothing was tested with two. |
 | A new reality | A new entry in `REALITIES` and a new address variable. The realities are migrated one after another at start, so the first install of a new one delays the others' maintenance until its build ends. |
 
 ## 4. The triggers and the sync

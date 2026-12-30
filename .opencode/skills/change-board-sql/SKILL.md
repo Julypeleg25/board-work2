@@ -7,16 +7,16 @@ description: Change anything the Board installs in the database (a function, pro
 
 > **STOP: this skill is out of date. Do not follow it.** It describes migrations as numbered `.sql` files that
 > are never edited, with a new file for every change. The migrations are now folders with an `up.sql` and a
-> `down.sql`, rendered from the board kit and listed in `packages/eagles-db/sql/migrations.json`
-> (`docs/03-eagles-db.md` section 4). The steps below and the scripts of `change-board-sql` do not fit them.
+> `down.sql`, rendered from the board kit and listed in `packages/board-db/sql/migrations.json`
+> (`docs/03-board-db.md` section 4). The steps below and the scripts of `change-board-sql` do not fit them.
 > Ask the owner how to make the change; do not work it out from this text.
 
 Everything the Board installs in the database is a numbered SQL file in
-`packages/eagles-db/sql/migrations`. The files are applied in name order, each once, and **never edited after
+`packages/board-db/sql/migrations`. The files are applied in name order, each once, and **never edited after
 they are merged**. A change is always a new file.
 
 Background, if you need it: `docs/decisions/001-migrations-are-plain-sql-files-applied-forward-only.md`,
-`docs/02-board-database.md`, and `docs/03-eagles-db.md` section 4.
+`docs/02-board-database.md`, and `docs/03-board-db.md` section 4.
 
 ## Rules for this skill
 
@@ -79,14 +79,14 @@ Paste the whole statement from step 1 and change it. The file must hold the **co
 - **You changed the return type:** the same `DROP` is required, or the `CREATE OR REPLACE` fails.
 - **A view whose columns changed** other than by adding columns at the end: `DROP VIEW` first.
 
-Then look for callers. Search `packages/eagles-db/src`, `packages/service/src`, both packages' `test`
+Then look for callers. Search `packages/board-db/src`, `packages/service/src`, both packages' `test`
 folders, `scripts`, `tools`, `db`, `docs` and the other migrations for the object's name. The integration
 tests call board functions by name and signature, and nothing but running them shows a stale call. These read board SQL by name or signature today:
 
 | Reader | What it expects |
 |---|---|
-| `packages/eagles-db/src/maintenance/maintenance.constants.ts` | `board.sync_queued_eagles(?)` and `board.delete_expired_change_log_rows(?)`, each returning one value named `handled_rows` |
-| `packages/eagles-db/src/verify/verify.constants.ts` (`BOARD_CATALOG_SQL`) | The exact signatures `board.sync_eagle_rows(text[])`, `board.sync_queued_eagles(integer)`, `board.delete_expired_change_log_rows(integer, interval)`, and the three tables |
+| `packages/board-db/src/maintenance/maintenance.constants.ts` | `board.sync_queued_eagles(?)` and `board.delete_expired_change_log_rows(?)`, each returning one value named `handled_rows` |
+| `packages/board-db/src/verify/verify.constants.ts` (`BOARD_CATALOG_SQL`) | The exact signatures `board.sync_eagle_rows(text[])`, `board.sync_queued_eagles(integer)`, `board.delete_expired_change_log_rows(integer, interval)`, and the three tables |
 | `packages/service/src/database/change-log/change-log.queries.ts` | The columns of `board.change_log` |
 | `packages/service/src/database/change-log/change-event.constants.ts` | The values of `kind` and the bits of `impact` in `board.change_log` |
 
@@ -112,13 +112,13 @@ Change every caller in the same piece of work. **STOP** if a caller is outside t
 - **Then change the count and the list.** Each installation is three triggers. `check-migrations.mjs`
   compares the count only with `EXPECTED_TRIGGER_COUNT`, and not at all once any migration holds
   `DROP TRIGGER`; the rest of this list is yours to keep right.
-  - `EXPECTED_TRIGGER_COUNT` in `packages/eagles-db/src/verify/verify.constants.ts`
-  - `packages/eagles-db/test/migrate/migrate.integration.spec.ts` (the trigger count it expects)
-  - `packages/eagles-db/test/verify/verify.integration.spec.ts` (the count appears inside expected texts,
+  - `EXPECTED_TRIGGER_COUNT` in `packages/board-db/src/verify/verify.constants.ts`
+  - `packages/board-db/test/migrate/migrate.integration.spec.ts` (the trigger count it expects)
+  - `packages/board-db/test/verify/verify.integration.spec.ts` (the count appears inside expected texts,
     such as `57 of 57 installed`, and in the "lost its triggers" case)
   - `db/checks/board-expected-triggers.sql`: the list of installations by table and function. The API
     service's install test and `scripts/database.mjs` compare the database with it.
-  - The number written in `docs/01-overview.md`, `docs/02-board-database.md`, `docs/03-eagles-db.md` and
+  - The number written in `docs/01-overview.md`, `docs/02-board-database.md`, `docs/03-board-db.md` and
     `docs/09-operations.md`
 
   A wrong count ends the service at start: the first verify fails.
@@ -142,8 +142,8 @@ Run these from the repository root, in this order. Each must pass before the nex
    gave you a disposable database.** The tests refuse a database that is not marked as the disposable test database. On one that is, they drop the schemas `board`, `herd`, `zoo` and `upstream` of the
    database in `HERD_PG_URL`, source tables and data included, and build them again from a fixture. Read
    `docs/07-development.md` section 6.2 first. **STOP** if you were not told which database to use; never
-   choose one yourself. Then: `npm run build:eagles-db`, and
-   `npx vitest run --config vitest.integration.config.ts packages/eagles-db`.
+   choose one yourself. Then: `npm run build:board-db`, and
+   `npx vitest run --config vitest.integration.config.ts packages/board-db`.
 
    If they were not run, say so in the report: the SQL of the new file was then **not executed anywhere**.
 
@@ -153,8 +153,8 @@ output.
 ## Step 5. Tests for the change
 
 - **Changed behaviour of a function:** add or change a case in the integration spec that covers it under
-  `packages/eagles-db/test`. Test names are sentences that say what the code does.
-- **Every new migration file must be added to `packages/eagles-db/test/migrate/migrate.integration.spec.ts`:**
+  `packages/board-db/test`. Test names are sentences that say what the code does.
+- **Every new migration file must be added to `packages/board-db/test/migrate/migrate.integration.spec.ts`:**
   its name at the end of `MIGRATIONS`, `LAST_MIGRATION` set to it, and the number in `PROBE` raised so that it
   still sorts after the last real file. Without this the test fails. It needs no other test for being
   applied.

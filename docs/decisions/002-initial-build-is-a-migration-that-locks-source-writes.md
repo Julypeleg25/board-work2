@@ -1,7 +1,7 @@
 # 002. The initial build is a migration that locks source writes
 
 **Status:** in force. Decided 2026-12-28.
-**Applies to:** `packages/eagles-db/sql/migrations/0005-board-initial-build.sql`, `0006-board-row-indexes.sql`,
+**Applies to:** `packages/board-db/sql/migrations/0005-board-initial-build.sql`, `0006-board-row-indexes.sql`,
 `0007-board-source-index.sql`.
 
 ## The decision

@@ -32,6 +32,7 @@ These come before everything else in this file.
 | `docs/07-development.md` | How to build, run and test. It has three lines to fill, on the databases and the load test. |
 | `docs/08-not-built.md` | What the Board does not do. Check each item: something listed as not built may exist in the actual repo. |
 | `docs/09-operations.md` | What to watch and where to look when a board is wrong. Its section 7 is a list of things only the actual repo knows. |
+| `docs/11-where-the-time-goes.md` | The stages of opening a board and of a change reaching it, with the limit and the measurement of each. Check every constant, setting and metric name; in production the metric names may be mapped. Its section 5 lists what cannot be measured yet: leave it, and report what the actual repo can already measure. |
 | `docs/10-change-impact.md` | What happens when a thing is changed. Every row names a constant, a file or a function: check each one, and check each stated effect against the actual code. Its section 6 names metrics and endpoints that differ in the actual repo. |
 | `docs/decisions/001-...`, `002-...`, `003-...` | Three decision records. |
 | `.opencode/skills/add-board-filter` | Skill, with `scripts/check-board-filters.mjs`. |
@@ -122,7 +123,7 @@ These could not be checked in the stand-in repo. Each one is required.
    on it. If the actual repo has the older version, **STOP** and report.
 6. **The trigger count.** Count the trigger installations in the migrations of the actual repo, three
    triggers each, and compare with `EXPECTED_TRIGGER_COUNT`, with the number in the integration tests, and
-   with the number in `docs/01-overview.md`, `docs/02-board-database.md`, `docs/03-eagles-db.md` and
+   with the number in `docs/01-overview.md`, `docs/02-board-database.md`, `docs/03-board-db.md` and
    `docs/09-operations.md`, and with the list in `db/checks/board-expected-triggers.sql`.
 
 ## 5. The marked lines
@@ -145,7 +146,7 @@ leave the mark and report it.
 |---|---|
 | `docs/01-overview.md`, the table of parts | The real client, in place of the stand-in client and web app. |
 | `docs/01-overview.md` and `docs/04-board-api-service.md`, `searchEagleIds` | The real `convertEnglishKeysToHebrew`. In the stand-in it returns the text unchanged. Say what it does here. |
-| `docs/03-eagles-db.md`, the logger and metrics | The services that replace them, and where the replacement is made. |
+| `docs/03-board-db.md`, the logger and metrics | The services that replace them, and where the replacement is made. |
 | `docs/05-packages.md`, the client section | The real client. **STOP** and ask the owner whether to describe it or to remove the section: it is a different code base. |
 | `docs/05-packages.md`, the web section | The same question, the same STOP. |
 | `docs/07-development.md`, running the API service | Which database a developer points the service at. |

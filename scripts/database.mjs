@@ -10,8 +10,8 @@ const container = process.env.HERD_TEST_DB_CONTAINER ?? 'herd-standalone-test-db
 const label = 'herd.disposable';
 const marker = 'herd-disposable-test';
 const port = Number(process.env.HERD_TEST_DB_PORT ?? 55433);
-const boardMigrationsDirectory = 'packages/eagles-db/sql/migrations';
-// The migrations whose state is "up" in the eagles-db configuration file, in its order.
+const boardMigrationsDirectory = 'packages/board-db/sql/migrations';
+// The migrations whose state is "up" in the board-db configuration file, in its order.
 const boardFiles = JSON.parse(readFileSync(root + boardMigrationsDirectory + '.json', 'utf8'))
   .filter(({ state }) => state === 'up')
   .map(({ name }) => boardMigrationsDirectory + '/' + name + '/up.sql');
@@ -70,7 +70,7 @@ export function runFile(file) {
   return sql(readFileSync(new URL('../' + file, import.meta.url), 'utf8'));
 }
 
-// The board is the migrations of the eagles-db package that its configuration file marks "up". Each one runs
+// The board is the migrations of the board-db package that its configuration file marks "up". Each one runs
 // in its own transaction here; the service applies them all in one.
 export function migrateBoard() {
   for (const file of boardFiles) {

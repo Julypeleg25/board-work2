@@ -21,7 +21,7 @@ ready. A person finds them with the query of `docs/09-operations.md` section 4, 
 until someone acts, no change reaches the flat table: boards show old data and no error appears on them. No
 way of putting the triggers back is written down or tried: `docs/TO-ANSWER.md` A11.
 
-**More:** `docs/01-overview.md` section 7, `docs/02-board-database.md` section 9, `docs/03-eagles-db.md`
+**More:** `docs/01-overview.md` section 7, `docs/02-board-database.md` section 9, `docs/03-board-db.md`
 section 10. The skill `change-board-sql` stops at this case.
 
 ### 1.2 Filling the existing rows when a column is added to the flat row
@@ -63,7 +63,7 @@ What exists:
 - An integration test (`database-migrations.integration.spec.ts`) asserts the 57 triggers. It needs a
   database, so it is not part of `npm run typecheck`.
 - The check script of the skill `change-board-sql` (`check-migrations.mjs`) does not run: it reads migration
-  files named `NNNN-words.sql` and the file `packages/eagles-db/src/verify/verify.constants.ts`, and neither
+  files named `NNNN-words.sql` and the file `packages/board-db/src/verify/verify.constants.ts`, and neither
   exists.
 
 The other list checks run in `npm run typecheck` (`check:api-lists`): a filter in every place, the API enums
@@ -94,8 +94,8 @@ These are choices, not gaps. Each is listed so that a proposal to add it starts 
 | Two entity streams on one socket. | Not supported: opening a second closes the first. | `docs/04-board-api-service.md` 6.2 |
 | Notifications from the database instead of polling. | Not possible on a read replica. | `docs/04-board-api-service.md` 3.1 |
 | The initial build as a background job without locks. | Decided against. | `docs/decisions/002-...` |
-| Several pods of the database service with a leader. | Decided against; it runs as one pod. | `docs/03-eagles-db.md` section 7 |
-| Waking the queue drain by a notification. | Not chosen. The drain runs on its interval. | `docs/03-eagles-db.md` section 5 |
+| Several pods of the database service with a leader. | Decided against; it runs as one pod. | `docs/03-board-db.md` section 7 |
+| Waking the queue drain by a notification. | Not chosen. The drain runs on its interval. | `docs/03-board-db.md` section 5 |
 | An index for each sort option. | None exists. A sort orders the matching rows in memory. | `1796256000013_board_finish_build` |
 
 ## 4. Present, and doing nothing

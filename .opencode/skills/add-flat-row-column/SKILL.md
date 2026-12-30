@@ -7,8 +7,8 @@ description: Add a new column to the Board's flat row (`board.eagle_row`) so tha
 
 > **STOP: this skill is out of date. Do not follow it.** It describes migrations as numbered `.sql` files that
 > are never edited, with a new file for every change. The migrations are now folders with an `up.sql` and a
-> `down.sql`, rendered from the board kit and listed in `packages/eagles-db/sql/migrations.json`
-> (`docs/03-eagles-db.md` section 4). The steps below and the scripts of `change-board-sql` do not fit them.
+> `down.sql`, rendered from the board kit and listed in `packages/board-db/sql/migrations.json`
+> (`docs/03-board-db.md` section 4). The steps below and the scripts of `change-board-sql` do not fit them.
 > Ask the owner how to make the change; do not work it out from this text.
 
 `board.eagle_row` has one row for each eagle, computed from the source tables by `board.sync_eagle_rows`. A
@@ -204,7 +204,7 @@ data included, and build them again from a fixture. Read `docs/07-development.md
 **STOP** if you were not told which database to use; never choose one yourself. Then: `npm run
 test:integration`.
 
-A new migration file also needs `packages/eagles-db/test/migrate/migrate.integration.spec.ts` changed: see
+A new migration file also needs `packages/board-db/test/migrate/migrate.integration.spec.ts` changed: see
 the skill `change-board-sql`, step 5.
 
 If they were not run, the report must say in its first line: **the new SQL was not executed anywhere.**

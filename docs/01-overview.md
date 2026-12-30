@@ -21,8 +21,9 @@ complete result again each time the result changes.
 | Part | Where | What it does |
 |---|---|---|
 | Source tables | schemas `herd` and `zoo` | The data itself. Only the replicator writes them. The Board never writes them. |
-| Board schema | schema `board`, installed from `packages/eagles-db/sql` | One flat row for each eagle, a log of changes, a queue of eagles still to sync, and the triggers and functions that keep them current. |
-| Database service | `packages/eagles-db` | Installs and upgrades the board schema, and runs its two recurring jobs. Connects to the primary database. |
+| Board schema | schema `board`, installed from `packages/board-db/sql` | One flat row for each eagle, a log of changes, a queue of eagles still to sync, and the triggers and functions that keep them current. |
+| Database service | `packages/board-db` | Installs and upgrades the board schema, and runs its two recurring jobs. Connects to the primary database. |
+| SQL migrations | `packages/sql-migrations` | Brings a database to the state that a folder of SQL migrations and its configuration file describe. Used by the database service; knows nothing about the Board. |
 | Board API service | `packages/service` | Serves the GraphQL API. Reads only, from a read replica. |
 | Shared models | `packages/models` | The request and result shapes, with their validation, used by the service and the client. |
 | Shared utils | `packages/utils` | Functions used by both the service and the client, such as bringing a query to one normal form. |
@@ -135,7 +136,7 @@ At start, for every reality, in this order:
 nothing: it does not look at the triggers or the flat rows. Its metrics report the state of the queue and the
 failed runs of the two jobs.
 
-Details: `03-eagles-db.md`.
+Details: `03-board-db.md`.
 
 ## 6. Words used in these documents
 
@@ -169,7 +170,7 @@ Details: `03-eagles-db.md`.
 ## 8. What to read next
 
 1. `02-board-database.md`: the board schema, the sync function and the triggers.
-2. `03-eagles-db.md`: the database service.
+2. `03-board-db.md`: the database service.
 3. `04-board-api-service.md`: the API service.
 4. `05-packages.md`: the packages the service and the client share.
 5. `06-conventions.md`: the rules new code follows.

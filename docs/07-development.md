@@ -22,7 +22,8 @@ This document says how to build, run and test the code, and what to run before h
 | `packages/models` | nothing | `npm run build:service` |
 | `packages/utils` | `models` | `npm run build:service` |
 | `packages/service` | `models`, `utils` | `npm run build:service` |
-| `packages/eagles-db` | nothing in this repository | `npm run build:eagles-db` |
+| `packages/sql-migrations` | nothing in this repository | `npm run build:board-db` |
+| `packages/board-db` | `sql-migrations` | `npm run build:board-db` |
 
 The TypeScript compiler builds them in this order by project references. The API service's integration tests
 also use the database service, to install the `board` schema, so those tests need both built.
@@ -47,7 +48,7 @@ Run all of them from the repository root.
 | `npm run typecheck` | Compiles every package but `packages/web`, and the tests of all but the client and web, then runs the metadata check and the list checks (3.2). | No |
 | `npx vitest run` | The unit tests of every package. | No |
 | `npm run build:service` | Builds `models`, `utils` and the API service, and copies the schema. | No |
-| `npm run build:eagles-db` | Builds the database service. | No |
+| `npm run build:board-db` | Builds the database service. | No |
 | `npm run check:query-metadata` | The metadata check alone. Build the service first. | No |
 | `npm run format` | Prettier, over the whole repository. It writes Unix line endings into files that have Windows ones; see `docs/06-conventions.md` section 7. | No |
 | `npm run test:integration` | Builds both services and runs every integration test. | **Yes** |
@@ -109,26 +110,26 @@ schema: all but two of its operations read `board` tables.
 
 ## 5. Running the database service
 
-Build it with `npm run build:eagles-db`, then run `npm run start:eagles-db`, which reads `.env.local`. The
+Build it with `npm run build:board-db`, then run `npm run start:board-db`, which reads `.env.local`. The
 service brings every reality that has an address to the state `sql/migrations.json` describes, then stays up:
 it drains the sync queue and cleans the change log.
 
-`npm run knex:eagles-db -- migrate:list --env opr` runs Knex's own command line against one reality, to list
-the migrations or to apply or revert one by hand. See `docs/03-eagles-db.md` 4.4.
+`npm run knex:board-db -- migrate:list --env opr` runs Knex's own command line against one reality, to list
+the migrations or to apply or revert one by hand. See `docs/03-board-db.md` 4.4.
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `HERD_EAGLES_DB_PRIMARY_URL_OPR` | The primary database of the reality `opr`. | optional |
-| `HERD_EAGLES_DB_PRIMARY_URL_DRL` | The primary database of the reality `drl`. | optional |
-| `HERD_EAGLES_DB_PRIMARY_URL_SIM` | The primary database of the reality `sim`. | optional |
-| `HERD_EAGLES_DB_PORT` | The port of `/liveness`, `/readiness` and `/metrics`. | 3001 |
-| `HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS` | Whole hours a change-log row is kept before the cleanup deletes it. At least 1. | 3 |
+| `HERD_BOARD_DB_PRIMARY_URL_OPR` | The primary database of the reality `opr`. | optional |
+| `HERD_BOARD_DB_PRIMARY_URL_DRL` | The primary database of the reality `drl`. | optional |
+| `HERD_BOARD_DB_PRIMARY_URL_SIM` | The primary database of the reality `sim`. | optional |
+| `HERD_BOARD_DB_PORT` | The port of `/liveness`, `/readiness` and `/metrics`. | 3001 |
+| `HERD_BOARD_DB_CHANGE_LOG_RETENTION_HOURS` | Whole hours a change-log row is kept before the cleanup deletes it. At least 1. | 3 |
 
 At least one of the three addresses must be set. A reality without an address is not served.
 
 **This service changes the database it is pointed at.** It creates the `board` schema, puts triggers on the
 source tables, and on a first install builds the flat table while source writes wait. Never point it at a
-database you are not allowed to change. See `docs/03-eagles-db.md`.
+database you are not allowed to change. See `docs/03-board-db.md`.
 
 ## 6. Tests
 
@@ -156,7 +157,7 @@ time.
 - **Run them only against a disposable database that nothing else uses.** Never put the mark on a database
   that holds anything worth keeping.
 - They need both services built: `npm run test:integration` does that first.
-- To run those of one package: `npx vitest run --config vitest.integration.config.ts packages/eagles-db`.
+- To run those of one package: `npx vitest run --config vitest.integration.config.ts packages/board-db`.
 
 **To fill in the actual repo:** how a developer gets a disposable database for these tests, and whether they
 run in the build pipeline.

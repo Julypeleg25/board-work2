@@ -27,7 +27,7 @@ const SOURCE_FILES = (
   JSON.parse(readFileSync(join(REPOSITORY_ROOT, 'db/install-sequence.json'), 'utf8')) as InstallSequence
 ).source;
 const SEED = readFileSync(join(REPOSITORY_ROOT, 'db/seed/herd-fixture.sql'), 'utf8');
-const BOARD_MIGRATIONS_DIRECTORY = 'packages/eagles-db/sql/migrations';
+const BOARD_MIGRATIONS_DIRECTORY = 'packages/board-db/sql/migrations';
 const BOARD_FILES = (
   JSON.parse(readFileSync(join(REPOSITORY_ROOT, `${BOARD_MIGRATIONS_DIRECTORY}.json`), 'utf8')) as {
     name: string;

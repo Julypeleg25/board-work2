@@ -6,7 +6,7 @@ around it. Each rule says what it is and, where a reason is on record, why.
 Two kinds of rule are kept apart:
 
 - **A rule the code follows everywhere.** These were counted in the sources of `packages/service`,
-  `packages/eagles-db`, `packages/models` and `packages/utils` on 2026-12-29. Each says what was found.
+  `packages/board-db`, `packages/models` and `packages/utils` on 2026-12-29. Each says what was found.
 - **A rule the owner set.** These say so. Some are followed everywhere; where one is not, that is said too.
 
 The stand-in packages `packages/client` and `packages/web` are not covered.
@@ -65,7 +65,7 @@ mechanism or on jargon.
 | `.sql.ts` | Functions that build SQL text and its parameters. They run nothing. |
 | `.resolver.ts` | A GraphQL resolver class. |
 | `.module.ts`, `.controller.ts`, `.tokens.ts`, `.lifecycle.ts`, `.options.ts`, `.factory.ts`, `.registry.ts`, `.metrics.ts` | The piece that the ending names. |
-| no ending but `.ts` | Most often one class, or one function that is a part's entry point, named as the file is. Not always: `metrics.ts` holds a list of metrics, and `migrations-config.ts` and `sql-migration-source.ts` of the database service export more than one thing. |
+| no ending but `.ts` | Most often one class, or one function that is a part's entry point, named as the file is. Not always: `metrics.ts` holds a list of metrics, and `migrations-config.ts` and `sql-migration-source.ts` of `packages/sql-migrations` export more than one thing. |
 
 **Types live next to what they describe.** The types of `board-filters.sql.ts` are in
 `board-filters.sql.types.ts`, in the same folder. *Found:* no `type` or `interface` is declared outside a
@@ -145,7 +145,7 @@ stream that was added closes, so a missing entry cannot happen.
 Names and types carry the meaning. The one comment the owner asked for is the `orConditions` note in
 `eagle-selection.sql.ts`.
 
-The sources of `packages/eagles-db/src` hold no comment.
+The sources of `packages/board-db/src` hold no comment.
 
 SQL files are different: see section 5.
 
@@ -183,7 +183,7 @@ A class is used where NestJS injects it, or where an object holds state over tim
 ### 5.2 SQL the database service installs
 
 - **The migration folders are the output of the board kit** (`migrations-opencode/board-kit`) and are never
-  edited by hand. A change is made in the kit's template and rendered again. See `docs/03-eagles-db.md`
+  edited by hand. A change is made in the kit's template and rendered again. See `docs/03-board-db.md`
   section 4.
 - **A folder is named** with a number, an underscore, and lower-case words with underscores:
   `1796256000011_board_maintenance`. It holds `up.sql` and `down.sql`, and it has a line in

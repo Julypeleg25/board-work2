@@ -70,12 +70,12 @@ not yet confirmed.
 
 ### A5. After a failed first install, what is left in the database?
 
-- **Today:** `03-eagles-db.md` 4.4 says a run is one transaction, so a failure leaves no migration applied.
+- **Today:** `03-board-db.md` 4.4 says a run is one transaction, so a failure leaves no migration applied.
 - **Missing:** whether the schema and the history tables created by the bootstrap survive the failure, and
   what the next start does with them.
 - **How:** test: make the initial build fail (hold a lock on a source table), then inspect the database and
   start again.
-- **Goes to:** `03-eagles-db.md` section 4.
+- **Goes to:** `03-board-db.md` section 4.
 
 ### A6. What does a larger inline limit cost the writer?
 
@@ -186,11 +186,11 @@ mark.
 | Where | The choice whose reason is not confirmed |
 |---|---|
 | `02-board-database.md` section 7 | The drain logs a detail-data change for every eagle it syncs. |
-| `03-eagles-db.md` section 4 | The realities are migrated one after another. |
-| `03-eagles-db.md` section 5 | The verify reports and never repairs. |
-| `03-eagles-db.md` section 5 | The verify runs every minute. |
-| `03-eagles-db.md` section 6 | The cleanup runs every hour. |
-| `03-eagles-db.md` section 7 | One pod, not several with a leader. |
+| `03-board-db.md` section 4 | The realities are migrated one after another. |
+| `03-board-db.md` section 5 | The verify reports and never repairs. |
+| `03-board-db.md` section 5 | The verify runs every minute. |
+| `03-board-db.md` section 6 | The cleanup runs every hour. |
+| `03-board-db.md` section 7 | One pod, not several with a leader. |
 | `decisions/001-...` | One mechanism for migrations; no down files; SQL files and not JavaScript files. |
 | `decisions/002-...` | The initial build as a locked migration, not a background job. |
 | `06-conventions.md` 3.5 | Whether the no-comments rule applies to the database service, where seven files hold comments. |

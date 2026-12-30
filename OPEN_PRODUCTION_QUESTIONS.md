@@ -845,7 +845,7 @@ database URL, `HERD_PG_URL`.
   - **To find out:** how the replicator records a gauge, and under which three metric names.
   - Not run: the kit test of the timer (`board-kit-test/kit.spec.mjs`, needs a database). The load test's
     health check no longer looks at the queue, only at change polling.
-- Local runs: `npm run start:eagles-db` runs the two jobs on the local primary (the earlier
+- Local runs: `npm run start:board-db` runs the two jobs on the local primary (the earlier
   `npm run board:maintain:local` script is removed). Without it nothing drains or cleans locally.
 - Found: the local database was installed from an older Board SQL. Its `board.eagle_sync_queue` has `queued_at`
   where `db/board/10-board-tables.sql` and the gauge query have `created_at`, so the three gauges are NaN
@@ -854,10 +854,10 @@ database URL, `HERD_PG_URL`.
 - Update 2026-12-29: nothing passes `HERD_PG_PRIMARY_URL` to the service any more. Its only remaining use is
   `loadtest/tools/injector.mjs`, which writes test data to the primary.
 
-**Decided (owner, 2026-12-29): `eagles-db` replaces the replicator timer.** The new service
-`packages/eagles-db` owns the board migrations, the queue drain and the change-log cleanup. It runs as one
+**Decided (owner, 2026-12-29): `board-db` replaces the replicator timer.** The new service
+`packages/board-db` owns the board migrations, the queue drain and the change-log cleanup. It runs as one
 instance and handles the three realities itself, named `opr`, `drl` and `sim`
-(`HERD_EAGLES_DB_PRIMARY_URL_OPR`, `_DRL`, `_SIM`). There is no leader election. The earlier decision of
+(`HERD_BOARD_DB_PRIMARY_URL_OPR`, `_DRL`, `_SIM`). There is no leader election. The earlier decision of
 2026-12-17 (option 3, the replicator runs them) no longer holds, and the kit file
 `replicator/board-maintenance.ts` is superseded. The whole kit (`migrations-opencode/board-kit`, its test and
 its documents) was removed from this repository the same day.
@@ -871,10 +871,10 @@ the kit test passed 15 of 15 on a local PostgreSQL 14.
 
 What this leaves open:
 
-- **The repository has two copies of the Board SQL:** the kit templates and `packages/eagles-db/sql`. They have
+- **The repository has two copies of the Board SQL:** the kit templates and `packages/board-db/sql`. They have
   not been compared. A change to one is not in the other.
-- **Two designs for the maintenance exist side by side:** the kit puts the timer in the replicator; `eagles-db`
-  runs it as one instance. The decision above (`eagles-db` replaces the replicator timer) was not withdrawn.
+- **Two designs for the maintenance exist side by side:** the kit puts the timer in the replicator; `board-db`
+  runs it as one instance. The decision above (`board-db` replaces the replicator timer) was not withdrawn.
   Which one the actual repository moves to is the owner's decision.
 - **`BOARD_TIMER_TO_REPLICATOR.docx` describes the timer without the queue-state argument** that the kit's
   timer file got on 2026-12-28. It moves the file that is in the existing service as it is.
@@ -1594,7 +1594,7 @@ Nothing was changed. Needed from the owner: the real migration folders, or the o
 14 files, so the layout can be rebuilt.
 
 Closed (owner decision, 2026-12-28): the Board migrations no longer go through Hasura. They are Knex
-migrations applied by `packages/eagles-db` (see `eagles-db-service-design.md`). `hasura/`,
+migrations applied by `packages/board-db` (see `board-db-service-design.md`). `hasura/`,
 `scripts/hasura-migrations.mjs` and the Hasura case of `scripts/test/database.spec.mjs` are removed.
 
 ## 39. Inputs the service requires but never reads
@@ -1638,7 +1638,7 @@ A list, so nothing is lost. Details are under each number.
 - 24: the production kit was run locally only, not on INT.
 - 25: whether the replicator ever truncates a source table.
 - 26: the isolation level of the replicator's transactions.
-- 27: overtaken on 2026-12-29: the queue drain and the cleanup belong to `eagles-db`, see question 27.
+- 27: overtaken on 2026-12-29: the queue drain and the cleanup belong to `board-db`, see question 27.
 - 30: whether selection sharing is put back (owner decides 2026-12-27).
 - 35: how the real client uses the Board API.
 - 36: the real client's performance changes and their original code.

@@ -1,7 +1,7 @@
 # The board schema: how the database keeps the flat rows current
 
 This document explains the design of everything the Board installs in the database: the `board` schema and the
-triggers on the source tables. All of it is SQL, in `packages/eagles-db/sql/migrations`: one folder for
+triggers on the source tables. All of it is SQL, in `packages/board-db/sql/migrations`: one folder for
 each migration, named in this document by its folder name. Read `01-overview.md` first.
 
 > **Names.** Every name in `backticks`, and every name in a diagram, is a name in the code and is translated
@@ -240,7 +240,7 @@ decide, without a query, which of its open queries the change can affect.
 | `source_table` | The table, for kind `2`. |
 
 Rows older than the retention are deleted by `board.delete_expired_change_log_rows`, called hourly by the
-database service. The retention is the service's setting `HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS`, three
+database service. The retention is the service's setting `HERD_BOARD_DB_CHANGE_LOG_RETENTION_HOURS`, three
 hours by default.
 
 How the service uses these columns is in `04-board-api-service.md`, sections 3 and 4.
@@ -293,7 +293,7 @@ SQL gives none: no queue reason stands for an entity-data change that was not lo
 | `1796256000013_board_finish_build` | The indexes of the flat table. |
 
 Each folder holds `up.sql` and `down.sql`. `down.sql` removes what `up.sql` creates. `sql/migrations.json`
-lists the folders in order, each with the state it must be in; `03-eagles-db.md` says how the database service
+lists the folders in order, each with the state it must be in; `03-board-db.md` says how the database service
 applies them.
 
 The order is a dependency order: tables, then the function that writes them, then the queue and the trigger
@@ -324,7 +324,7 @@ again. A new migration is a new folder and a new line in `sql/migrations.json`.
 The database service applies a migration once. A folder whose SQL changed after it was applied is not applied
 again by itself. The kit's guide `repo-docs/03-change-a-migration.md` lists, for each migration, which
 migrations have to be undone and applied again for a change to it, and what does not work in between. How that
-is done through the database service is open: `03-eagles-db.md` section 4.
+is done through the database service is open: `03-board-db.md` section 4.
 
 - **A new column in the flat row** touches: the table, the whole of `board.write_eagle_rows` with the column
   in its select, insert and update lists, `board.changed_fields`, and the trigger function of the source table

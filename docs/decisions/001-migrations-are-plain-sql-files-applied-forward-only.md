@@ -1,11 +1,11 @@
 # 001. Migrations are plain SQL files, applied forward only by Knex
 
 **Status:** in force. Decided 2026-12-28.
-**Applies to:** `packages/eagles-db/sql/migrations`, `packages/eagles-db/src/migrate`.
+**Applies to:** `packages/board-db/sql/migrations`, `packages/board-db/src/migrate`.
 
 ## The decision
 
-Everything that is installed in the database is a numbered SQL file in `packages/eagles-db/sql/migrations`:
+Everything that is installed in the database is a numbered SQL file in `packages/board-db/sql/migrations`:
 tables, indexes, functions, procedures, triggers, views, the initial build and privileges. The database service
 applies the files in name order with Knex, each file once.
 
@@ -52,7 +52,7 @@ them to Knex.
   file. `CREATE OR REPLACE` with different arguments creates a second function beside the old one, and with a
   different return type it fails.
 - **When you add or remove a trigger:** change `EXPECTED_TRIGGER_COUNT` in
-  `packages/eagles-db/src/verify/verify.constants.ts` in the same change. The verify fails until the number
+  `packages/board-db/src/verify/verify.constants.ts` in the same change. The verify fails until the number
   matches.
 - **Give a new file a name that sorts after every existing one.** Knex does not refuse a new file that sorts
   before an applied one; it runs it.

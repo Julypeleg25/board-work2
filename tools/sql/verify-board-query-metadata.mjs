@@ -26,7 +26,7 @@ const BOARD_RESULT_LIMIT = 10_000;
 // The migrations in the order they are applied. A migration is never edited, so what is installed is what the
 // files say when read in that order: a column a later file adds, and the last definition of a function.
 // Line ends are normalized: a Windows checkout has CRLF, and the section markers below are written with LF.
-const MIGRATIONS_DIRECTORY = new URL('../../packages/eagles-db/sql/migrations/', import.meta.url);
+const MIGRATIONS_DIRECTORY = new URL('../../packages/board-db/sql/migrations/', import.meta.url);
 const migrations = readdirSync(MIGRATIONS_DIRECTORY, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)

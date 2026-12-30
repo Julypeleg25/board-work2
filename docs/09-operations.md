@@ -85,10 +85,10 @@ without it.
 
 | Metric | What it tells you |
 |---|---|
-| `eagles_db_sync_queue_rows` | Rows in the sync queue after the last queue drain. |
-| `eagles_db_sync_queue_failed_rows` | Those of them whose sync by the drain failed at least once. |
-| `eagles_db_sync_queue_oldest_waiting_seconds` | The age of the oldest queue row that has not failed; 0 when none waits. **This is how far behind the oldest waiting eagle is.** |
-| `eagles_db_job_failures_total` | Runs of the queue drain or of the change-log cleanup that failed. The metric does not say which of the two; the log line `Board job failed` does, in its field `job` (`queue drain` or `change-log cleanup`). |
+| `board_db_sync_queue_rows` | Rows in the sync queue after the last queue drain. |
+| `board_db_sync_queue_failed_rows` | Those of them whose sync by the drain failed at least once. |
+| `board_db_sync_queue_oldest_waiting_seconds` | The age of the oldest queue row that has not failed; 0 when none waits. **This is how far behind the oldest waiting eagle is.** |
+| `board_db_job_failures_total` | Runs of the queue drain or of the change-log cleanup that failed. The metric does not say which of the two; the log line `Board job failed` does, in its field `job` (`queue drain` or `change-log cleanup`). |
 
 The three queue metrics are set after each queue drain that succeeded. While the drain fails they keep their
 last value, and only the failure counter moves.
@@ -148,7 +148,7 @@ SELECT id, queue_reason, created_at, updated_at, failed_attempts, retry_at
 | Result | Meaning |
 |---|---|
 | No row. | It is not waiting. Go to step 4. |
-| A row with `failed_attempts` 0. | It is waiting for the drain. If `created_at` is more than a few seconds old, the drain is not running: check that the database service's pod is up, `eagles_db_job_failures_total`, and the log line `Board job failed` with the job `queue drain`. |
+| A row with `failed_attempts` 0. | It is waiting for the drain. If `created_at` is more than a few seconds old, the drain is not running: check that the database service's pod is up, `board_db_job_failures_total`, and the log line `Board job failed` with the job `queue drain`. |
 | A row with `failed_attempts` above 0. | Its sync by the drain fails. It is retried with a growing delay, 5 minutes at most; `retry_at` is the earliest next attempt. The reason is in the database log, as a warning that begins with `board: queued eagle` and names the eagle. |
 
 `queue_reason` says why it was queued: `large_statement` (one statement affected more than 200 eagles,
@@ -177,7 +177,7 @@ SELECT sequence, kind, operation, keys, impact, changed_fields, source_table, ch
   FROM board.change_log WHERE eagle_id = '<the eagle id>' ORDER BY sequence DESC LIMIT 20;
 ```
 
-Rows are kept for three hours, or what `HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS` says. Because the cleanup runs hourly, a row can live up to an hour longer. `changed_fields` lists the flat-row columns that changed; `impact` says who must
+Rows are kept for three hours, or what `HERD_BOARD_DB_CHANGE_LOG_RETENTION_HOURS` says. Because the cleanup runs hourly, a row can live up to an hour longer. `changed_fields` lists the flat-row columns that changed; `impact` says who must
 hear of it (1 board queries, 2 the entity stream, 4 filter options, added together).
 
 - **No row for the change:** nothing was logged. Either the change touched nothing the Board uses, or the sync
@@ -199,7 +199,7 @@ The time a user waits is the sum of these, in order:
 
 | Part | Where to see it |
 |---|---|
-| The queue, for an eagle that went through it. | `eagles_db_sync_queue_oldest_waiting_seconds` |
+| The queue, for an eagle that went through it. | `board_db_sync_queue_oldest_waiting_seconds` |
 | Replication to the replica. | `replica_delay` in step 5 |
 | The poll. | Up to 250 ms, plus `eagles_bff_database_change_poll_duration_seconds` |
 | Running the query again. | `eagles_bff_shared_query_refresh_duration_seconds`, and `eagles_bff_query_fetch_duration_seconds` for the read alone |
