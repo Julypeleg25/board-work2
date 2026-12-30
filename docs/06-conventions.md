@@ -27,11 +27,9 @@ variables, functions, classes, files, metrics, SQL objects.
 | A class is named for what it does or the area it serves, not for the type it returns. | `EagleSearchResolver`, `BoardQueryFetcher` | `EagleIdsRepository` |
 | No long stacked names. If a name needs four nouns, the thing is probably two things. | `queryDependencies` | `changeBatchCountBeforeFetch` |
 
-*Not followed today,* in three places:
+*Not followed today,* in two places:
 
-- The database service uses `verify` and `check` in names (`verifyDatabase`, `getFailedChecks`,
-  `checkPassedMetric`). Its design is parked with the owner.
-- One metric of the database service has "batch" in its name (`eagles_db_job_batch_duration_seconds`).
+- The database service has `Check` in one type name (`HealthCheckResponse`).
 - Seven of the nine GraphQL operations have noun names (`board`, `boardCount`, `eaglesByIds`, ...). Only
   `searchEagleIds` and `updateEntityVersionSubscriptions` are verbs.
 
@@ -67,7 +65,7 @@ mechanism or on jargon.
 | `.sql.ts` | Functions that build SQL text and its parameters. They run nothing. |
 | `.resolver.ts` | A GraphQL resolver class. |
 | `.module.ts`, `.controller.ts`, `.tokens.ts`, `.lifecycle.ts`, `.options.ts`, `.factory.ts`, `.registry.ts`, `.metrics.ts` | The piece that the ending names. |
-| no ending but `.ts` | Most often one class, or one function that is a part's entry point, named as the file is. Not always: `metrics.ts` holds a list of metrics, and `verify.ts` and `maintenance.ts` of the database service export several functions. |
+| no ending but `.ts` | Most often one class, or one function that is a part's entry point, named as the file is. Not always: `metrics.ts` holds a list of metrics, and `migrations-config.ts` and `sql-migration-source.ts` of the database service export more than one thing. |
 
 **Types live next to what they describe.** The types of `board-filters.sql.ts` are in
 `board-filters.sql.types.ts`, in the same folder. *Found:* no `type` or `interface` is declared outside a
@@ -87,7 +85,7 @@ is not part of `npx vitest run`.
 | Functions are constants holding arrow functions: `export const buildX = (...) => ...`. | No `function` declaration. |
 | Fixed sets of values are constant objects with `as const` and a type of the same name, not `enum`. | No `enum`. See `docs/05-packages.md` section 2.4. |
 | No `any`. | None. |
-| Named exports only. | No `export default`. |
+| Named exports only. | One `export default`: `knexfile.ts` of the database service, the file Knex's command line reads. |
 | `import type` for an import that is only a type. | Throughout. |
 | Fields of a type that are not reassigned are `readonly`; lists that are not changed are `readonly T[]`. | Throughout the `.types.ts` files. |
 | The compiler is strict, and also refuses an unused local, an unused parameter, a `switch` case that falls through, and an override without `override`. | `tsconfig.base.json`. |
@@ -147,10 +145,7 @@ stream that was added closes, so a missing entry cannot happen.
 Names and types carry the meaning. The one comment the owner asked for is the `orConditions` note in
 `eagle-selection.sql.ts`.
 
-**Not followed everywhere.** Seven files of `packages/eagles-db/src` hold comments (`main.ts`,
-`eagles-db-config.ts`, `job-loop.ts`, `migrate.ts`, `migrate.constants.ts`, `sql.utils.ts`, `verify.ts`).
-**Open with the owner:** whether the rule applies there or those comments stay. Until it is settled, add no
-new comment and remove none.
+The sources of `packages/eagles-db/src` hold no comment.
 
 SQL files are different: see section 5.
 
@@ -187,19 +182,22 @@ A class is used where NestJS injects it, or where an object holds state over tim
 
 ### 5.2 SQL the database service installs
 
-- **A change is a new migration file.** An existing file is never edited. See
-  `docs/decisions/001-migrations-are-plain-sql-files-applied-forward-only.md`.
-- **A file is named** with four digits, a dash, and lower-case words with dashes: `0004-board-maintenance.sql`.
-- **A file begins with a comment** that names the file. `0005` to `0007` then say what the file does and
-  why; `0001` to `0004` do not. A new file does. SQL files
-  carry comments: a later reader has only the file to learn why a definition changed.
+- **The migration folders are the output of the board kit** (`migrations-opencode/board-kit`) and are never
+  edited by hand. A change is made in the kit's template and rendered again. See `docs/03-eagles-db.md`
+  section 4.
+- **A folder is named** with a number, an underscore, and lower-case words with underscores:
+  `1796256000011_board_maintenance`. It holds `up.sql` and `down.sql`, and it has a line in
+  `sql/migrations.json`.
+- **`down.sql` removes what `up.sql` creates,** and begins with a comment that says what it undoes.
+- **SQL files carry comments** that say what a definition does and why: a later reader has only the file to
+  learn it.
 - **Names are lower-case with underscores.** Everything the Board owns is in the schema `board`.
   A trigger function is `board.on_<table>_change`.
 - **Every name inside a function is written with its schema,** and a `SECURITY DEFINER` function sets
   `search_path = pg_catalog, pg_temp`.
-- **A function is written whole** in the file that changes it.
-- **A file that touches a source table sets a lock timeout,** so it fails at once on a busy table instead of
-  queueing behind writers.
+- **A function is defined whole in one migration.**
+- **A file that touches a source table sets a lock timeout** (`SET LOCAL lock_timeout = '5s'`), so it fails
+  at once on a busy table instead of queueing behind writers.
 
 ## 6. Tests
 
@@ -234,6 +232,6 @@ clean them up: that work is thrown away when they are replaced.
 |---|---|
 | `npm run typecheck` | The compiler rules, the complete lists of 3.2, the metadata check (each statement reads only declared columns, and the flat row's column list is the same everywhere), and the list checks: a filter in every place, the API enums against the models, the operations against the resolvers. |
 | `npx vitest run` | The unit tests. |
-| `check-migrations.mjs` of the skill `change-board-sql` | The migration rules. It compares with a git branch, so it is run by hand. |
+| `check-migrations.mjs` of the skill `change-board-sql` | Nothing today: the script does not run on the migration folders. `docs/08-not-built.md` 1.5. |
 
 Nothing checks the rules of sections 1, 3.3, 3.4 and 3.5. They are held in review.

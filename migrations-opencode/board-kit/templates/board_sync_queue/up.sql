@@ -74,8 +74,8 @@ END $$;
 -- if the batch fails; eagles that failed before are synced one by one. A row leaves the queue in the transaction
 -- that synced its eagle; a failed one stays, deferred.
 -- Returns the number of queue rows taken, synced or deferred: less than max_queue_rows means no more rows are due.
--- A cancelled statement, including a statement timeout, is not caught here: the transaction rolls back, every row
--- stays queued, and the caller retries with fewer rows.
+-- A cancelled statement, including a statement timeout, is not caught here: the transaction rolls back and every row
+-- stays queued for the next call.
 CREATE OR REPLACE FUNCTION board.sync_queued_eagles(max_queue_rows int DEFAULT 500) RETURNS int
 LANGUAGE plpgsql AS $$
 DECLARE

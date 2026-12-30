@@ -13,27 +13,27 @@ export const loadEaglesDbConfig = (): EaglesDbConfig => {
     );
   }
 
-  const settings = parsedEnvironment.data;
+  const environment = parsedEnvironment.data;
   const urlByReality = {
-    opr: settings.HERD_EAGLES_DB_PRIMARY_URL_OPR,
-    drl: settings.HERD_EAGLES_DB_PRIMARY_URL_DRL,
-    sim: settings.HERD_EAGLES_DB_PRIMARY_URL_SIM,
+    opr: environment.HERD_EAGLES_DB_PRIMARY_URL_OPR,
+    drl: environment.HERD_EAGLES_DB_PRIMARY_URL_DRL,
+    sim: environment.HERD_EAGLES_DB_PRIMARY_URL_SIM,
   };
-  const databases = REALITIES.flatMap((reality): RealityDatabaseConfig[] => {
+  const realityDatabases = REALITIES.flatMap((reality): RealityDatabaseConfig[] => {
     const url = urlByReality[reality];
 
     return url === undefined ? [] : [{ reality, url }];
   });
 
-  if (databases.length === 0) {
+  if (realityDatabases.length === 0) {
     throw new Error(
       'Invalid configuration: set HERD_EAGLES_DB_PRIMARY_URL_OPR, _DRL or _SIM to the primary database of a reality',
     );
   }
 
   return {
-    port: settings.HERD_EAGLES_DB_PORT,
-    databases,
-    changeLogRetentionHours: settings.HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS,
+    port: environment.HERD_EAGLES_DB_PORT,
+    realityDatabases,
+    changeLogRetentionHours: environment.HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS,
   };
 };

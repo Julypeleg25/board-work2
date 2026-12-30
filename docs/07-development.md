@@ -109,22 +109,22 @@ schema: all but two of its operations read `board` tables.
 
 ## 5. Running the database service
 
-Build it, then run `node packages/eagles-db/dist/main.js` with one of its two commands:
+Build it with `npm run build:eagles-db`, then run `npm run start:eagles-db`, which reads `.env.local`. The
+service brings every reality that has an address to the state `sql/migrations.json` describes, then stays up:
+it drains the sync queue and cleans the change log.
 
-| Command | What it does |
-|---|---|
-| `migrate` | Applies the pending migrations to every reality that has an address, and ends. |
-| `run` | Applies the pending migrations, then stays up: it verifies, drains the sync queue and cleans the change log. |
+`npm run knex:eagles-db -- migrate:list --env opr` runs Knex's own command line against one reality, to list
+the migrations or to apply or revert one by hand. See `docs/03-eagles-db.md` 4.4.
 
 | Variable | Meaning | Default |
 |---|---|---|
 | `HERD_EAGLES_DB_PRIMARY_URL_OPR` | The primary database of the reality `opr`. | optional |
 | `HERD_EAGLES_DB_PRIMARY_URL_DRL` | The primary database of the reality `drl`. | optional |
 | `HERD_EAGLES_DB_PRIMARY_URL_SIM` | The primary database of the reality `sim`. | optional |
-| `HERD_EAGLES_DB_PORT` | The port of `/health` and `/metrics`. | 3001 |
+| `HERD_EAGLES_DB_PORT` | The port of `/liveness`, `/readiness` and `/metrics`. | 3001 |
 | `HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS` | Whole hours a change-log row is kept before the cleanup deletes it. At least 1. | 3 |
 
-At least one of the three addresses must be set. A reality without an address is skipped.
+At least one of the three addresses must be set. A reality without an address is not served.
 
 **This service changes the database it is pointed at.** It creates the `board` schema, puts triggers on the
 source tables, and on a first install builds the flat table while source writes wait. Never point it at a

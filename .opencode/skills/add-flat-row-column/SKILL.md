@@ -5,6 +5,12 @@ description: Add a new column to the Board's flat row (`board.eagle_row`) so tha
 
 # Add a column to the flat row
 
+> **STOP: this skill is out of date. Do not follow it.** It describes migrations as numbered `.sql` files that
+> are never edited, with a new file for every change. The migrations are now folders with an `up.sql` and a
+> `down.sql`, rendered from the board kit and listed in `packages/eagles-db/sql/migrations.json`
+> (`docs/03-eagles-db.md` section 4). The steps below and the scripts of `change-board-sql` do not fit them.
+> Ask the owner how to make the change; do not work it out from this text.
+
 `board.eagle_row` has one row for each eagle, computed from the source tables by `board.sync_eagle_rows`. A
 new column must be added in six places that have to agree, in one new migration and one TypeScript file. If
 one is missed, boards show wrong data and nothing fails loudly.

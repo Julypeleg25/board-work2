@@ -1,11 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Knex } from 'knex';
-import {
-  ACQUIRE_TIMEOUT_MS,
-  MAX_CONNECTIONS,
-  NO_STATEMENT_TIMEOUT_MS,
-} from '../../src/database/database-pool.constants';
 import { createDatabasePool } from '../../src/database/database-pool.factory';
 
 interface InstallSequence {
@@ -27,14 +22,7 @@ const SEED = readFileSync(join(REPOSITORY_ROOT, 'db/seed/herd-fixture.sql'), 'ut
 
 export const TEST_DATABASE_URL = process.env.HERD_PG_URL ?? 'postgres://postgres@127.0.0.1:55433/postgres';
 
-export const createTestPool = (): Knex =>
-  createDatabasePool({
-    url: TEST_DATABASE_URL,
-    maxConnections: MAX_CONNECTIONS,
-    acquireTimeoutMs: ACQUIRE_TIMEOUT_MS,
-    statementTimeoutMs: NO_STATEMENT_TIMEOUT_MS,
-    applicationName: 'herd-eagles-db-integration-test',
-  });
+export const createTestPool = (): Knex => createDatabasePool(TEST_DATABASE_URL);
 
 export const loadSeededSource = async (pool: Knex): Promise<void> => {
   const { rows } = await pool.raw<{ rows: DatabaseMarkerRow[] }>(

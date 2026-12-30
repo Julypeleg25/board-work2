@@ -27,7 +27,7 @@ const fetchValue = async <TValue>(sql: string): Promise<TValue> =>
 const migrate = (migrationsConfig = configWith()): Promise<void> =>
   new DatabaseMigrations([{ reality: 'opr', pool }], migrationsConfig).onModuleInit();
 
-const fetchCompletedMigrations = (): Promise<string[]> =>
+const fetchAppliedMigrations = (): Promise<string[]> =>
   fetchValue(
     `SELECT coalesce(array_agg(name ORDER BY name), '{}') AS value FROM public.eagles_db_migrations`,
   );
@@ -87,7 +87,7 @@ describe('DatabaseMigrations', () => {
   it('does not apply a migration whose state is down', async () => {
     await migrate(configWith({ [FINISH_BUILD]: 'down' }));
 
-    expect(await fetchCompletedMigrations()).toEqual(MIGRATIONS.filter((name) => name !== FINISH_BUILD));
+    expect(await fetchAppliedMigrations()).toEqual(MIGRATIONS.filter((name) => name !== FINISH_BUILD));
   });
 
   it('reverts the applied migrations whose state is down', async () => {
@@ -95,7 +95,7 @@ describe('DatabaseMigrations', () => {
 
     await migrate(configWith({ [INITIAL_BUILD]: 'down', [FINISH_BUILD]: 'down' }));
 
-    expect(await fetchCompletedMigrations()).toEqual(
+    expect(await fetchAppliedMigrations()).toEqual(
       MIGRATIONS.filter((name) => name !== INITIAL_BUILD && name !== FINISH_BUILD),
     );
     expect(await countBoardRows()).toBe(0);
@@ -106,7 +106,7 @@ describe('DatabaseMigrations', () => {
 
     await migrate(configWith({ [ENTITY_TRIGGER_FUNCTIONS]: 'down', [SOURCE_TRIGGERS]: 'down' }));
 
-    expect(await fetchCompletedMigrations()).toEqual(
+    expect(await fetchAppliedMigrations()).toEqual(
       MIGRATIONS.filter((name) => name !== ENTITY_TRIGGER_FUNCTIONS && name !== SOURCE_TRIGGERS),
     );
   });
@@ -117,7 +117,7 @@ describe('DatabaseMigrations', () => {
 
     await migrate();
 
-    expect(await fetchCompletedMigrations()).toEqual(MIGRATIONS);
+    expect(await fetchAppliedMigrations()).toEqual(MIGRATIONS);
     expect(await countBoardRows()).toBe(5);
   });
 
@@ -129,7 +129,7 @@ describe('DatabaseMigrations', () => {
       /Database migrations failed for reality opr: [^]*already exists/,
     );
 
-    expect(await fetchCompletedMigrations()).toEqual(MIGRATIONS.filter((name) => name !== TABLES));
+    expect(await fetchAppliedMigrations()).toEqual(MIGRATIONS.filter((name) => name !== TABLES));
     expect(await countBoardRows()).toBe(5);
   });
 });

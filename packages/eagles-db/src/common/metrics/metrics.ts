@@ -22,8 +22,8 @@ export const syncQueueOldestWaitingSecondsMetric = new Gauge({
   registers: [metricsRegistry],
 });
 
-export const maintenanceFailureCountMetric = new Counter({
-  name: 'eagles_db_maintenance_failures_total',
+export const jobFailureCountMetric = new Counter({
+  name: 'eagles_db_job_failures_total',
   help: 'Number of failed runs of the queue drain or the change-log cleanup, by reality.',
   labelNames: ['reality'] as const,
   registers: [metricsRegistry],

@@ -9,7 +9,7 @@ two things, in this order:
 
 1. **Migrate** — bring the database to the state `sql/migrations.json` describes. If this fails, the service
    does not start.
-2. **Maintain** — drain the eagle sync queue every second and delete expired change-log rows every hour.
+2. **Run the jobs** — drain the eagle sync queue every second and delete expired change-log rows every hour.
 
 A _reality_ is one of the three databases: `opr`, `drl`, `sim`. One process serves all three.
 
@@ -24,7 +24,7 @@ the database pool factory, the metrics registry, the metrics controller and `get
 | Start            | `src/main.ts`, `src/app/app.module.ts`, `src/app/database.module.ts` |
 | Configuration    | `src/config/`                                                        |
 | Migrations       | `src/database/migrations/`, `sql/migrations/`, `sql/migrations.json` |
-| Maintenance jobs | `src/database/maintenance/`                                          |
+| Jobs             | `src/database/jobs/`                                                 |
 | HTTP             | `src/api/http/`: `GET /liveness`, `GET /readiness`, `GET /metrics`   |
 | Command line     | `src/knexfile.ts`                                                    |
 
@@ -34,6 +34,7 @@ the database pool factory, the metrics registry, the metrics controller and `get
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | `HERD_EAGLES_DB_PRIMARY_URL_OPR`, `_DRL`, `_SIM` | The primary database of each reality. Each is optional; at least one is required. A reality with no URL is not served. |
 | `HERD_EAGLES_DB_PORT`                            | HTTP port, 3001 by default.                                                                                            |
+| `HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS`      | Whole hours a change-log row is kept before the cleanup deletes it, 3 by default. At least 1.                          |
 
 Each served reality gets one Knex pool of two connections.
 
@@ -41,12 +42,12 @@ Each served reality gets one Knex pool of two connections.
 
 1. Nest creates the module. `DatabaseMigrations.onModuleInit` migrates every served reality, one after another.
    An error here fails the start: the process logs "Service startup failed" and exits with code 1.
-2. `BoardMaintenance.onApplicationBootstrap` starts the maintenance timers. Nest calls it only after every
-   `onModuleInit` has passed, so the timers never run on a database that was not migrated.
+2. `BoardJobs.onApplicationBootstrap` starts the jobs. Nest calls it only after every
+   `onModuleInit` has passed, so the jobs never run on a database that was not migrated.
 3. The service listens. `/liveness` and `/readiness` answer `{"status":"ok"}`; readiness therefore means
    "migrated and listening".
 
-On shutdown the timers stop, then the pools close.
+On shutdown the jobs stop, then the pools close.
 
 ## 3. Migrations
 
@@ -122,30 +123,30 @@ Locally, `npm run knex:eagles-db -- migrate:list --env opr` runs the same with `
 - The service keeps running during a command. Reverting a migration the jobs depend on makes them log and count
   errors until it is applied again.
 
-## 4. Maintenance jobs
+## 4. Jobs
 
-`board-maintenance-timer.ts` is the board kit's timer (`replicator/board-maintenance.ts`) with the same logic,
-written to this repository's conventions. `BoardMaintenance` starts one for each served reality.
+`BoardJobs` runs the two jobs of the board kit's timer (`replicator/board-maintenance.ts`) for each served
+reality. It is written as one class of this repository, not as a copy of the kit's file.
 
-| Job                | Statement                              | Interval                  | Batch       |
+| Job                | Statement                              | Interval                  | Rows a run  |
 | ------------------ | -------------------------------------- | ------------------------- | ----------- |
 | Queue drain        | `board.sync_queued_eagles`             | 1 second (the kit uses 5) | 500 rows    |
 | Change-log cleanup | `board.delete_expired_change_log_rows` | 1 hour                    | 10,000 rows |
 
-- Each job runs once at start, then on its interval. A full batch means more is waiting, so the job repeats at
+- Each job runs once at start, then on its interval. A run that handled at least that many rows means more is waiting, so the job repeats at
   once.
-- After every drain the timer reads the state of the queue and reports it.
+- After every drain the state of the queue is read and written to the metrics.
 - A failing job is logged with its reality and tried again at its next interval. The service keeps running.
 - Both SQL functions take their rows with `FOR UPDATE SKIP LOCKED`, so two instances draining the same database
   are safe. There is no leader lock.
-- Shutdown cancels the next run, and an error that arrives after shutdown is ignored. The timer does not wait
+- Shutdown cancels the next run, and an error that arrives after shutdown is ignored. A job does not wait
   for a statement in flight, but closing the pool does: the process ends when that statement returns.
 
 ## 5. Logging and metrics
 
 Logging is the Nest `Logger` with object messages, as in `packages/service`. Errors are logged with
 `getErrorInfo` (name, message, code, cause, stack). The log lines are: the migrations result for each reality,
-the start and stop of the maintenance timers, each failed job, and the start or its failure.
+the start and stop of the jobs, each failed job, and the start or its failure.
 
 `GET /metrics` serves the Node process metrics and four metrics labelled by `reality`:
 
@@ -154,7 +155,7 @@ the start and stop of the maintenance timers, each failed job, and the start or 
 | `eagles_db_sync_queue_rows`                   | Rows in the queue after the last drain                       |
 | `eagles_db_sync_queue_failed_rows`            | Rows whose sync failed at least once                         |
 | `eagles_db_sync_queue_oldest_waiting_seconds` | Age of the oldest row that has not failed; 0 when none waits |
-| `eagles_db_maintenance_failures_total`        | Failed runs of either job                                    |
+| `eagles_db_job_failures_total`                | Failed runs of either job                                    |
 
 The gauges are set after a successful drain, so they do not move while the drain fails; the failure counter
 covers that case.

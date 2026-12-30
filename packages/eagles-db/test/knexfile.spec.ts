@@ -26,7 +26,7 @@ describe('knexfile', () => {
       migrations: { tableName: MIGRATION_TABLE, schemaName: MIGRATION_SCHEMA },
     });
     expect(await knexfile.opr.migrations?.migrationSource?.getMigrations([])).toEqual(
-      listMigrationNames().map((file) => ({ file })),
+      listMigrationNames().map((name) => ({ name })),
     );
   });
 

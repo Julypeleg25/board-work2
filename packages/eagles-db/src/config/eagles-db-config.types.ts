@@ -9,6 +9,6 @@ export interface RealityDatabaseConfig {
 
 export interface EaglesDbConfig {
   readonly port: number;
-  readonly databases: readonly RealityDatabaseConfig[];
+  readonly realityDatabases: readonly RealityDatabaseConfig[];
   readonly changeLogRetentionHours: number;
 }

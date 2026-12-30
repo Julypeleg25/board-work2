@@ -1,13 +1,16 @@
 import knex, { type Knex } from 'knex';
 import type { Client } from 'pg';
 import {
+  ACQUIRE_TIMEOUT_MS,
   CLIENT_CONNECTION_CHECK_INTERVAL_MS,
+  APPLICATION_NAME,
   IDLE_TRANSACTION_TIMEOUT_MS,
+  MAX_CONNECTIONS,
   WORK_MEM,
 } from './database-pool.constants';
-import type { DatabasePoolConfig, InitConnectionCallback } from './database-pool.types';
+import type { ConnectionInitializedCallback } from './database-pool.types';
 
-const initializeConnection = (connection: Client, done: InitConnectionCallback): void => {
+const initializeConnection = (connection: Client, done: ConnectionInitializedCallback): void => {
   connection.query(
     `SELECT set_config('jit', 'off', false), set_config('work_mem', $1, false),
             set_config('client_connection_check_interval', $2, false)`,
@@ -24,22 +27,21 @@ const initializeConnection = (connection: Client, done: InitConnectionCallback):
   );
 };
 
-export const createDatabasePool = (poolConfig: DatabasePoolConfig): Knex =>
+export const createDatabasePool = (url: string): Knex =>
   knex({
     client: 'pg',
     version: '14',
     connection: {
-      connectionString: poolConfig.url,
-      application_name: poolConfig.applicationName,
-      statement_timeout: poolConfig.statementTimeoutMs,
-      connectionTimeoutMillis: poolConfig.acquireTimeoutMs,
+      connectionString: url,
+      application_name: APPLICATION_NAME,
+      connectionTimeoutMillis: ACQUIRE_TIMEOUT_MS,
       keepAlive: true,
       idle_in_transaction_session_timeout: IDLE_TRANSACTION_TIMEOUT_MS,
     },
     pool: {
       min: 0,
-      max: poolConfig.maxConnections,
+      max: MAX_CONNECTIONS,
       afterCreate: initializeConnection,
     },
-    acquireConnectionTimeout: poolConfig.acquireTimeoutMs,
+    acquireConnectionTimeout: ACQUIRE_TIMEOUT_MS,
   });

@@ -2,8 +2,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { Knex } from 'knex';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { metricsRegistry } from '../../../src/common/metrics/metrics.registry';
-import { BoardMaintenance } from '../../../src/database/maintenance/board-maintenance';
-import { SYNC_QUEUE_DRAIN_JOB } from '../../../src/database/maintenance/board-maintenance-timer.constants';
+import { BoardJobs } from '../../../src/database/jobs/board-jobs';
+import { SYNC_QUEUE_DRAIN_JOB } from '../../../src/database/jobs/board-jobs.constants';
 import { DatabaseMigrations } from '../../../src/database/migrations/database-migrations';
 import { loadMigrationsConfig } from '../../../src/database/migrations/migrations-config';
 import { createTestPool, loadSeededSource } from '../../fixtures/source-database';
@@ -11,7 +11,7 @@ import { createTestPool, loadSeededSource } from '../../fixtures/source-database
 const DRAIN_INTERVAL_MS = SYNC_QUEUE_DRAIN_JOB.intervalMs;
 
 let pool: Knex;
-let boardMaintenance: BoardMaintenance;
+let boardJobs: BoardJobs;
 
 const fetchValue = async <TValue>(sql: string): Promise<TValue> =>
   (await pool.raw<{ rows: { value: TValue }[] }>(sql)).rows[0].value;
@@ -28,7 +28,7 @@ const waitForQueueState = (): Promise<void> =>
 const countQueuedRows = (): Promise<number> =>
   fetchValue('SELECT count(*)::int AS value FROM board.eagle_sync_queue');
 
-describe('BoardMaintenance', () => {
+describe('BoardJobs', () => {
   beforeAll(() => {
     pool = createTestPool();
   });
@@ -39,20 +39,20 @@ describe('BoardMaintenance', () => {
     await loadSeededSource(pool);
     await new DatabaseMigrations([{ reality: 'opr', pool }], loadMigrationsConfig()).onModuleInit();
     metricsRegistry.resetMetrics();
-    boardMaintenance = new BoardMaintenance([{ reality: 'opr', pool }], {
+    boardJobs = new BoardJobs([{ reality: 'opr', pool }], {
       port: 3001,
-      databases: [],
+      realityDatabases: [],
       changeLogRetentionHours: 3,
     });
   });
 
-  afterEach(() => boardMaintenance.onApplicationShutdown());
+  afterEach(() => boardJobs.onApplicationShutdown());
 
   it('syncs a queued eagle and records the state of the queue for its reality', async () => {
     await pool.raw(`DELETE FROM board.eagle_row WHERE eagle_id = '101'`);
     await queueEagle('101');
 
-    boardMaintenance.onApplicationBootstrap();
+    boardJobs.onApplicationBootstrap();
 
     await vi.waitFor(async () => expect(await countQueuedRows()).toBe(0));
     expect(
@@ -63,14 +63,14 @@ describe('BoardMaintenance', () => {
       'eagles_db_sync_queue_rows',
       'eagles_db_sync_queue_failed_rows',
       'eagles_db_sync_queue_oldest_waiting_seconds',
-      'eagles_db_maintenance_failures_total',
+      'eagles_db_job_failures_total',
     ]) {
       expect(await fetchMetric(name)).toEqual([{ value: 0, labels: { reality: 'opr' } }]);
     }
   });
 
   it('syncs an eagle that is queued while it runs, within the drain interval', async () => {
-    boardMaintenance.onApplicationBootstrap();
+    boardJobs.onApplicationBootstrap();
     await waitForQueueState();
 
     await queueEagle('101');
@@ -88,7 +88,7 @@ describe('BoardMaintenance', () => {
               (1, 'recent', 'U', '{}', now() - interval '2 hours')`,
     );
 
-    boardMaintenance.onApplicationBootstrap();
+    boardJobs.onApplicationBootstrap();
 
     await vi.waitFor(async () =>
       expect(await fetchValue('SELECT array_agg(eagle_id) AS value FROM board.change_log')).toEqual([
@@ -101,10 +101,10 @@ describe('BoardMaintenance', () => {
     await pool.raw(`UPDATE herd.eagle SET "hornetIds" = 'null'::jsonb WHERE id = '101'`);
     await pool.raw('ALTER FUNCTION board.delete_expired_change_log_rows(integer, interval) RENAME TO gone');
 
-    boardMaintenance.onApplicationBootstrap();
+    boardJobs.onApplicationBootstrap();
 
     await vi.waitFor(async () =>
-      expect(await fetchMetric('eagles_db_maintenance_failures_total')).toEqual([
+      expect(await fetchMetric('eagles_db_job_failures_total')).toEqual([
         { value: 1, labels: { reality: 'opr' } },
       ]),
     );
@@ -120,10 +120,10 @@ describe('BoardMaintenance', () => {
   });
 
   it('runs nothing after shutdown', async () => {
-    boardMaintenance.onApplicationBootstrap();
+    boardJobs.onApplicationBootstrap();
     await waitForQueueState();
 
-    boardMaintenance.onApplicationShutdown();
+    boardJobs.onApplicationShutdown();
     await queueEagle('101');
     await delay(DRAIN_INTERVAL_MS * 2);
 

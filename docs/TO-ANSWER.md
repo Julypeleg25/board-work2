@@ -121,6 +121,20 @@ not yet confirmed.
   sentence in a document.
 - **Goes to:** wherever a failure points.
 
+### A11. How are lost triggers put back with the migrations as they are?
+
+- **Today:** `09-operations.md` section 5 and `08-not-built.md` 1.1 say that no way is written down or tried.
+  The kit's guide (`migrations-opencode/board-kit/repo-docs/06-problems.md`) says: undo and apply
+  `board_source_triggers` again, then `CALL board.rebuild()`.
+- **Missing:** whether that works when the triggers are already gone. Read as text, the `down.sql` of
+  `1796256000010_board_source_triggers` drops each of the 57 triggers by name, without `IF EXISTS`. Also
+  missing: how it is done with the database service, through `sql/migrations.json` and two deploys, or
+  through Knex's command line while the service runs.
+- **How:** test, on a disposable database: drop and create a source table, try each way, then check the
+  trigger count (`09-operations.md` section 4, step 2) and run a rebuild. Then ask the owner which way is the
+  procedure.
+- **Goes to:** `09-operations.md` section 5 and `08-not-built.md` 1.1.
+
 ## B. Only the owner can answer
 
 ### B1. How short may the change-log retention be?
@@ -198,6 +212,16 @@ cannot tell from that whether it is safe.
   remove it; do not remove it yourself.
 - The board result's shape was the third choice here. It is answered: only the client depends on it
   (`05-packages.md` 2.5).
+
+### B9. Who notices that the triggers are lost?
+
+- **Today:** `09-operations.md` 2.2 and `08-not-built.md` 1.1 say that nothing reports it: the database
+  service checks nothing after its start, its readiness stays 200 and no metric changes. A person has to run
+  the query of `09-operations.md` section 4, step 2.
+- **Missing:** the owner's decision: whether that is accepted, or something is to run the query and report its
+  result (the database service, or an alert in production), and how soon after the monthly replacement.
+- **How:** ask the owner.
+- **Goes to:** `08-not-built.md` 1.1, and `09-operations.md` 2.2 and section 6.
 
 ## C. Only the actual repo can answer
 

@@ -85,7 +85,7 @@ export function startBoardMaintenance(database: Knex, reportError: (message: str
     const run = async (): Promise<void> => {
       try {
         let handledRows = batchRows;
-        while (handledRows === batchRows && !isStopped) {
+        while (handledRows >= batchRows && !isStopped) {
           const result = await database.raw(statement, [batchRows]);
           handledRows = Number(result.rows[0].handled_rows);
         }

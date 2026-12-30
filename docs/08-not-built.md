@@ -16,12 +16,13 @@ and questions that only production can answer (the owner's file of open producti
 The source tables are dropped and replaced about once a month. The Board's triggers go with them, and nothing
 installs them again.
 
-**Today:** the database service's verify reports the missing triggers within a minute and the pod turns not
-ready. From the replacement until someone acts, no change reaches the flat table: boards show old data and no
-error appears on them.
+**Today:** nothing reports the missing triggers. The database service checks nothing after its start and stays
+ready. A person finds them with the query of `docs/09-operations.md` section 4, step 2. From the replacement
+until someone acts, no change reaches the flat table: boards show old data and no error appears on them. No
+way of putting the triggers back is written down or tried: `docs/TO-ANSWER.md` A11.
 
 **More:** `docs/01-overview.md` section 7, `docs/02-board-database.md` section 9, `docs/03-eagles-db.md`
-section 11. The skill `change-board-sql` stops at this case.
+section 10. The skill `change-board-sql` stops at this case.
 
 ### 1.2 Filling the existing rows when a column is added to the flat row
 
@@ -34,11 +35,11 @@ first, a separate measurement) and is not built or decided.
 
 ### 1.3 A regular measurement of flat rows that are wrong
 
-The procedure `board.count_stale_rows` runs the real sync for every eagle, counts the flat rows it would
-insert or change, and rolls each chunk back. It costs about as much as a rebuild. Neither service calls it.
+Nothing counts the flat rows that differ from what the sync would compute, and neither service compares a
+flat row with its source. `CALL board.rebuild()` corrects such rows and returns no count of them.
 
-**Today:** a flat row that is wrong, for instance after the overlap of 2.1, is found only if someone runs the
-function by hand.
+**Today:** a flat row that is wrong, for instance after the overlap of 2.1, is found only if someone compares
+it with the source rows by hand (`docs/09-operations.md` section 4, step 4).
 
 ### 1.4 Limits on what one client can ask for
 
@@ -51,11 +52,19 @@ change.
 
 ### 1.5 Checks that are not part of the build
 
-The migration rules are held only by a skill's check script, which runs when someone runs it
-(`check-migrations.mjs` of the skill `change-board-sql`): an existing migration file was not edited, the
-file names and numbers are in order, a changed argument list has its `DROP`, and the trigger count matches
-`EXPECTED_TRIGGER_COUNT`. It compares with a git branch, so it is not part of `npm run typecheck`. An
-edited migration is the costly one: a database that already applied the file never gets the change.
+Nothing in the build checks the migration folders: that a folder is the unedited output of the board kit,
+that a folder was not changed after it was applied somewhere, or that the number of triggers is the expected
+one. A changed folder is the costly one: a database that already applied it never gets the change.
+
+What exists:
+
+- At its start the database service refuses a `sql/migrations.json` that does not list every folder once, in
+  order.
+- An integration test (`database-migrations.integration.spec.ts`) asserts the 57 triggers. It needs a
+  database, so it is not part of `npm run typecheck`.
+- The check script of the skill `change-board-sql` (`check-migrations.mjs`) does not run: it reads migration
+  files named `NNNN-words.sql` and the file `packages/eagles-db/src/verify/verify.constants.ts`, and neither
+  exists.
 
 The other list checks run in `npm run typecheck` (`check:api-lists`): a filter in every place, the API enums
 against the models, and the operations against the resolvers.
@@ -85,17 +94,15 @@ These are choices, not gaps. Each is listed so that a proposal to add it starts 
 | Two entity streams on one socket. | Not supported: opening a second closes the first. | `docs/04-board-api-service.md` 6.2 |
 | Notifications from the database instead of polling. | Not possible on a read replica. | `docs/04-board-api-service.md` 3.1 |
 | The initial build as a background job without locks. | Decided against. | `docs/decisions/002-...` |
-| `down` migration files, and a step that re-applies changed function files. | Decided against. | `docs/decisions/001-...` |
-| Several pods of the database service with a leader. | Decided against; it runs as one pod. | `docs/03-eagles-db.md` |
-| Waking the queue drain by a notification. | Not chosen. | `docs/03-eagles-db.md` section 6 |
-| An index for each sort option. | None exists. A sort orders the matching rows in memory. | `0006-board-row-indexes.sql` |
+| Several pods of the database service with a leader. | Decided against; it runs as one pod. | `docs/03-eagles-db.md` section 7 |
+| Waking the queue drain by a notification. | Not chosen. The drain runs on its interval. | `docs/03-eagles-db.md` section 5 |
+| An index for each sort option. | None exists. A sort orders the matching rows in memory. | `1796256000013_board_finish_build` |
 
 ## 4. Present, and doing nothing
 
 | What | State |
 |---|---|
 | `characterType` | Required on the operations that take it, and read by no query. Kept only to match the original. The owner expects to remove it in the actual repo unless it turns out to be required. `docs/decisions/003-...` |
-| The queue reason `eagle_locked` | Allowed by the queue table's constraint. Nothing writes it. |
 | `convertEnglishKeysToHebrew` | In the stand-in repository it returns its text unchanged. **To fill in the actual repo:** the real function. |
 
 ## 5. Outside this repository

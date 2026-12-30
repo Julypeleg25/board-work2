@@ -1,8 +1,8 @@
 # The board schema: how the database keeps the flat rows current
 
 This document explains the design of everything the Board installs in the database: the `board` schema and the
-triggers on the source tables. All of it is SQL, in `packages/eagles-db/sql/migrations`. Read
-`01-overview.md` first.
+triggers on the source tables. All of it is SQL, in `packages/eagles-db/sql/migrations`: one folder for
+each migration, named in this document by its folder name. Read `01-overview.md` first.
 
 > **Names.** Every name in `backticks`, and every name in a diagram, is a name in the code and is translated
 > when the document moves to the actual repository.
@@ -29,12 +29,11 @@ them, often many rows in one statement.
 flowchart TD
   W[Replicator statement on a source table] --> T[Statement trigger: on_..._change]
   T -->|ids of affected eagles| S{sync_or_queue_eagles}
-  S -->|up to 200| SY[sync_eagle_rows]
-  S -->|more than 200, or the sync failed| Q[(eagle_sync_queue)]
+  S -->|up to 200, none locked by another transaction| SY[write_eagle_rows]
+  S -->|more than 200, an eagle is locked, or the sync failed| Q[(eagle_sync_queue)]
   Q -->|every second, from the database service| D[sync_queued_eagles]
-  D --> SY
+  D -->|sync_eagle_rows: lock each eagle first| SY
   D -->|a detail-data change for each drained eagle| L
-  T -->|a detail-data change that could not be logged| Q
   SY -->|recompute from the source tables| R[(eagle_row)]
   SY -->|one row for each flat row that really changed| L[(change_log)]
   T -->|changes that do not touch a flat row| L
@@ -46,13 +45,13 @@ Three tables carry the design:
 
 | Table | What it holds | Who writes it |
 |---|---|---|
-| `board.eagle_row` | One row for each eagle, with everything a board query needs already joined. | `board.sync_eagle_rows`. One exception: the initial build (`0005`) deletes rows whose eagle is gone. |
-| `board.change_log` | One row for each change the API service must hear about. | `board.sync_eagle_rows`, the triggers, the queue drain, `board.rebuild` and the initial build. The cleanup deletes from it. |
-| `board.eagle_sync_queue` | Eagles whose flat row is still to be recomputed. | The triggers, when they cannot sync at once or cannot log a detail-data change. |
+| `board.eagle_row` | One row for each eagle, with everything a board query needs already joined. | `board.write_eagle_rows`, and nothing else. |
+| `board.change_log` | One row for each change the API service must hear about. | `board.write_eagle_rows`, the triggers, the queue drain and `board.rebuild`. The cleanup deletes from it. |
+| `board.eagle_sync_queue` | Eagles whose flat row is still to be recomputed. | The triggers, through `board.sync_or_queue_eagles`, when they do not sync at once. |
 
 ## 3. The flat row
 
-**Code:** `0001-board-tables.sql`.
+**Code:** `1796256000001_board_tables`.
 
 `board.eagle_row` has one row for each eagle. A board query reads this one table and joins nothing.
 
@@ -66,7 +65,7 @@ Its columns fall into four groups:
 | Flags computed from other tables | `has_policy`, `moose_exists`, `moose_has_partner` | Filters. |
 
 The indexes follow the selection: an index on each single id, a GIN index on the wolf, hawk, elephant
-and hornet id arrays, and a GiST index on the location (`0006-board-row-indexes.sql`). Three of them, on
+and hornet id arrays, and a GiST index on the location (`1796256000013_board_finish_build`). Three of them, on
 `otter_id`, `hornet_ids` and the location, cover only rows that have a moose. `campaign_ids` has no
 index.
 
@@ -79,9 +78,9 @@ index.
 
 ## 4. The sync: recompute, never patch
 
-**Code:** `board.sync_eagle_rows` in `0002-board-row-sync.sql`.
+**Code:** `board.write_eagle_rows` and `board.sync_eagle_rows` in `1796256000004_board_row_sync`.
 
-There is one way a flat row is written: `board.sync_eagle_rows(eagle_ids)` reads the source tables for those
+There is one way a flat row is written: `board.write_eagle_rows(eagle_ids)` reads the source tables for those
 eagles, computes their complete flat rows, and writes them. It is one SQL statement:
 
 1. Read the eagles from `herd.eagle`, and their current flat rows.
@@ -90,7 +89,11 @@ eagles, computes their complete flat rows, and writes them. It is one SQL statem
 4. Delete the flat row of any requested eagle that no longer exists in the source.
 5. Write one `board.change_log` row for each flat row that was inserted, changed or deleted.
 
-It returns the number of rows it logged, which is the number of flat rows that really changed.
+It returns the number of flat rows that really changed: inserted, changed or deleted. The initial build calls
+it with `log_changes => false`, and step 5 then writes nothing.
+
+`board.sync_eagle_rows(eagle_ids)` is the same call with the locks of 4.1 taken first. In this document "the
+sync" is `board.write_eagle_rows`, whoever calls it.
 
 This shape is the centre of the design, and four properties follow from it:
 
@@ -99,29 +102,36 @@ This shape is the centre of the design, and four properties follow from it:
   once.
 - **Syncing an eagle that did not change costs a read and writes nothing.** A trigger can name too many
   eagles safely. No row is written, and no change is logged, so no board fetches again.
-- **Any stale row is repaired by syncing its eagle again.** The queue, the rebuild and the stale-row count are
-  all the same function called with different ids.
+- **Any stale row is repaired by syncing its eagle again.** The queue drain and the rebuild are the same
+  function called with different ids.
 - **The change log is exact.** A log row exists only when a flat row differs from what it was, and it lists
   the columns that differ.
 
 ### 4.1 Two syncs of one eagle never run at once
 
-Before it reads anything, the sync takes a transaction-level advisory lock for each eagle
-(`board.eagle_lock_key`), in sorted order, and keeps it until its transaction ends. A second sync of the same
-eagle waits for the first to commit.
+`board.write_eagle_rows` takes no lock itself. Each caller keeps other writers of the same eagles out, with a
+transaction-level advisory lock for each eagle (`board.eagle_lock_key`) that is kept until the transaction
+ends:
 
-The function also refuses to run under any isolation level other than `READ COMMITTED`. The lock gives the
-order; the isolation level makes the later sync see the earlier one's result. Under `READ COMMITTED` the
+| Caller | How it takes the locks |
+|---|---|
+| `board.sync_eagle_rows`, called by the queue drain and by `board.rebuild` | In sorted order, waiting. A second sync of the same eagle waits for the first to commit. |
+| `board.sync_or_queue_eagles`, called by the triggers | Without waiting (`pg_try_advisory_xact_lock`). If another transaction holds the lock of one of the eagles, nothing is synced and the ids go to the queue (5.4). A source write never waits for a Board lock. |
+
+`board.write_eagle_rows` also refuses to run under any isolation level other than `READ COMMITTED`. The lock
+gives the order; the isolation level makes the later sync see the earlier one's result. Under `READ COMMITTED` the
 statement that follows the lock sees everything committed up to that moment, including what the sync it waited
 for wrote. Under a stricter level it would compute from the picture it had before the wait, and could
 overwrite a newer flat row with older data without any error.
 
 This relies on the replicator writing the source tables under `READ COMMITTED`, the PostgreSQL default. A
-writer under a stricter level is not failed. The sync refuses to run (error `25001`), `board.sync_or_queue_eagles`
-catches that, and the eagles go to the queue with the reason `sync_failed`. The drain, which runs under
-`READ COMMITTED`, syncs them about a second later. No test covers this path.
+writer under a stricter level is not failed. The sync refuses to run (error `25001`),
+`board.sync_or_queue_eagles` catches that, and the eagles go to the queue with the reason `sync_failed`. The drain, which runs under
+`READ COMMITTED`, syncs them about a second later. The kit's own test covers this path
+(`migrations-opencode/board-kit-test/kit.spec.mjs`); no test of this repository's packages does.
 
-The initial build is the one caller that skips these locks; see
+The initial build is the one caller that takes no lock for each eagle: it locks the source tables against
+writes for its whole transaction (`1796256000012_board_initial_build`); see
 [decision 002](decisions/002-initial-build-is-a-migration-that-locks-source-writes.md).
 
 ### 4.2 What the lock does not cover
@@ -130,19 +140,18 @@ The sync reads the source tables as its own transaction sees them. When two tran
 of one link at the same time, each one's trigger computes the flat row without the other's uncommitted row,
 and the row can stay wrong with nothing in the queue. This was reproduced. A recheck after commit was built
 and removed, because it adds a write to every statement on a parent table and such overlapping writers have
-not been shown to exist in production. `board.count_stale_rows` measures whether it happens: it runs the real
-sync over every eagle, counts what would change, and rolls everything back.
+not been shown to exist in production. Nothing measures whether it happens. `CALL board.rebuild()` corrects
+such a row, as it corrects any other (`09-operations.md` section 5).
 
 ## 5. The triggers
 
-**Code:** `0003-board-source-triggers.sql`.
+**Code:** `1796256000005_board_sync_queue` to `1796256000010_board_source_triggers`.
 
 ### 5.1 The trigger functions
 
-The functions are named `board.on_<table>_change`. Most source tables have their own. Two pairs share one:
-`herd.owl` with `herd.boar` (`board.on_owl_or_boar_change`), and `herd."eaglePolicy"` with
-`herd."eagleScore"` (`board.on_eagle_policy_or_score_change`). `herd.wolf`, `herd.hawk` and `herd.boar` carry
-more than one function each (5.5). That makes 15 functions on 15 tables in 19 installations.
+The functions are named `board.on_<table>_change`. Most source tables have their own. One pair shares one:
+`herd.owl` with `herd.boar` (`board.on_owl_or_boar_change`). `herd.wolf`, `herd.hawk` and `herd.boar` carry
+more than one function each (5.5). That makes 16 functions on 15 tables in 19 installations.
 
 Those that keep the flat row current have
 the same three steps (two of them, for `herd.badger` and `herd."mooseEssence"`, only log a detail-data change;
@@ -156,8 +165,10 @@ see 5.5):
    `board.eagle_ids_by_json_member` (a JSON list), `board.eagle_ids_by_badger_ref`.
 3. **Pass the ids to `board.sync_or_queue_eagles`.**
 
-Fifteen tables carry these triggers. `board.install_source_triggers` creates three triggers for each
-installation, one each for insert, update and delete. Nineteen installations make 57 triggers.
+Fifteen tables carry these triggers. The installations are the rows of the function
+`board.expected_source_triggers()`. The migration `1796256000010_board_source_triggers` creates three triggers
+for each row, one each for insert, update and delete, named `<prefix>_after_insert`, `<prefix>_after_update`
+and `<prefix>_after_delete`. Nineteen installations make 57 triggers.
 
 ### 5.2 Statement triggers, not row triggers
 
@@ -185,17 +196,18 @@ schema, so the role that writes the source tables needs no rights on `board`.
 
 | Case | What happens |
 |---|---|
-| Up to 200 eagles (`board.inline_limit()`) | `board.sync_eagle_rows` runs inside the writer's transaction. The flat rows commit together with the source change. |
+| Up to 200 eagles (`board.inline_limit()`), none of them locked by another transaction | `board.write_eagle_rows` runs inside the writer's transaction. The flat rows commit together with the source change. |
 | More than 200 eagles | The ids go to `board.eagle_sync_queue` with the reason `large_statement`. The writer is not slowed by a large sync. |
+| Another transaction is syncing one of the eagles at that moment | All the ids of the call go to the queue with the reason `eagle_locked`. The writer does not wait for the other transaction. |
 | The sync raised an error | The error is caught, a warning is raised, and the ids go to the queue with the reason `sync_failed`. |
 
 **A failed sync never fails the writer.** The source tables belong to someone else; an error in the sync
-must not roll back their statement. The same holds for logging a detail-data change
-(`board.log_entity_data_changes`). It does **not** hold for the rest of a trigger function: the lookups that
-find the affected eagles, the insert into the queue, and the change-log inserts of
-`board.on_preset_change`, `board.on_wolf_or_hawk_name_change`, `board.on_filter_option_source_change` and
-`board.on_otter_change` are not guarded. An error there fails the writer's statement. The price is that a flat row can be behind until the queue is
-drained.
+must not roll back their statement. It does **not** hold for the rest of a trigger function: the lookups that
+find the affected eagles, the insert into the queue, the logging of a detail-data change
+(`board.log_entity_data_changes`), and the change-log inserts of `board.on_preset_change`,
+`board.on_wolf_or_hawk_name_change`, `board.on_filter_option_source_change` and `board.on_otter_change` are
+not guarded. An error there fails the writer's statement. The price is that a flat row can be behind until the
+queue is drained.
 
 ### 5.5 Changes that do not touch a flat row
 
@@ -211,7 +223,7 @@ to `board.change_log`:
 
 ## 6. The change log
 
-**Code:** table in `0001-board-tables.sql`.
+**Code:** table in `1796256000001_board_tables`.
 
 A row of `board.change_log` is a message to the API service. Its columns are chosen so that the service can
 decide, without a query, which of its open queries the change can affect.
@@ -227,48 +239,65 @@ decide, without a query, which of its open queries the change can affect.
 | `impact` | Bit flags: `1` board queries, `2` the entity stream, `4` filter options. |
 | `source_table` | The table, for kind `2`. |
 
-Rows older than three hours are deleted by `board.delete_expired_change_log_rows`, called hourly by the database
-service.
+Rows older than the retention are deleted by `board.delete_expired_change_log_rows`, called hourly by the
+database service. The retention is the service's setting `HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS`, three
+hours by default.
 
 How the service uses these columns is in `04-board-api-service.md`, sections 3 and 4.
 
 ## 7. The queue
 
-**Code:** `board.sync_queued_eagles` in `0004-board-maintenance.sql`.
+**Code:** `board.sync_queued_eagles` in `1796256000005_board_sync_queue`.
 
 The database service calls `board.sync_queued_eagles(500)` every second. One call:
 
-1. Takes up to 500 queue rows that never failed, and syncs their eagles in one call.
-2. If that fails, syncs each of them alone, so one bad eagle does not hold back the rest. Each one that fails
-   alone gets its `failed_attempts` raised.
-3. Then retries rows that failed before, each alone, but only those whose last attempt is old enough: 10
-   seconds for each failed attempt, 5 minutes at most (`board.queue_retry_delay`).
+1. Takes the oldest 500 queue rows that are due: rows that never failed, and rows that failed and whose
+   `retry_at` has passed. With them it takes every other unlocked queue row of the same eagles, so each eagle
+   is synced once however often it was queued.
+2. Syncs the eagles that never failed in one call. If that fails, it syncs each of them alone, so one bad
+   eagle does not hold back the rest.
+3. Syncs each eagle that failed before alone.
+4. Leaves an eagle whose sync alone fails in the queue, with `failed_attempts` raised and `retry_at` set
+   (`board.defer_queue_rows`): 2 seconds after the first failure, then 4, 8 and so on, 5 minutes at most.
+
+It returns the number of queue rows it took. Fewer than 500 means no more rows are due.
 
 Rows are taken with `FOR UPDATE SKIP LOCKED`, so two callers at once take different rows and neither waits.
 
-A queue row holds `eagle_id`, `queue_reason`, `created_at`, `updated_at` and `failed_attempts`. The table has
+A queue row holds `id`, `eagle_id`, `queue_reason`, `created_at`, `updated_at`, `failed_attempts` and
+`retry_at`. `queue_reason` is `large_statement`, `eagle_locked` or `sync_failed` (5.4). The table has
 no rule of one row for each eagle: an eagle changed by two large statements is in it twice, and both rows are
 removed by one sync. A row is removed when its sync succeeds, also when the eagle no longer exists: the sync
 then deletes the flat row, logs the delete with the keys the row had, and the queue row goes.
 
 For each eagle it syncs, the drain also logs an entity-data change. **Reason to confirm with the owner.** The
-writer's reading: an eagle can be in the queue because its entity-data change could not be logged
-(`change_log_failed`), so the drain logs it for every queued eagle.
+SQL gives none: no queue reason stands for an entity-data change that was not logged.
 
 ## 8. How the SQL is divided
 
-| File | Holds |
+| Folder | Holds |
 |---|---|
-| `0001-board-tables.sql` | The three tables, and the two indexes of the change log. The queue has its primary key only. |
-| `0002-board-row-sync.sql` | `board.sync_eagle_rows` and its helpers (`board.selection_keys`, `board.changed_fields`, `board.eagle_lock_key`); `board.rebuild`. |
-| `0003-board-source-triggers.sql` | `board.sync_or_queue_eagles`, the helpers that find eagles, the trigger functions, `board.install_source_triggers`, and the list of installations. |
-| `0004-board-maintenance.sql` | The queue drain, the change-log cleanup, `board.count_stale_rows`, `board.missing_and_leftover_rows`, and the views `board.trigger_status` and `board.health`. |
-| `0005-board-initial-build.sql` | Fills the flat table for the first time. |
-| `0006-board-row-indexes.sql` | The indexes of the flat table. |
-| `0007-board-source-index.sql` | The one index the Board needs on a source table. |
+| `1796256000000_board_schema` | The schema `board`. |
+| `1796256000001_board_tables` | The three tables. |
+| `1796256000002_board_indexes` | The two indexes of the change log, and the index of the queue on `eagle_id`. |
+| `1796256000003_board_source_indexes` | `board.required_source_indexes()`, the list of the lookups the Board makes in source tables, and an index for each lookup that no index serves yet. |
+| `1796256000004_board_row_sync` | `board.write_eagle_rows`, `board.sync_eagle_rows` and their helpers (`board.selection_keys`, `board.changed_fields`, `board.eagle_lock_key`). |
+| `1796256000005_board_sync_queue` | `board.inline_limit`, `board.sync_or_queue_eagles`, `board.log_entity_data_changes`, and the queue drain `board.sync_queued_eagles` with its helpers. |
+| `1796256000006_board_source_lookups` | The three helpers that find eagles. |
+| `1796256000007_board_entity_trigger_functions` | The trigger functions of the eagle and of the tables an eagle points at with one reference: moose, moose essence, otter, fox, owl and boar, badger. |
+| `1796256000008_board_membership_trigger_functions` | The trigger functions of wolf, hawk, elephant, hornet, eagle policy and eagle score. |
+| `1796256000009_board_notification_trigger_functions` | The trigger functions that only write to the change log: `board.on_preset_change`, `board.on_wolf_or_hawk_name_change`, `board.on_filter_option_source_change`. |
+| `1796256000010_board_source_triggers` | `board.expected_source_triggers()`, the list of installations, and the triggers. |
+| `1796256000011_board_maintenance` | `board.rebuild` and the change-log cleanup. |
+| `1796256000012_board_initial_build` | Fills the flat table for the first time. |
+| `1796256000013_board_finish_build` | The indexes of the flat table. |
 
-The order is a dependency order: tables, then the function that writes them, then the triggers that call it,
-then the jobs, then the data.
+Each folder holds `up.sql` and `down.sql`. `down.sql` removes what `up.sql` creates. `sql/migrations.json`
+lists the folders in order, each with the state it must be in; `03-eagles-db.md` says how the database service
+applies them.
+
+The order is a dependency order: tables, then the function that writes them, then the queue and the trigger
+functions that call it, then the triggers, then the functions of the jobs, then the data and its indexes.
 
 ## 9. What the design costs
 
@@ -280,25 +309,34 @@ then the jobs, then the data.
   from. `tools/sql/verify-board-query-metadata.mjs`, which runs as part of `npm run typecheck`, checks that
   the table, the sync's insert and update lists, `board.changed_fields` and the API service's
   `EAGLE_BOARD_ROW_COLUMN` hold the same columns, and that `board.on_eagle_change` watches every eagle column
-  the sync reads. It reads every migration in order: the table with the columns later files add, drop or
-  rename, and each function from the last file that defines it.
+  the sync reads. It reads the `up.sql` of every migration in order: the table with the columns later
+  migrations add, drop or rename, and each function from the last migration that defines it.
 - **A flat row can be behind**: while its eagle is in the queue, and in the overlap case of 4.2.
 - **The triggers live on tables the Board does not own.** When those tables are dropped and replaced, the
   triggers are gone. Nothing puts them back yet.
 
 ## 10. Changing this code
 
-Every change is a new migration file; see
-[decision 001](decisions/001-migrations-are-plain-sql-files-applied-forward-only.md).
+The migration folders are the output of the board kit (`migrations-opencode/board-kit`, `render.mjs` with
+`names.herd.json`) and are not edited by hand. A change to the SQL is made in the kit's template and rendered
+again. A new migration is a new folder and a new line in `sql/migrations.json`.
 
-- **A new column in the flat row** touches, in one migration: the table (`ALTER TABLE`), the whole of
-  `board.sync_eagle_rows` again with the column in its select, insert and update lists, the whole of
-  `board.changed_fields` again, and the trigger function of the source table the value comes from, with the
-  column added to its comparison. Then every eagle must be synced once, or old rows keep the default. In the
-  API service, add it to `EAGLE_BOARD_ROW_COLUMN`.
-- **A new source table** needs a trigger function with the three steps of 5.1, a call to
-  `board.install_source_triggers`, and the new trigger count in the database service's verify. The initial
-  build finds the table by itself: it locks every table that has a Board trigger.
+The database service applies a migration once. A folder whose SQL changed after it was applied is not applied
+again by itself. The kit's guide `repo-docs/03-change-a-migration.md` lists, for each migration, which
+migrations have to be undone and applied again for a change to it, and what does not work in between. How that
+is done through the database service is open: `03-eagles-db.md` section 4.
+
+- **A new column in the flat row** touches: the table, the whole of `board.write_eagle_rows` with the column
+  in its select, insert and update lists, `board.changed_fields`, and the trigger function of the source table
+  the value comes from, with the column added to its comparison. The kit's guide treats a change to the
+  columns of the flat table as a full removal and a new install, which computes every flat row again. In the
+  API service, add the column to `EAGLE_BOARD_ROW_COLUMN`.
+- **A new source table** needs a trigger function with the three steps of 5.1, a row in
+  `board.expected_source_triggers()`, a row in `board.required_source_indexes()` for each lookup it makes in a
+  source table, and the new trigger count in `database-migrations.integration.spec.ts`. A table the flat row
+  is computed from is also added to the tables the initial build locks: that list is written out in
+  `1796256000012_board_initial_build`.
 - **A new kind of message to the service** is a new value of `kind` or a new bit of `impact`. Both are read by
   constants in the API service (`CHANGE_KIND`, `QUERY_IMPACT`), which must change with it.
-- **Do not write `board.eagle_row` from anywhere but the sync** (the initial build's delete is the one exception). Everything in section 4 depends on it.
+- **Do not write `board.eagle_row` from anywhere but `board.write_eagle_rows`.** Everything in section 4
+  depends on it.

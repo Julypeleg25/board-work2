@@ -37,18 +37,17 @@ as the log line `Database change polling failed` once a second.
 
 ### 2.2 The database service
 
-`GET /health` answers 200 when every check of every reality passed at the last verify, and 503 otherwise. The
-body lists each reality with its checks, each with a name, whether it passed, and a detail text.
+| Address | 200 means | Otherwise |
+|---|---|---|
+| `GET /liveness` | The process is up and listening. | No answer. |
+| `GET /readiness` | The same. The service listens only after the migrations of every reality were applied, so an answer means "migrated and listening". | No answer. |
 
-| Check | Fails when |
-|---|---|
-| `the verify ran` | The database could not be reached or the statement failed. |
-| `board objects installed` | One of the three Board tables is missing, or one of the three functions the queue drain and the cleanup need. |
-| `board triggers installed and always enabled` | The number of Board triggers is not the expected one, or one is not `ENABLE ALWAYS`. |
-| `no invalid index on the board or source tables` | An index is invalid or not ready. |
+Both always answer `{"status":"ok"}`. If the migrations of a reality fail at start, the process logs
+`Service startup failed` and exits with code 1 without ever listening.
 
-From start until the first verify ends, the answer is 503 with the check `the database was verified` not
-passed. The verify then runs every minute. **The service repairs nothing it reports.**
+After start the service checks nothing in the database. A pod stays ready when triggers are lost, when the
+queue grows and when a job fails. Lost triggers are reported by nothing: a person has to run the query of
+section 4, step 2. The queue and the jobs are in the metrics of 3.2 and in the log.
 
 ## 3. The metrics
 
@@ -63,7 +62,7 @@ organisation's own service; the names below may be the same or mapped.
 | `eagles_bff_database_change_polls_total` by `status` | Polls that succeeded and failed. |
 | `eagles_bff_database_change_poll_duration_seconds` | How long one poll takes. A poll runs every 250 ms. |
 | `eagles_bff_database_changes_total` | Change-log rows read. Flat at zero while source data is changing means changes are not arriving. |
-| `eagles_bff_shared_query_refresh_duration_seconds` by `kind` | From a change marking a query out of date until its new result is fetched. **This is the delay a user sees**, without replication lag. |
+| `eagles_bff_shared_query_refresh_duration_seconds` by `kind` | From a change marking a query out of date until its new result is fetched. The nearest thing to the delay a user sees, but it starts only after the poll has read the change and ends before the result is sent: `docs/11-where-the-time-goes.md` section 4. |
 | `eagles_bff_shared_query_fetches_total` by `kind`, `outcome` | Fetches whose result `changed` or was `unchanged`. A high share of `unchanged` means queries are run that did not need to be. |
 | `eagles_bff_query_fetch_duration_seconds` by `query`, `status` | Each database read. `status` is `ok`, `read_cancelled` or an error. |
 | `eagles_bff_shared_query_result_items` by `kind` | The size of results. |
@@ -86,15 +85,16 @@ without it.
 
 | Metric | What it tells you |
 |---|---|
-| `eagles_db_check_passed` by `check` | 1 or 0 for each check of 2.2, at the last verify. |
-| `eagles_db_queue_rows` by `state` | Rows in the sync queue at the last verify: all of them, and those that failed before. |
-| `eagles_db_queue_oldest_age_seconds` | The age of the oldest queue row. **This is how far behind the oldest waiting eagle is.** |
-| `eagles_db_job_handled_rows_total` by `job` | Queue rows synced by `queue drain`; change-log rows deleted by `change-log cleanup`. |
-| `eagles_db_job_failures_total` by `job` | Runs of a job that failed. |
-| `eagles_db_job_batch_duration_seconds` by `job` | How long one run takes. |
+| `eagles_db_sync_queue_rows` | Rows in the sync queue after the last queue drain. |
+| `eagles_db_sync_queue_failed_rows` | Those of them whose sync by the drain failed at least once. |
+| `eagles_db_sync_queue_oldest_waiting_seconds` | The age of the oldest queue row that has not failed; 0 when none waits. **This is how far behind the oldest waiting eagle is.** |
+| `eagles_db_job_failures_total` | Runs of the queue drain or of the change-log cleanup that failed. The metric does not say which of the two; the log line `Board job failed` does, in its field `job` (`queue drain` or `change-log cleanup`). |
+
+The three queue metrics are set after each queue drain that succeeded. While the drain fails they keep their
+last value, and only the failure counter moves.
 
 A queue with rows in it is normal: a large statement puts its eagles there, and they are synced within about
-a second. A queue whose oldest age keeps growing is not.
+a second. A queue whose oldest waiting age keeps growing is not.
 
 ## 4. A board shows old or wrong data
 
@@ -114,36 +114,47 @@ The queries below only read. Run them on the **primary** of the reality unless t
 ### Step 2. Are the triggers there?
 
 ```sql
-SELECT * FROM board.health;
-SELECT count(*) AS triggers, count(*) FILTER (WHERE NOT ok) AS not_always FROM board.trigger_status;
+SELECT count(*) AS triggers
+  FROM pg_trigger source_trigger
+  JOIN pg_proc trigger_function ON trigger_function.oid = source_trigger.tgfoid
+ WHERE NOT source_trigger.tgisinternal
+   AND trigger_function.pronamespace = to_regnamespace('board')
+   AND source_trigger.tgenabled = 'A';
+
+SELECT (SELECT count(*) FROM herd.eagle) AS eagle_source_rows, count(*) AS eagle_rows
+  FROM board.eagle_row;
+
+SELECT max(changed_at) AS last_change_at FROM board.change_log;
 ```
 
-The trigger count must equal `EXPECTED_TRIGGER_COUNT` (57 here) and `not_always` must be 0. The database
-service's `/health` reports the same thing within a minute.
+`triggers` must be 57: three for each of the 19 rows of `board.expected_source_triggers()`. The query counts
+only triggers that are `ENABLE ALWAYS`. No service runs this check: neither `/readiness` nor a metric shows
+its result.
 
 **Fewer triggers than expected:** the source tables were replaced, which happens about once a month, and the
 triggers went with them. From that moment no change reaches the flat table. Nothing puts them back: see
 `docs/08-not-built.md` 1.1. This is the first thing to rule out when everything is frozen.
 
-In `board.health`, `eagle_rows` and `eagle_source_rows` should be equal, and `last_change_at` should be recent
-if source data is changing.
+`eagle_rows` and `eagle_source_rows` should be equal once the queue is empty, and `last_change_at` should be
+recent if source data is changing.
 
 ### Step 3. Is the eagle waiting in the queue?
 
 ```sql
-SELECT id, queue_reason, created_at, updated_at, failed_attempts
+SELECT id, queue_reason, created_at, updated_at, failed_attempts, retry_at
   FROM board.eagle_sync_queue WHERE eagle_id = '<the eagle id>';
 ```
 
 | Result | Meaning |
 |---|---|
 | No row. | It is not waiting. Go to step 4. |
-| A row with `failed_attempts` 0. | It is waiting for the drain. If `created_at` is more than a few seconds old, the drain is not running: check that the database service's pod is up and `eagles_db_job_failures_total`. |
-| A row with `failed_attempts` above 0. | Its sync fails. It is retried with a growing delay, 5 minutes at most. The reason is in the database log, as a warning that names the eagle. |
+| A row with `failed_attempts` 0. | It is waiting for the drain. If `created_at` is more than a few seconds old, the drain is not running: check that the database service's pod is up, `eagles_db_job_failures_total`, and the log line `Board job failed` with the job `queue drain`. |
+| A row with `failed_attempts` above 0. | Its sync by the drain fails. It is retried with a growing delay, 5 minutes at most; `retry_at` is the earliest next attempt. The reason is in the database log, as a warning that begins with `board: queued eagle` and names the eagle. |
 
-`queue_reason` says why it was queued: `large_statement` (one statement affected more than 200 eagles, however many rows it changed),
-`sync_failed` (its sync inside the writer's transaction failed), `change_log_failed` (its change could not be
-logged).
+`queue_reason` says why it was queued: `large_statement` (one statement affected more than 200 eagles,
+however many rows it changed), `eagle_locked` (another transaction was syncing the eagle at that moment),
+`sync_failed` (its sync inside the writer's transaction failed; the database log holds a warning that begins
+with `board: sync of`).
 
 ### Step 4. Is the flat row right?
 
@@ -188,7 +199,7 @@ The time a user waits is the sum of these, in order:
 
 | Part | Where to see it |
 |---|---|
-| The queue, for an eagle that went through it. | `eagles_db_queue_oldest_age_seconds` |
+| The queue, for an eagle that went through it. | `eagles_db_sync_queue_oldest_waiting_seconds` |
 | Replication to the replica. | `replica_delay` in step 5 |
 | The poll. | Up to 250 ms, plus `eagles_bff_database_change_poll_duration_seconds` |
 | Running the query again. | `eagles_bff_shared_query_refresh_duration_seconds`, and `eagles_bff_query_fetch_duration_seconds` for the read alone |
@@ -220,19 +231,20 @@ Each of these writes to the primary. **To fill in the actual repo:** who may run
 
 | Action | What it does | Cost |
 |---|---|---|
-| Restart the database service. | It applies pending migrations, verifies, and takes up the queue again. It does not rebuild rows or triggers. | The queue waits while it is down. |
-| `CALL board.rebuild();` | Recomputes every flat row, 500 eagles to a transaction: restores a missing row, removes a leftover one, corrects a wrong one. It cannot run inside a transaction. | About one full pass over the data. The source tables are not locked; a write to an eagle waits while the 500 that include it are recomputed. |
-| `CALL board.count_stale_rows(NULL);` | Counts the flat rows a rebuild would insert or correct, and changes nothing. It does not count leftover rows of eagles that are gone. | About the same as a rebuild. |
-| A new migration that installs the triggers again. | The reviewed way to put back triggers that were lost. `board.install_source_triggers` is written so that it can be called again for a table, so calling it by hand is possible in principle; nobody has tried it, and it is in `docs/TO-ANSWER.md`. | A code change and a deploy. `docs/08-not-built.md` 1.1. |
-| `SELECT * FROM board.missing_and_leftover_rows();` | Counts eagles with no flat row, and flat rows whose eagle is gone. It changes nothing. | Two joins over the eagles; far cheaper than `board.count_stale_rows`. It does not find a row that exists and is wrong. |
+| Restart the database service. | It brings the migrations to the state `sql/migrations.json` asks for and takes up the queue again. It does not rebuild rows or triggers. | The queue waits while it is down. |
+| `CALL board.rebuild();` | Recomputes every flat row, 500 eagles to a transaction: restores a missing row, removes a leftover one, corrects a wrong one. It cannot run inside a transaction. | About one full pass over the data. The source tables are not locked. A write to an eagle does not wait either: while the 500 that include it are recomputed, its own sync goes to the queue (`eagle_locked`). |
+| `SELECT board.sync_queued_eagles(500);` | Syncs up to 500 due queue rows by hand, as the queue drain does, and shows the error if the call fails. It can run beside the service. | One run of the drain. |
+| Putting back triggers that were lost. | No way is written down or tried: `docs/08-not-built.md` 1.1 and `docs/TO-ANSWER.md` A11. | |
+
+Nothing counts the flat rows a rebuild would correct. The two row counts of section 4, step 2 show only a
+missing or a leftover row, not a row that exists and is wrong.
 
 After lost triggers are back, the changes made while they were missing are still not in the flat table. A
 rebuild is needed as well. `board.rebuild` logs a change for each row it corrects and one row that tells
 every client to check its watched eagles, so open boards follow without a restart.
 
-**Do not restart the database service while triggers are missing.** A running pod keeps draining the queue
-and only reports the failed check. A pod that starts runs the verify first and exits when it fails, for
-every reality: the queue drain and the cleanup then stop everywhere until the triggers are back.
+**A restart of the database service does not put lost triggers back.** The migration that creates them is
+recorded as applied, so the start skips it.
 
 There is no documented way to recompute one single eagle by hand. The only repair is the full rebuild. See
 `docs/TO-ANSWER.md`.
@@ -241,8 +253,8 @@ There is no documented way to recompute one single eagle by hand. The only repai
 
 | Event | What you see | What to do |
 |---|---|---|
-| The source tables are replaced, about monthly. | The database service turns not ready within a minute; boards stop changing. If the pod restarts in this state it does not come up again. | Section 4, step 2, and the warning in section 5. |
-| The first install in a reality. | Source writes wait until the initial build commits. The pod is not ready until then. | Allow for it in the pod's start-up time. `docs/decisions/002-...` |
+| The source tables are replaced, about monthly. | Boards stop changing. Nothing reports it: the database service stays ready and no error appears. | Section 4, step 2, and section 5. |
+| The first install in a reality. | The whole install is one transaction. Source writes wait from the migration that creates the triggers until the build and the indexes commit. The pod does not listen until then. | Allow for it in the pod's start-up time. `docs/decisions/002-...` |
 | The database service restarts. | The queue is not drained for some seconds. Changes that sync inside the writer's transaction are not affected. | Nothing. |
 | An API pod cannot read the replica for more than 10 seconds. | The pod is not ready and closes its sockets with code 1013, again every second while it lasts. Clients reconnect; with another healthy pod they get fresh results there. If no pod can read the replica, clients reconnect and are closed in a loop until it is back. | Find why polling fails: the log line `Database change polling failed` carries the error. The `graphql-ws` client (5.16) treats 1013 as worth a retry, but by default gives up after 5 failed connection attempts in a row; the stand-in client in `packages/client` retries without end. **To fill in the actual repo:** how the real client retries after code 1013. If it keeps the default, an outage of every pod ends with clients that stay disconnected. |
 | An API service pod restarts. | Its clients lose their connection. A client that connects and subscribes again gets a fresh result. | Nothing on the service. **To fill in the actual repo:** whether the real client reconnects by itself. |

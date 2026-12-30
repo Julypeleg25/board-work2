@@ -22,7 +22,7 @@ complete result again each time the result changes.
 |---|---|---|
 | Source tables | schemas `herd` and `zoo` | The data itself. Only the replicator writes them. The Board never writes them. |
 | Board schema | schema `board`, installed from `packages/eagles-db/sql` | One flat row for each eagle, a log of changes, a queue of eagles still to sync, and the triggers and functions that keep them current. |
-| Database service | `packages/eagles-db` | Installs and upgrades the board schema, checks it, and runs its two recurring jobs. Connects to the primary database. |
+| Database service | `packages/eagles-db` | Installs and upgrades the board schema, and runs its two recurring jobs. Connects to the primary database. |
 | Board API service | `packages/service` | Serves the GraphQL API. Reads only, from a read replica. |
 | Shared models | `packages/models` | The request and result shapes, with their validation, used by the service and the client. |
 | Shared utils | `packages/utils` | Functions used by both the service and the client, such as bringing a query to one normal form. |
@@ -69,7 +69,7 @@ Some changes are logged without a sync, because they change what a client shows 
 to an eagle's detail data (for the entity stream), and a change to a table the filter options are read from.
 
 The flat table is `board.eagle_row`: one row for each eagle with every join already done. Only
-`board.sync_eagle_rows` writes it.
+`board.write_eagle_rows` writes it; `board.sync_eagle_rows` calls it under a lock for each eagle.
 
 ### In the database service
 
@@ -127,13 +127,13 @@ it. See [decision 003](decisions/003-character-type-is-required-and-unused-in-sq
 
 At start, for every reality, in this order:
 
-1. **Migrate.** Bring the board schema to the version this build ships. A failure ends the process.
-2. **Verify.** Check that the board objects exist, that all 57 triggers exist and are always enabled, and that
-   no index is invalid. A failure at start ends the process.
-3. **Maintain.** Run the queue drain and the change-log cleanup, and verify again every minute.
+1. **Migrate.** Bring the board schema to the state `sql/migrations.json` describes. A failure ends the
+   process.
+2. **Run the jobs.** The queue drain every second and the change-log cleanup every hour.
 
-`/health` answers 200 only when the last verify of every reality passed. The service repairs nothing itself:
-what the verify finds is reported, and the pod turns not ready.
+`/liveness` and `/readiness` answer `ok` once every reality was migrated. After that the service checks
+nothing: it does not look at the triggers or the flat rows. Its metrics report the state of the queue and the
+failed runs of the two jobs.
 
 Details: `03-eagles-db.md`.
 
@@ -160,10 +160,9 @@ Details: `03-eagles-db.md`.
 - **A flat row can stay wrong after two overlapping writes.** When two transactions change both ends of one
   link at the same time, each trigger misses the other's uncommitted row. This was reproduced. A fix was built
   and then removed, because it adds a write to every statement on a parent table and such writers have not
-  been shown to exist in production. `board.count_stale_rows` measures whether it happens.
+  been shown to exist in production.
 - **Replacing the source tables removes the Board's triggers.** About once a month the source tables are
-  dropped and replaced. Nothing puts the triggers back yet. The verify reports it within a minute and the pod
-  turns not ready.
+  dropped and replaced. Nothing puts the triggers back yet, and nothing in the service reports it.
 - **The first install stops source writes.** The initial build locks the source tables against writes until
   it commits. See [decision 002](decisions/002-initial-build-is-a-migration-that-locks-source-writes.md).
 
@@ -179,6 +178,8 @@ Details: `03-eagles-db.md`.
 8. `09-operations.md`: what to watch, and where to look when a board is wrong.
 9. `10-change-impact.md`: before a change, what reads the thing you change and what happens if the rest
    does not follow.
-10. `TO-ANSWER.md`: what these documents cannot answer yet. Temporary: each entry is answered by a test or
+10. `11-where-the-time-goes.md`: before measuring or speeding anything up, the stages a change passes from
+    a source write to the screen, and how each is measured.
+11. `TO-ANSWER.md`: what these documents cannot answer yet. Temporary: each entry is answered by a test or
     by the owner, written into the right document, and removed.
-11. `decisions/`: single decisions that cut across the documents above.
+12. `decisions/`: single decisions that cut across the documents above.

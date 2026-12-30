@@ -5,6 +5,12 @@ description: Change anything the Board installs in the database (a function, pro
 
 # Change board SQL
 
+> **STOP: this skill is out of date. Do not follow it.** It describes migrations as numbered `.sql` files that
+> are never edited, with a new file for every change. The migrations are now folders with an `up.sql` and a
+> `down.sql`, rendered from the board kit and listed in `packages/eagles-db/sql/migrations.json`
+> (`docs/03-eagles-db.md` section 4). The steps below and the scripts of `change-board-sql` do not fit them.
+> Ask the owner how to make the change; do not work it out from this text.
+
 Everything the Board installs in the database is a numbered SQL file in
 `packages/eagles-db/sql/migrations`. The files are applied in name order, each once, and **never edited after
 they are merged**. A change is always a new file.

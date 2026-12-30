@@ -2,8 +2,9 @@ import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { Knex } from 'knex';
 import type { RealityDatabasePool } from '../database-pool.types';
 import { DATABASE_POOLS, MIGRATIONS_CONFIG } from '../database.tokens';
-import type { CompletedMigration, MigrationConfig, MigrationsResult } from './migrations-config.types';
-import { MIGRATOR_CONFIG } from './sql-migration-source';
+import type { AppliedMigration, MigrationsResult } from './database-migrations.types';
+import type { MigrationConfig } from './migrations-config.types';
+import { KNEX_MIGRATOR_CONFIG } from './sql-migration-source';
 
 @Injectable()
 export class DatabaseMigrations implements OnModuleInit {
@@ -28,20 +29,22 @@ export class DatabaseMigrations implements OnModuleInit {
 
   private migrate(pool: Knex): Promise<MigrationsResult> {
     return pool.transaction(async (transaction) => {
-      const [completedMigrations]: [CompletedMigration[]] = await transaction.migrate.list(MIGRATOR_CONFIG);
-      const completedNames = new Set(completedMigrations.map(({ name }) => name));
-      const revertedMigrations = this.migrationsConfig
-        .filter(({ name, state }) => state === 'down' && completedNames.has(name))
+      const [alreadyAppliedMigrations]: [AppliedMigration[]] =
+        await transaction.migrate.list(KNEX_MIGRATOR_CONFIG);
+      const alreadyAppliedNames = new Set(alreadyAppliedMigrations.map(({ name }) => name));
+      const migrationsToRevert = this.migrationsConfig
+        .filter(({ name, state }) => state === 'down' && alreadyAppliedNames.has(name))
         .map(({ name }) => name)
         .reverse();
-      const appliedMigrations = this.migrationsConfig
-        .filter(({ name, state }) => state === 'up' && !completedNames.has(name))
+      const migrationsToApply = this.migrationsConfig
+        .filter(({ name, state }) => state === 'up' && !alreadyAppliedNames.has(name))
         .map(({ name }) => name);
 
-      for (const name of revertedMigrations) await transaction.migrate.down({ ...MIGRATOR_CONFIG, name });
-      for (const name of appliedMigrations) await transaction.migrate.up({ ...MIGRATOR_CONFIG, name });
+      for (const name of migrationsToRevert)
+        await transaction.migrate.down({ ...KNEX_MIGRATOR_CONFIG, name });
+      for (const name of migrationsToApply) await transaction.migrate.up({ ...KNEX_MIGRATOR_CONFIG, name });
 
-      return { revertedMigrations, appliedMigrations };
+      return { revertedMigrations: migrationsToRevert, appliedMigrations: migrationsToApply };
     });
   }
 }

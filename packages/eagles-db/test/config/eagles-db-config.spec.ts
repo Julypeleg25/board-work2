@@ -26,7 +26,7 @@ describe('loadEaglesDbConfig', () => {
       loadConfigFrom({ HERD_EAGLES_DB_PRIMARY_URL_OPR: OPR_URL, HERD_EAGLES_DB_PRIMARY_URL_SIM: SIM_URL }),
     ).toEqual({
       port: 3001,
-      databases: [
+      realityDatabases: [
         { reality: 'opr', url: OPR_URL },
         { reality: 'sim', url: SIM_URL },
       ],
