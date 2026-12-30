@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Knex } from 'knex';
-import { DOWN_FILE_NAME, UP_FILE_NAME } from './sql-migrations.constants';
-import type { Migration, MigrationsLocation } from './sql-migrations.types';
+import { DOWN_FILE_NAME, UP_FILE_NAME } from './migrations.constants';
+import type { Migration, MigrationsLocation } from './migrations.types';
 
 const runSqlFile = async (
   database: Knex,

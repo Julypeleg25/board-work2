@@ -9,7 +9,7 @@ export interface Migration {
   readonly name: string;
 }
 
-export interface MigrationsResult {
+export interface ChangedMigrations {
   readonly revertedMigrations: string[];
   readonly appliedMigrations: string[];
 }

@@ -8,14 +8,14 @@ export interface BoardJob {
   readonly statement: string;
   readonly parameters: JobParameters;
   readonly intervalMs: number;
-  readonly isQueueStateRecorded: boolean;
+  readonly isSyncQueueStateRecorded: boolean;
 }
 
 export interface JobRunResult {
   handledRows: number;
 }
 
-export interface QueueState {
+export interface SyncQueueState {
   queuedRows: number;
   failedRows: number;
   oldestWaitingSeconds: number | null;

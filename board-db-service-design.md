@@ -42,7 +42,7 @@ Each served reality gets one Knex pool of two connections.
 
 ### Start order
 
-1. Nest creates the module. `DatabaseMigrations.onModuleInit` migrates every served reality, one after another.
+1. Nest creates the module. `BoardMigrations.onModuleInit` migrates every served reality, one after another.
    An error here fails the start: the process logs "Service startup failed" and exits with code 1.
 2. `BoardJobs.onApplicationBootstrap` starts the jobs. Nest calls it only after every
    `onModuleInit` has passed, so the jobs never run on a database that was not migrated.
@@ -59,7 +59,7 @@ On shutdown the jobs stop, then the pools close.
 the board kit (`migrations-opencode/board-kit`, `render.mjs` with `names.herd.json`) and are not edited by hand.
 A change to the SQL is made in the kit and rendered again.
 
-Knex runs them through a custom migration source (`sql-migration-source.ts` of `packages/sql-migrations`), which reads the two files of a
+Knex runs them through a custom migration source (`knex-migrator-config.ts` of `packages/sql-migrations`), which reads the two files of a
 folder. Knex keeps its history in `public.board_db_migrations` and its lock in
 `public.board_db_migrations_lock`; they are in `public` because the first migration creates the `board` schema.
 The schema is set in the migrator configuration, so it does not depend on the role's `search_path`.

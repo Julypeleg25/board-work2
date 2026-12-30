@@ -88,7 +88,7 @@ without it.
 | `board_db_sync_queue_rows` | Rows in the sync queue after the last run of the queue drain. |
 | `board_db_sync_queue_failed_rows` | Those of them whose sync by the drain failed at least once. |
 | `board_db_sync_queue_oldest_waiting_seconds` | The age of the oldest queue row that has not failed; 0 when none waits. **This is how far behind the oldest waiting eagle is.** |
-| `board_db_job_failures_total` | Runs of a job that failed. The label `job` says which: `queue drain` or `change-log cleanup`. The log line `Board job failed` has the same field and the error. |
+| `board_db_job_failures_total` | Runs of a job that failed. The label `job` says which: `sync queue drain` or `change-log cleanup`. The log line `Board job failed` has the same field and the error. |
 
 The three queue metrics are set after each run of the queue drain that succeeded, so they move while a long
 queue is worked through, 500 rows for each run. While the drain fails they keep their last value, and only
@@ -150,7 +150,7 @@ SELECT id, queue_reason, created_at, updated_at, failed_attempts, retry_at
 | Result | Meaning |
 |---|---|
 | No row. | It is not waiting. Go to step 4. |
-| A row with `failed_attempts` 0. | It is waiting for the drain. If `created_at` is more than a few seconds old, the drain is not running: check that the database service's pod is up, `board_db_job_failures_total`, and the log line `Board job failed` with the job `queue drain`. |
+| A row with `failed_attempts` 0. | It is waiting for the drain. If `created_at` is more than a few seconds old, the drain is not running: check that the database service's pod is up, `board_db_job_failures_total`, and the log line `Board job failed` with the job `sync queue drain`. |
 | A row with `failed_attempts` above 0. | Its sync by the drain fails. It is retried with a growing delay, 5 minutes at most; `retry_at` is the earliest next attempt. The reason is in the database log, as a warning that begins with `board: queued eagle` and names the eagle. |
 
 `queue_reason` says why it was queued: `large_statement` (one statement affected more than 200 eagles,

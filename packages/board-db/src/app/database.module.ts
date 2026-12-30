@@ -7,8 +7,8 @@ import { createDatabasePool } from '../database/database-pool.factory';
 import type { RealityDatabasePool } from '../database/database-pool.types';
 import { DATABASE_POOLS, MIGRATIONS_CONFIG } from '../database/database.tokens';
 import { BoardJobs } from '../database/jobs/board-jobs';
-import { DatabaseMigrations } from '../database/migrations/database-migrations';
-import { BOARD_MIGRATIONS_LOCATION } from '../database/migrations/database-migrations.constants';
+import { BoardMigrations } from '../database/migrations/board-migrations';
+import { BOARD_MIGRATIONS_LOCATION } from '../database/migrations/board-migrations.constants';
 
 @Module({
   providers: [
@@ -20,7 +20,7 @@ import { BOARD_MIGRATIONS_LOCATION } from '../database/migrations/database-migra
         realityDatabases.map(({ reality, url }) => ({ reality, pool: createDatabasePool(url) })),
     },
     { provide: MIGRATIONS_CONFIG, useFactory: () => loadMigrationsConfig(BOARD_MIGRATIONS_LOCATION) },
-    DatabaseMigrations,
+    BoardMigrations,
     BoardJobs,
   ],
 })

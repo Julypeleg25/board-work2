@@ -38,7 +38,7 @@ flowchart TD
   APP --> DBM[DatabaseModule]
   DBM --> CFG[loadBoardDbConfig]
   DBM --> POOLS[one pool for each reality]
-  DBM -->|1. onModuleInit, one reality after another| MIG[DatabaseMigrations]
+  DBM -->|1. onModuleInit, one reality after another| MIG[BoardMigrations]
   MIG -->|one transaction, Knex| DB[(primary database of a reality)]
   DBM -->|2. onApplicationBootstrap| JOBS[BoardJobs, for each reality]
   JOBS --> DRAIN[queue drain, every second]
@@ -68,7 +68,7 @@ The code that migrates a database is not part of the service: it is the package 
 ### 3.1 The order
 
 1. **Read the configuration** (`loadBoardDbConfig`) and create one pool for each reality that has an address.
-2. **Migrate** (`DatabaseMigrations.onModuleInit`): every reality, one after another.
+2. **Migrate** (`BoardMigrations.onModuleInit`): every reality, one after another.
 3. **Start the jobs** (`BoardJobs.onApplicationBootstrap`). Nest calls it only after every
    `onModuleInit` passed, so no job runs on a database that was not migrated.
 4. **Listen.** From here `/liveness` and `/readiness` answer `{"status":"ok"}`.
@@ -122,7 +122,7 @@ edited by hand: a change is made in the kit's template and rendered again.
 
 ### 4.3 What a start does
 
-For each reality, in **one transaction** (`DatabaseMigrations` calls `setMigrationStates` of
+For each reality, in **one transaction** (`BoardMigrations` calls `setMigrationStates` of
 `@herd/sql-migrations`):
 
 1. Read which migrations are applied.
@@ -197,7 +197,7 @@ that share one migrations state table would each see the other's migrations as m
 
 | Job (`name`) | Statement | Rows for each run (`maxRows`) | Interval |
 |---|---|---|---|
-| `queue drain` | `board.sync_queued_eagles` | 500 | 1 second |
+| `sync queue drain` | `board.sync_queued_eagles` | 500 | 1 second |
 | `change-log cleanup` | `board.delete_expired_change_log_rows` | 10,000 | 1 hour |
 
 - **Each job runs once at start, then on its interval.** The interval is counted from the end of a run.
@@ -277,7 +277,7 @@ An invalid value fails the start with the name of the variable.
 | `src/app` | The two modules. `DatabaseModule` creates the configuration, the pools, the migrations and the jobs, and closes the pools at shutdown. |
 | `src/config` | The variables, their checks, and the configuration made from them. |
 | `src/database` | The pool factory and its settings. |
-| `src/database/migrations` | `DatabaseMigrations`, which migrates each reality at start and names the reality in a failure, and `BOARD_MIGRATIONS_LOCATION`: the SQL folders, `sql/migrations.json` and the migrations state table. |
+| `src/database/migrations` | `BoardMigrations`, which migrates each reality at start and names the reality in a failure, and `BOARD_MIGRATIONS_LOCATION`: the SQL folders, `sql/migrations.json` and the migrations state table. |
 | `packages/sql-migrations` | Not in this package. The reading of the configuration file, the migration source for Knex, and the reverts and applies in one transaction (4.5). |
 | `src/database/jobs` | `BoardJobs`: the two jobs, their runs for each reality, their errors and their metrics. |
 | `src/api/http` | The health paths and the metrics path. |

@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { migrationsConfigSchema } from './migrations-config.schema';
 import type { MigrationConfig } from './migrations-config.types';
-import { listMigrationNames } from './sql-migration-source';
-import type { MigrationsLocation } from './sql-migrations.types';
+import { listMigrationNames } from './knex-migrator-config';
+import type { MigrationsLocation } from './migrations.types';
 
 export const parseMigrationsConfig = (json: string, migrationNames: readonly string[]): MigrationConfig[] => {
   const parsedConfig = migrationsConfigSchema.safeParse(JSON.parse(json));

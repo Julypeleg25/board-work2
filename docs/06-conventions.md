@@ -65,7 +65,7 @@ mechanism or on jargon.
 | `.sql.ts` | Functions that build SQL text and its parameters. They run nothing. |
 | `.resolver.ts` | A GraphQL resolver class. |
 | `.module.ts`, `.controller.ts`, `.tokens.ts`, `.lifecycle.ts`, `.options.ts`, `.factory.ts`, `.registry.ts`, `.metrics.ts` | The piece that the ending names. |
-| no ending but `.ts` | Most often one class, or one function that is a part's entry point, named as the file is. Not always: `metrics.ts` holds a list of metrics, and `migrations-config.ts` and `sql-migration-source.ts` of `packages/sql-migrations` export more than one thing. |
+| no ending but `.ts` | Most often one class, or one function that is a part's entry point, named as the file is. Not always: `metrics.ts` holds a list of metrics, and `migrations-config.ts` and `knex-migrator-config.ts` of `packages/sql-migrations` export more than one thing. |
 
 **Types live next to what they describe.** The types of `board-filters.sql.ts` are in
 `board-filters.sql.types.ts`, in the same folder. *Found:* no `type` or `interface` is declared outside a

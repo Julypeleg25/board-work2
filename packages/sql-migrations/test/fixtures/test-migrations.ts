@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import type { MigrationsLocation } from '../../src/sql-migrations.types';
+import type { MigrationsLocation } from '../../src/migrations.types';
 
 export const TEST_MIGRATIONS_LOCATION: MigrationsLocation = {
   migrationsDirectory: join(__dirname, 'migrations'),

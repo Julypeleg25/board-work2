@@ -5,8 +5,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { metricsRegistry } from '../../../src/common/metrics/metrics.registry';
 import { BoardJobs } from '../../../src/database/jobs/board-jobs';
 import { SYNC_QUEUE_DRAIN_INTERVAL_MS } from '../../../src/database/jobs/board-jobs.constants';
-import { DatabaseMigrations } from '../../../src/database/migrations/database-migrations';
-import { BOARD_MIGRATIONS_LOCATION } from '../../../src/database/migrations/database-migrations.constants';
+import { BoardMigrations } from '../../../src/database/migrations/board-migrations';
+import { BOARD_MIGRATIONS_LOCATION } from '../../../src/database/migrations/board-migrations.constants';
 import { createTestPool, loadSeededSource } from '../../fixtures/source-database';
 
 let pool: Knex;
@@ -36,7 +36,7 @@ describe('BoardJobs', () => {
 
   beforeEach(async () => {
     await loadSeededSource(pool);
-    await new DatabaseMigrations(
+    await new BoardMigrations(
       [{ reality: 'opr', pool }],
       loadMigrationsConfig(BOARD_MIGRATIONS_LOCATION),
     ).onModuleInit();
@@ -69,7 +69,7 @@ describe('BoardJobs', () => {
       expect(await fetchMetric(name)).toEqual([{ value: 0, labels: { reality: 'opr' } }]);
     }
     expect(await fetchMetric('board_db_job_failures_total')).toEqual([
-      { value: 0, labels: { reality: 'opr', job: 'queue drain' } },
+      { value: 0, labels: { reality: 'opr', job: 'sync queue drain' } },
       { value: 0, labels: { reality: 'opr', job: 'change-log cleanup' } },
     ]);
   });
@@ -110,7 +110,7 @@ describe('BoardJobs', () => {
 
     await vi.waitFor(async () =>
       expect(await fetchMetric('board_db_job_failures_total')).toEqual([
-        { value: 0, labels: { reality: 'opr', job: 'queue drain' } },
+        { value: 0, labels: { reality: 'opr', job: 'sync queue drain' } },
         { value: 1, labels: { reality: 'opr', job: 'change-log cleanup' } },
       ]),
     );

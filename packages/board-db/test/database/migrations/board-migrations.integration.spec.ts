@@ -1,8 +1,8 @@
 import { loadMigrationsConfig, type MigrationConfig, type MigrationState } from '@herd/sql-migrations';
 import type { Knex } from 'knex';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { DatabaseMigrations } from '../../../src/database/migrations/database-migrations';
-import { BOARD_MIGRATIONS_LOCATION } from '../../../src/database/migrations/database-migrations.constants';
+import { BoardMigrations } from '../../../src/database/migrations/board-migrations';
+import { BOARD_MIGRATIONS_LOCATION } from '../../../src/database/migrations/board-migrations.constants';
 import { createTestPool, loadSeededSource } from '../../fixtures/source-database';
 
 const MIGRATIONS = loadMigrationsConfig(BOARD_MIGRATIONS_LOCATION).map(({ name }) => name);
@@ -22,7 +22,7 @@ const fetchValue = async <TValue>(sql: string): Promise<TValue> =>
   (await pool.raw<{ rows: { value: TValue }[] }>(sql)).rows[0].value;
 
 const migrate = (migrationsConfig = configWith()): Promise<void> =>
-  new DatabaseMigrations([{ reality: 'opr', pool }], migrationsConfig).onModuleInit();
+  new BoardMigrations([{ reality: 'opr', pool }], migrationsConfig).onModuleInit();
 
 const fetchAppliedMigrations = (): Promise<string[]> =>
   fetchValue(`SELECT coalesce(array_agg(name ORDER BY name), '{}') AS value FROM public.board_db_migrations`);
@@ -30,7 +30,7 @@ const fetchAppliedMigrations = (): Promise<string[]> =>
 const countBoardRows = (): Promise<number> =>
   fetchValue('SELECT count(*)::int AS value FROM board.eagle_row');
 
-describe('DatabaseMigrations', () => {
+describe('BoardMigrations', () => {
   beforeAll(() => {
     pool = createTestPool();
   });
@@ -73,7 +73,7 @@ describe('DatabaseMigrations', () => {
     await pool.raw('CREATE SCHEMA board');
 
     await expect(migrate()).rejects.toThrow(
-      /Database migrations failed for reality opr: [^]*schema "board" already exists/,
+      /Board migrations failed for reality opr: [^]*schema "board" already exists/,
     );
     expect(await fetchValue(`SELECT to_regclass('public.board_db_migrations') IS NULL AS value`)).toBe(true);
     expect(await fetchValue(`SELECT to_regclass('board.eagle_row') IS NULL AS value`)).toBe(true);
@@ -121,7 +121,7 @@ describe('DatabaseMigrations', () => {
     await pool.raw('DELETE FROM public.board_db_migrations WHERE name = ?', [TABLES]);
 
     await expect(migrate(configWith({ [INITIAL_BUILD]: 'down', [FINISH_BUILD]: 'down' }))).rejects.toThrow(
-      /Database migrations failed for reality opr: [^]*already exists/,
+      /Board migrations failed for reality opr: [^]*already exists/,
     );
 
     expect(await fetchAppliedMigrations()).toEqual(MIGRATIONS.filter((name) => name !== TABLES));

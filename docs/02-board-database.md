@@ -333,7 +333,7 @@ is done through the database service is open: `03-board-db.md` section 4.
   API service, add the column to `EAGLE_BOARD_ROW_COLUMN`.
 - **A new source table** needs a trigger function with the three steps of 5.1, a row in
   `board.expected_source_triggers()`, a row in `board.required_source_indexes()` for each lookup it makes in a
-  source table, and the new trigger count in `database-migrations.integration.spec.ts`. A table the flat row
+  source table, and the new trigger count in `board-migrations.integration.spec.ts`. A table the flat row
   is computed from is also added to the tables the initial build locks: that list is written out in
   `1796256000012_board_initial_build`.
 - **A new kind of message to the service** is a new value of `kind` or a new bit of `impact`. Both are read by

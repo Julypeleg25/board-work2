@@ -60,7 +60,7 @@ What exists:
 
 - At its start the database service refuses a `sql/migrations.json` that does not list every folder once, in
   order.
-- An integration test (`database-migrations.integration.spec.ts`) asserts the 57 triggers. It needs a
+- An integration test (`board-migrations.integration.spec.ts`) asserts the 57 triggers. It needs a
   database, so it is not part of `npm run typecheck`.
 - The check script of the skill `change-board-sql` (`check-migrations.mjs`) does not run: it reads migration
   files named `NNNN-words.sql` and the file `packages/board-db/src/verify/verify.constants.ts`, and neither

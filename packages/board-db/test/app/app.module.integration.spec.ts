@@ -79,13 +79,13 @@ describe('AppModule', () => {
 
       expect(response.statusCode).toBe(200);
       expect(response.body).toContain('board_db_sync_queue_rows{reality="opr"} 0');
-      expect(response.body).toContain('board_db_job_failures_total{reality="opr",job="queue drain"} 0');
+      expect(response.body).toContain('board_db_job_failures_total{reality="opr",job="sync queue drain"} 0');
     });
   });
 
   it('does not start when the migrations fail', async () => {
     await pool.raw('CREATE SCHEMA board');
 
-    await expect(startApp()).rejects.toThrow('Database migrations failed for reality opr');
+    await expect(startApp()).rejects.toThrow('Board migrations failed for reality opr');
   });
 });

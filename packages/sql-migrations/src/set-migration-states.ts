@@ -1,13 +1,13 @@
 import type { Knex } from 'knex';
 import type { MigrationConfig } from './migrations-config.types';
-import { createKnexMigratorConfig } from './sql-migration-source';
-import type { MigrationsResult, Migration, MigrationsLocation } from './sql-migrations.types';
+import { createKnexMigratorConfig } from './knex-migrator-config';
+import type { ChangedMigrations, Migration, MigrationsLocation } from './migrations.types';
 
 export const setMigrationStates = (
   database: Knex,
   location: MigrationsLocation,
   migrationsConfig: readonly MigrationConfig[],
-): Promise<MigrationsResult> => {
+): Promise<ChangedMigrations> => {
   const knexMigratorConfig = createKnexMigratorConfig(location);
 
   return database.transaction(async (transaction) => {

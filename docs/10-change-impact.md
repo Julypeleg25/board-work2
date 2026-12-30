@@ -26,7 +26,7 @@ by the compiler.**
 | Key prefixes `fox:`, `owl:`, `boar:`, `wolf:`, `hawk:`, `elephant:`, `eagle:`, `preset:` | `board.selection_keys`, and the trigger functions | `EAGLE_SELECTION_KEY_PREFIX` | A query that selected by that kind never hears of a change to it. Silent. The database also writes `otter:` keys; the service ignores them today. |
 | The keys `entities:*` and `options:*` | Written by `board.rebuild`, the initial build, and `board.on_otter_change` | `ALL_ENTITIES_KEY`, `ALL_FILTER_OPTIONS_KEY` | After a rebuild, clients are not told to fetch their watched eagles again; filter options are not refreshed. Silent. |
 | Functions the database service calls | `board.sync_queued_eagles(integer)`, `board.delete_expired_change_log_rows(integer, interval)` | The two statements in `createBoardJobs` | A changed signature: the job fails every run. It is logged, and `board_db_job_failures_total` rises. |
-| The trigger count | `board.expected_source_triggers()` in the migration `board_source_triggers`, three triggers each | Only the test `database-migrations.integration.spec.ts`, which expects 57 | The test fails. The service does not read the count. |
+| The trigger count | `board.expected_source_triggers()` in the migration `board_source_triggers`, three triggers each | Only the test `board-migrations.integration.spec.ts`, which expects 57 | The test fails. The service does not read the count. |
 | The allowed values of `queue_reason` | A `CHECK` on `board.eagle_sync_queue` | Not read by the service | A new reason without changing the `CHECK` fails the insert. In a trigger that fails the writer's statement (see 4). |
 
 **Order of deployment.** Adding is safe in either order: a new column, key or kind that the other side does

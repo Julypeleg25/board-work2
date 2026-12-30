@@ -9,17 +9,17 @@ import type { BoardJob } from './board-jobs.types';
 
 export const createBoardJobs = ({ changeLogRetentionMs }: BoardDbConfig): BoardJob[] => [
   {
-    name: 'queue drain',
+    name: 'sync queue drain',
     statement: 'SELECT board.sync_queued_eagles(:maxRows)::int AS "handledRows"',
     parameters: { maxRows: SYNC_QUEUE_DRAIN_MAX_ROWS },
     intervalMs: SYNC_QUEUE_DRAIN_INTERVAL_MS,
-    isQueueStateRecorded: true,
+    isSyncQueueStateRecorded: true,
   },
   {
     name: 'change-log cleanup',
     statement: `SELECT board.delete_expired_change_log_rows(:maxRows, :changeLogRetentionMs * interval '1 millisecond')::int AS "handledRows"`,
     parameters: { maxRows: CHANGE_LOG_CLEANUP_MAX_ROWS, changeLogRetentionMs },
     intervalMs: CHANGE_LOG_CLEANUP_INTERVAL_MS,
-    isQueueStateRecorded: false,
+    isSyncQueueStateRecorded: false,
   },
 ];
