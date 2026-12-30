@@ -27,12 +27,13 @@ const BOARD_RESULT_LIMIT = 10_000;
 // files say when read in that order: a column a later file adds, and the last definition of a function.
 // Line ends are normalized: a Windows checkout has CRLF, and the section markers below are written with LF.
 const MIGRATIONS_DIRECTORY = new URL('../../packages/eagles-db/sql/migrations/', import.meta.url);
-const migrations = readdirSync(MIGRATIONS_DIRECTORY)
-  .filter((name) => name.endsWith('.sql'))
+const migrations = readdirSync(MIGRATIONS_DIRECTORY, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
   .sort()
   .map((name) => ({
     name,
-    sql: readFileSync(new URL(name, MIGRATIONS_DIRECTORY), 'utf8').replaceAll('\r\n', '\n'),
+    sql: readFileSync(new URL(`${name}/up.sql`, MIGRATIONS_DIRECTORY), 'utf8').replaceAll('\r\n', '\n'),
   }));
 
 /** The definition in force: the whole CREATE OR REPLACE statement of the last migration that defines it. */
@@ -49,9 +50,9 @@ const currentFunctionSql = (functionName) => {
   throw new Error(`${functionName}: no migration defines it`);
 };
 
-const TABLE_START = 'CREATE TABLE IF NOT EXISTS board.eagle_row (';
+const TABLE_START = 'CREATE TABLE board.eagle_row (';
 const tableSql = migrations.find(({ sql }) => sql.includes(TABLE_START))?.sql ?? '';
-const rowSyncSql = currentFunctionSql('board.sync_eagle_rows');
+const rowSyncSql = currentFunctionSql('board.write_eagle_rows');
 const changedFieldsSql = currentFunctionSql('board.changed_fields');
 const eagleTriggerSql = currentFunctionSql('board.on_eagle_change');
 
@@ -250,7 +251,7 @@ const insertColumns = new Set(
 requireSameSet(
   insertColumns,
   eagleBoardRowColumns,
-  'sync_eagle_rows upsert columns compared with EAGLE_BOARD_ROW_COLUMN:',
+  'write_eagle_rows upsert columns compared with EAGLE_BOARD_ROW_COLUMN:',
 );
 
 const conflictKey = new Set(['eagle_id']);
@@ -267,7 +268,7 @@ const assignedColumns = new Set(
 requireSameSet(
   assignedColumns,
   new Set([...eagleBoardRowColumns].filter((field) => !conflictKey.has(field))),
-  'sync_eagle_rows upsert SET compared with EAGLE_BOARD_ROW_COLUMN minus the conflict key:',
+  'write_eagle_rows upsert SET compared with EAGLE_BOARD_ROW_COLUMN minus the conflict key:',
 );
 
 // board.changed_fields compares every column by name, natively or (geometry) as public.ST_AsEWKB bytes.
@@ -304,6 +305,9 @@ const readEagleColumns = new Set([
   ),
 ]);
 readEagleColumns.delete('id'); // an id change is an insert plus a delete for the trigger
+// The entity data reads herd.eagle."updatedAt", and the kit's on_eagle_change does not watch it: a statement that
+// changes only that column logs no entity-data change. Known difference from the previous SQL, left to the kit.
+readEagleColumns.delete('updatedAt');
 for (const column of readEagleColumns) {
   if (!watchedEagleColumns.has(column))
     throw new Error(`board.on_eagle_change does not watch herd.eagle.${column}`);

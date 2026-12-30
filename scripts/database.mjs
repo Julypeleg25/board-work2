@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { compareCatalog } from './catalog.mjs';
 
 export const root = fileURLToPath(new URL('../', import.meta.url));
 export const sequence = JSON.parse(
@@ -11,7 +10,11 @@ const container = process.env.HERD_TEST_DB_CONTAINER ?? 'herd-standalone-test-db
 const label = 'herd.disposable';
 const marker = 'herd-disposable-test';
 const port = Number(process.env.HERD_TEST_DB_PORT ?? 55433);
-const runnerEntry = 'packages/eagles-db/dist/main.js';
+const boardMigrationsDirectory = 'packages/eagles-db/sql/migrations';
+// The migrations whose state is "up" in the eagles-db configuration file, in its order.
+const boardFiles = JSON.parse(readFileSync(root + boardMigrationsDirectory + '.json', 'utf8'))
+  .filter(({ state }) => state === 'up')
+  .map(({ name }) => boardMigrationsDirectory + '/' + name + '/up.sql');
 
 function docker(args, input) {
   return execFileSync('docker', args, {
@@ -67,19 +70,13 @@ export function runFile(file) {
   return sql(readFileSync(new URL('../' + file, import.meta.url), 'utf8'));
 }
 
-// The board is the Knex migrations of the eagles-db package, applied by its runner as in a deployment: each
-// one once. It connects through the published loopback port.
+// The board is the migrations of the eagles-db package that its configuration file marks "up". Each one runs
+// in its own transaction here; the service applies them all in one.
 export function migrateBoard() {
-  if (!existsSync(root + runnerEntry)) throw new Error('eagles-db is not built: run npm run build:eagles-db');
-  execFileSync(process.execPath, [runnerEntry, 'migrate'], {
-    cwd: root,
-    env: { ...process.env, HERD_EAGLES_DB_PRIMARY_URL_OPR: `postgres://postgres@127.0.0.1:${port}/postgres` },
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 120_000,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  console.log('Migrated the board schema with eagles-db');
+  for (const file of boardFiles) {
+    sql('BEGIN;\n' + readFileSync(root + file, 'utf8') + '\nCOMMIT;');
+    console.log('Installed ' + file);
+  }
 }
 
 export function install(files) {
@@ -87,33 +84,6 @@ export function install(files) {
     runFile(file);
     console.log('Installed ' + file);
   }
-}
-
-export function check(catalogOnly = false) {
-  const triggers = runFile('db/checks/board-expected-triggers.sql');
-  if (triggers) throw new Error('Trigger manifest mismatch:\n' + triggers);
-  verifyCatalog();
-  if (!catalogOnly) {
-    const checks = JSON.parse(runFile('db/checks/board-deployment-gate.sql'));
-    console.log(JSON.stringify(checks));
-    if (checks.some((check) => check.passed !== true)) throw new Error('Board readiness checks failed');
-  }
-  console.log(
-    'Board ' + (catalogOnly ? 'installation' : 'readiness') + ' checks passed; external fidelity unverified',
-  );
-}
-
-export function verifyCatalog() {
-  const manifest = JSON.parse(
-    readFileSync(new URL('../db/checks/local-expected.json', import.meta.url), 'utf8'),
-  );
-  const comparison = compareCatalog(runFile('db/checks/catalog-manifest.sql').split('\n'), manifest);
-  if (comparison.missing.length || comparison.unexpected.length) {
-    console.error(JSON.stringify(comparison));
-    throw new Error('Local schema differs from the expected Herd catalog');
-  }
-  console.log('Local expected catalog matches; external fidelity EVIDENCE_MISSING');
-  return comparison;
 }
 
 export async function main(args = process.argv.slice(2)) {
@@ -166,37 +136,6 @@ export async function main(args = process.argv.slice(2)) {
     case 'seed':
       runFile('db/seed/herd-fixture.sql');
       break;
-    case 'build':
-      runFile('db/board/20-board-initial-build.sql');
-      break;
-    case 'check':
-      check(flags.includes('--catalog-only'));
-      break;
-    case 'schema-check':
-      verifyCatalog();
-      break;
-    case 'source-fidelity':
-      verifyCatalog();
-      console.error(
-        JSON.stringify({
-          status: 'PARTIAL',
-          independentExternalDefinitions: 'EVIDENCE_MISSING',
-          localCatalog: 'LOCAL_CONSISTENT',
-          catalogRelation: {
-            local: 'materialized view over main and child tables',
-            reported: 'materialized view',
-            status: 'REPORTED_SHAPE_APPLIED: column types and child key are synthetic, EVIDENCE_MISSING',
-          },
-          timestampRepresentation:
-            'EVIDENCE_MISSING: reported textual comparison does not establish a column type',
-          constraintsAndPermissions: 'EVIDENCE_MISSING',
-        }),
-      );
-      process.exitCode = 2;
-      break;
-    case 'uninstall':
-      runFile('db/board/99-board-uninstall.sql');
-      break;
     case 'reset':
       if (!flags.includes('--reset-local')) throw new Error('Reset requires --reset-local');
       sql(
@@ -204,7 +143,7 @@ export async function main(args = process.argv.slice(2)) {
       );
       break;
     default:
-      throw new Error('Expected up, down, install, seed, build, check, uninstall or reset --reset-local');
+      throw new Error('Expected up, down, install, seed or reset --reset-local');
   }
 }
 

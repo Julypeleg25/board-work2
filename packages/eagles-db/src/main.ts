@@ -1,62 +1,38 @@
-import { getErrorInfo } from './common/error-info.utils';
-import { writeLog } from './common/log.utils';
-import { loadEaglesDbConfig } from './config/eagles-db-config';
-import { createRealitiesHealth } from './health/health';
-import { startHealthAndMetricsServer } from './http/http-server';
-import { maintainRealities } from './maintain-realities';
-import { metricsRegistry } from './metrics/metrics.registry';
-import { migrateRealities } from './migrate/migrate-realities';
+import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 
-const MIGRATE_COMMAND = 'migrate';
-const RUN_COMMAND = 'run';
-const SHUTDOWN_SIGNAL_NAMES = ['SIGTERM', 'SIGINT'] as const;
+import { AppModule } from './app/app.module';
+import { getErrorInfo } from './common/logging/error-info.utils';
+import { EAGLES_DB_CONFIG } from './config/config.tokens';
+import { LISTEN_HOST } from './config/eagles-db-config.constants';
+import type { EaglesDbConfig } from './config/eagles-db-config.types';
+
+const logger = new Logger('ServiceStartup');
 
 const bootstrap = async (): Promise<void> => {
-  const command = process.argv[2];
-
-  if (command !== MIGRATE_COMMAND && command !== RUN_COMMAND) {
-    throw new Error(`Expected the command: ${MIGRATE_COMMAND} or ${RUN_COMMAND}`);
-  }
-
-  const config = loadEaglesDbConfig();
-
-  if (command === MIGRATE_COMMAND) {
-    await migrateRealities(config, writeLog);
-
-    return;
-  }
-
-  const shutdownController = new AbortController();
-  const health = createRealitiesHealth(config.realities.map(({ reality }) => reality));
-  const httpServer = await startHealthAndMetricsServer({
-    port: config.port,
-    getHealthReport: health.getHealthReport,
-    metricsRegistry,
+  const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), {
+    abortOnError: false,
   });
 
-  writeLog('info', 'Service is listening', { port: httpServer.port });
-
   try {
-    await migrateRealities(config, writeLog);
+    const { port } = app.get<EaglesDbConfig>(EAGLES_DB_CONFIG);
 
-    for (const signalName of SHUTDOWN_SIGNAL_NAMES) {
-      process.once(signalName, () => {
-        writeLog('info', 'Service shutdown started', { signal: signalName });
-        shutdownController.abort();
-      });
-    }
+    app.enableShutdownHooks();
 
-    // Returns when the service is shut down.
-    await maintainRealities(config, health, writeLog, shutdownController.signal);
-  } finally {
-    // After a failure this also ends the work of the realities that did not fail.
-    shutdownController.abort();
-    await httpServer.close();
+    await app.listen(port, LISTEN_HOST);
+
+    logger.log({ message: 'Service is listening', host: LISTEN_HOST, port });
+  } catch (error) {
+    await app.close().catch(() => undefined);
+
+    throw error;
   }
 };
 
 void bootstrap().catch((error) => {
   process.exitCode = 1;
 
-  writeLog('error', 'Service failed', { error: getErrorInfo(error) });
+  logger.error({ message: 'Service startup failed', error: getErrorInfo(error) });
 });

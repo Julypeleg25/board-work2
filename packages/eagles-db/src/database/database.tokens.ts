@@ -1,0 +1,3 @@
+export const DATABASE_POOLS = Symbol('DATABASE_POOLS');
+
+export const MIGRATIONS_CONFIG = Symbol('MIGRATIONS_CONFIG');

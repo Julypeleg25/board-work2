@@ -75,10 +75,8 @@ describe('repository SQL against the installed schema', () => {
       ).toBeGreaterThan(0);
     } finally {
       await db.raw(`UPDATE herd.eagle SET "hornetIds"='["1101"]'::jsonb WHERE id='101'`);
-      await db.transaction(async (transaction) => {
-        await transaction.raw(`SET LOCAL board.queue_retry_delay = '0'`);
-        await transaction.raw('SELECT board.sync_queued_eagles(500)');
-      });
+      await db('board.eagle_sync_queue').where({ eagle_id: '101' }).update({ retry_at: null });
+      await db.raw('SELECT board.sync_queued_eagles(500)');
     }
     expect(await db('board.eagle_sync_queue').where({ eagle_id: '101' })).toEqual([]);
   });

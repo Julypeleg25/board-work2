@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { migrateDatabase } from '@herd/eagles-db';
 import { Knex } from 'knex';
 import { createDatabasePool } from '../../src/database/database-pool.factory';
 import type { QueryRows } from '../../src/database/sql.types';
@@ -28,6 +27,15 @@ const SOURCE_FILES = (
   JSON.parse(readFileSync(join(REPOSITORY_ROOT, 'db/install-sequence.json'), 'utf8')) as InstallSequence
 ).source;
 const SEED = readFileSync(join(REPOSITORY_ROOT, 'db/seed/herd-fixture.sql'), 'utf8');
+const BOARD_MIGRATIONS_DIRECTORY = 'packages/eagles-db/sql/migrations';
+const BOARD_FILES = (
+  JSON.parse(readFileSync(join(REPOSITORY_ROOT, `${BOARD_MIGRATIONS_DIRECTORY}.json`), 'utf8')) as {
+    name: string;
+    state: string;
+  }[]
+)
+  .filter(({ state }) => state === 'up')
+  .map(({ name }) => `${BOARD_MIGRATIONS_DIRECTORY}/${name}/up.sql`);
 
 const readSchemaFile = (file: string): string => readFileSync(join(REPOSITORY_ROOT, file), 'utf8');
 
@@ -66,12 +74,7 @@ export const loadHerdFixture = async (db: Knex): Promise<void> => {
     await client.query(
       'DROP SCHEMA IF EXISTS board CASCADE; DROP SCHEMA IF EXISTS herd CASCADE; DROP SCHEMA IF EXISTS zoo CASCADE; DROP SCHEMA IF EXISTS upstream CASCADE',
     );
-    for (const file of SOURCE_FILES) await client.query(readSchemaFile(file));
-  });
-
-  await migrateDatabase(db);
-
-  await useConnection(db, async (client) => {
+    for (const file of [...SOURCE_FILES, ...BOARD_FILES]) await client.query(readSchemaFile(file));
     await client.query(SEED);
     await client.query('CALL board.rebuild()');
     await client.query('TRUNCATE board.change_log, board.eagle_sync_queue; ANALYZE board.eagle_row');

@@ -845,8 +845,8 @@ database URL, `HERD_PG_URL`.
   - **To find out:** how the replicator records a gauge, and under which three metric names.
   - Not run: the kit test of the timer (`board-kit-test/kit.spec.mjs`, needs a database). The load test's
     health check no longer looks at the queue, only at change polling.
-- Local runs: `npm run board:maintain:local` (`scripts/local-board-maintenance.mjs`) stands in for the
-  replicator's timer on the local primary. Without it nothing drains or cleans locally.
+- Local runs: `npm run start:eagles-db` runs the two jobs on the local primary (the earlier
+  `npm run board:maintain:local` script is removed). Without it nothing drains or cleans locally.
 - Found: the local database was installed from an older Board SQL. Its `board.eagle_sync_queue` has `queued_at`
   where `db/board/10-board-tables.sql` and the gauge query have `created_at`, so the three gauges are NaN
   locally until the Board is reinstalled. Not a difference in production as far as known. **To check in the
