@@ -59,8 +59,8 @@ memory.
 - **Then a comment that says what the file changes and why,** in one to three lines. The SQL files carry such
   comments; a later reader has only this file to learn why the definition changed.
 - **If the file touches a source table** (creates a trigger or an index on one, or locks one): begin with
-  `SET LOCAL lock_timeout = '5s';`. On a busy table the migration then fails at once and the pod's restart
-  retries it, instead of queueing behind writers.
+  `SET LOCAL lock_timeout = '30s';`. On a busy table the migration then fails after 30 seconds and the pod's
+  restart retries it, instead of waiting without end behind writers.
 
 One file holds one change. All pending files of a run are applied in one transaction, so do not write
 `BEGIN`, `COMMIT`, or `CREATE INDEX CONCURRENTLY`.

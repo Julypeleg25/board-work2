@@ -18,7 +18,7 @@ One command per version, in exactly this order:
 
 Add this repository's usual Hasura CLI options for the environment. Each command is one transaction. A
 command that fails changes nothing; run the same command again. The error
-`canceling statement due to lock timeout` means a source transaction held a table for more than 5 seconds:
+`canceling statement due to lock timeout` means a source transaction held a table for more than 30 seconds:
 wait for it to end and run the command again.
 
 What each one removes:

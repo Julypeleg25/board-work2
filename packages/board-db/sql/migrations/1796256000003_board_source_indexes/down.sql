@@ -1,6 +1,6 @@
 -- Undo board source indexes
 -- Drops the indexes the board created, recognized by name and comment; an index of the source system is left alone.
-SET LOCAL lock_timeout = '5s';
+SET LOCAL lock_timeout = '30s';
 
 DO $$
 DECLARE

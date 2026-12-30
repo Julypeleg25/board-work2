@@ -1,5 +1,5 @@
 -- Undo board finish build: the flat-row indexes are dropped. The rows stay.
-SET LOCAL lock_timeout = '5s';
+SET LOCAL lock_timeout = '30s';
 
 DROP INDEX board.eagle_row_geo;
 DROP INDEX board.eagle_row_hornets;

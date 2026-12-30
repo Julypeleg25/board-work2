@@ -54,7 +54,7 @@ What happens in the database, and what it costs:
 | `board_finish_build` | Creates the indexes of the flat table. Measured: 4 seconds for 213,613 rows. |
 | The others | Create objects in the schema `board` only. No effect on source tables. |
 
-Each of the four migrations in the first rows gives up after 5 seconds if it cannot get its lock, for
+Each of the four migrations in the first rows gives up after 30 seconds if it cannot get its lock, for
 example while a long source transaction runs. Then that migration is rolled back as a whole, the new
 Hasura container does not start, and the previous containers keep serving. The next container start
 continues with the same migration. This needs no action.

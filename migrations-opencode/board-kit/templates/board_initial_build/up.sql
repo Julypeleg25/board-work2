@@ -1,7 +1,7 @@
 -- Fills board.eagle_row from the source tables in ONE transaction, and fails as a whole if the result is not
 -- complete: nothing is left half-built. Source writes wait until it ends.
 -- Migration board_finish_build then creates the indexes on the filled table.
-SET LOCAL lock_timeout = '5s';
+SET LOCAL lock_timeout = '30s';
 
 -- Every table the flat row is computed from. SHARE lets reads through and makes writers wait, so no source change can
 -- commit while the rows are computed and none needs a per-eagle lock. The lock timeout applies: a busy table fails

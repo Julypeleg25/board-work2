@@ -1,4 +1,4 @@
-SET LOCAL lock_timeout = '5s';
+SET LOCAL lock_timeout = '30s';
 
 -- The one list of source triggers the board needs: installed below, and read by the rollback.
 CREATE FUNCTION board.expected_source_triggers()

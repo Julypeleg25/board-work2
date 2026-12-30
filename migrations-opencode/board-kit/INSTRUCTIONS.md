@@ -410,7 +410,7 @@ object that was dropped. If a notice names an object outside the schema `board`,
 
 ```sql
 BEGIN;
-SET LOCAL lock_timeout = '5s';
+SET LOCAL lock_timeout = '30s';
 DO $$
 DECLARE
   target record;

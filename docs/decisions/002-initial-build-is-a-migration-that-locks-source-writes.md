@@ -41,9 +41,10 @@ This happens once for each database, at the first install. Later migrations do n
 
 ## Details that are easy to break
 
-- **The locks are taken with a 5 second timeout.** On a busy table the migration fails at once instead of
-  queueing behind the writers, where it would also block every writer that came after it. The process ends
-  and the pod's restart is the retry.
+- **The locks are taken with a 30 second timeout** (raised from 5 seconds by the owner, 2026-12-30). The
+  migration waits that long for a source transaction that holds the table. While it waits, every new write
+  to that table waits behind it. After 30 seconds the migration fails, the process ends, and the pod's
+  restart is the retry.
 - **The build takes no lock for each eagle.** `board.sync_eagle_rows` takes one advisory lock for each eagle.
   The build calls `board.write_eagle_rows` directly, which takes none. This is safe only because the table
   locks already keep every other writer out: the `SHARE` locks on the source tables, and a
@@ -72,10 +73,13 @@ This happens once for each database, at the first install. Later migrations do n
 
 ## What you must do because of this
 
-- **To build again later**, for example after the source tables were replaced: **not decided.** Nothing fills
-  the flat table a second time. Do not revert `board_initial_build` on a live reality to build again: the
-  boards then show only the eagles that changed since, the API service is told nothing, source writes wait
-  for the whole build, and every reality is built again together. The reasons in full, and the questions
-  whose answers decide the way, are in `OPEN_PRODUCTION_QUESTIONS.md` question 54.
+- **To build again later**, for example after the source tables were replaced: the way is **not decided**
+  (`OPEN_PRODUCTION_QUESTIONS.md` question 54). What exists is `CALL board.rebuild()`, from the migration
+  `board_maintenance`. It computes every flat row again, 500 eagles at a time with a commit after each. It
+  locks no source table, writes only the rows that differ, removes the rows of eagles that no longer exist,
+  and writes one line to the change log that tells the API service to fetch everything again. It must be
+  called outside a transaction. Nothing calls it today, and it does not put back triggers that were lost.
+  Do not revert only `board_initial_build` on a live reality: that empties the flat table and tells the API
+  service nothing.
 - **Before the first install on a database with real volumes:** measure the build time there, and compare it
   with the timeouts of whatever writes the source tables.

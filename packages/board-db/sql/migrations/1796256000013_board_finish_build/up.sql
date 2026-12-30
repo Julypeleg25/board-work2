@@ -1,6 +1,6 @@
 -- Runs after migration board_initial_build. Building each index once over the filled table is cheaper than maintaining
 -- it for every row of the load. Writes to board.eagle_row wait while this runs; reads continue.
-SET LOCAL lock_timeout = '5s';
+SET LOCAL lock_timeout = '30s';
 
 CREATE INDEX eagle_row_fox      ON board.eagle_row (fox_id);
 CREATE INDEX eagle_row_owl      ON board.eagle_row (fox_owl_id);

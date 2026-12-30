@@ -228,8 +228,8 @@ the build runs, so without the table locks a source write would still wait, on t
 the build holds until it commits, and the two could deadlock. The table lock is the same wait, made explicit and
 deadlock-free. Writes can only continue if the build commits in small batches, which Hasura cannot do.
 
-Not measured: the build has never been timed at 30,000 eagles or more. It takes the locks with a 5 second lock
-timeout, so on a busy table it fails at once instead of queueing.
+Not measured: the build has never been timed at 30,000 eagles or more. It takes the locks with a 30 second lock
+timeout, so on a busy table it fails after 30 seconds instead of waiting without end.
 
 Growth matters less than it looks: the build runs once. Afterwards the triggers keep rows current one eagle at a
 time. Size only matters again for a full rebuild or a reinstall.
@@ -2160,51 +2160,78 @@ Asked 2026-12-30. Who can answer: the team that owns the INT client.
 
 **If 3 is yes:** return an error, or nothing, for an unknown eagle. A few lines in the query.
 
-## 54. How is the board built again on a live reality?
+## 54. How is the board built again after the source tables are replaced?
 
-Asked 2026-12-30. Who can answer: the owner, with the team that runs the replicator.
+Asked 2026-12-30. Corrected the same day: the first text said that nothing fills the flat table a second
+time. That was wrong, `board.rebuild()` exists. Who can answer: the owner, with the team that runs the
+replicator.
 
-**Where:** the migrations `board_initial_build` and `board_finish_build` in
-`packages/board-db/sql/migrations`, and `docs/decisions/002-...`.
+**Where:** the migrations `board_source_indexes`, `board_source_triggers`, `board_maintenance` and
+`board_initial_build` in `packages/board-db/sql/migrations`, and `docs/decisions/002-...`.
 
-**Why it matters:** the flat table is filled once, by the migration `board_initial_build`, and kept current
-by the triggers. Nothing fills it a second time. If the triggers miss changes, the boards stay wrong with no
-decided way to repair them.
+**The fact, from the owner (2026-12-30):** on a rollback and on a change of the source tables, the source
+tables are replicated on the side under a different name. When that is finished, they replace the live
+tables. The flat table must be made again after that.
 
-**When a second build may be needed:**
+**Why it matters:** the tables that come in carry none of the Board's triggers and none of the indexes the
+Board created. From that moment no change to them reaches the flat table, and nothing reports it. The boards
+stay wrong without an error.
 
-- The source tables are replaced, about monthly (question 53). Whether the triggers fire during that, and
-  whether they survive it, is not known (question 41, and `docs/TO-ANSWER.md` A11 and B9).
-- The triggers were lost or disabled for a time.
-- A change to how the flat row is computed, which must reach every existing row.
+**What exists today:**
 
-**The only way the code has today, and why it is not safe on a live reality:** set the two migrations to
-`down` in `sql/migrations.json` and deploy, then back to `up` and deploy.
+- `CALL board.rebuild()` computes every flat row again, 500 eagles at a time with a commit after each. It
+  locks no source table. It writes only the rows that differ, removes the rows of eagles that no longer
+  exist, and writes one change-log line that tells the API service to fetch everything again. It must be
+  called outside a transaction. Nothing calls it.
+- Nothing puts the triggers or the source indexes back.
+- Nothing notices that triggers are missing (`docs/TO-ANSWER.md` B9).
 
-1. Between the two deploys the boards are wrong. The revert empties `board.eagle_row`, and the triggers,
-   which stay installed, bring back only the eagles that change. A board then shows a few eagles and looks
-   valid.
-2. The API service is told nothing: neither the revert nor the build writes to the change log. It serves what
-   it held until it is restarted, once after each deploy.
-3. Source writes wait for the whole second deploy, as in a first install: 88 seconds measured on INT at
-   213,609 eagles, 40 minutes measured on generated data of 200,000 eagles (question 53), not measured in
-   production.
-4. `sql/migrations.json` is one file for every reality, so all three are built again together.
-5. It is two manual edits and two deploys. If the second is late, the boards stay wrong.
+**Tested on the test database (2026-12-30):**
+
+1. One source table was replaced by a new empty table of the same name. The Board's triggers went from 57
+   to 54. The flat row of an eagle that had a row in that table stayed as it was.
+2. `CALL board.rebuild()` then succeeded with the three triggers missing, and corrected the row.
+3. Reverting `board_source_triggers` failed:
+   `trigger "board_after_insert" for table "eaglePolicy" does not exist`. Its `down.sql` drops every
+   trigger by name. Through `sql/migrations.json` this failure ends the service start, for every reality.
+4. Applying the migrations again changed nothing: `board_source_triggers` is recorded as applied, so the
+   count stayed 54.
+
+So the way the kit's guide gives (`migrations-opencode/board-kit/repo-docs/06-problems.md`: revert
+`board_source_triggers`, apply it again, then rebuild) does not work today.
+
+**What must happen after a replacement, in this order:** the source indexes are created again, the triggers
+are created again, and only then the flat table is made again. If the flat table is made first, a change
+that arrives before the triggers exist is missed.
+
+**The ways that were raised. None is decided.**
+
+- **A job of the database service.** It counts the Board's triggers. When some are missing it creates the
+  missing indexes and triggers and calls `board.rebuild()`. Needs a kit function that creates only what is
+  missing. Source writes do not wait for the rebuild. The boards are stale from the replacement until the
+  rebuild ends.
+- **The replicator calls the same two steps** right after it replaces the tables. The shortest stale time,
+  but the replicator's team must add and keep the call.
+- **An operator runs the two steps by hand** after each replacement.
+- **New migrations for each replacement (raised by the owner).** One deploy, made after the tables were
+  replaced, marks the old migrations `down` and adds new ones marked `up`. The service reverts and installs
+  in one transaction, so the result is exact, as in a first install. Its costs: source writes wait for the
+  whole install, as in a first install (88 seconds measured on INT at 213,609 eagles, 40 minutes on generated
+  data of 200,000 eagles, question 53; not measured in production). Reads of the flat table wait as long,
+  because the table is dropped and created in that transaction. Every reality is built again together,
+  because `sql/migrations.json` is one file for all of them. Each replacement needs a code change and a
+  release. Between the replacement and the deploy the boards are stale. The build writes nothing to the
+  change log, so the API service must be restarted or the new migrations must write the line that tells it
+  to fetch everything again. It also needs the revert of `board_source_triggers` to pass when triggers are
+  missing (point 3 above).
 
 **The questions:**
 
-1. How are the source tables replaced: rows deleted and written again in the same tables, or new tables
-   swapped in? Do the Board's triggers exist on the tables afterwards, and did they fire for the rows?
-2. After a replacement, how long may the boards be stale, and may they be empty at any moment?
-3. How long may the replicator's writes wait?
-4. Must one reality be built again without the others?
-
-**A direction, not verified:** put every eagle in `board.eagle_sync_queue` and let the queue drain write the
-rows. `board.write_eagle_rows` writes only the rows that differ, so nothing is emptied, no source table is
-locked, and the changes go through the change log to the API service. Not checked: whether flat rows of
-eagles that no longer exist are removed this way, and how long the drain takes for a whole reality at 500
-rows for each run.
+1. Are all the source tables of a reality replaced in one transaction, or one after the other over time?
+2. How often does a replacement happen, and is it always planned by a person?
+3. Are the realities replaced together or each on its own?
+4. After a replacement, how long may the boards be stale?
+5. How long may the replicator's writes wait?
 
 ## 55. Is there a connection pooler between the API service and the database?
 
