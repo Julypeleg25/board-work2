@@ -10,5 +10,5 @@ export interface RealityDatabaseConfig {
 export interface BoardDbConfig {
   readonly port: number;
   readonly realityDatabases: readonly RealityDatabaseConfig[];
-  readonly changeLogRetentionHours: number;
+  readonly changeLogRetentionMs: number;
 }

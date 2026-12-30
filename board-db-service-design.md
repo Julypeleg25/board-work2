@@ -32,11 +32,11 @@ configuration file and the history table, and knows nothing about the Board.
 
 ### Configuration
 
-| Variable                                        | Meaning                                                                                                                |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `HERD_BOARD_DB_PRIMARY_URL_OPR`, `_DRL`, `_SIM` | The primary database of each reality. Each is optional; at least one is required. A reality with no URL is not served. |
-| `HERD_BOARD_DB_PORT`                            | HTTP port, 3001 by default.                                                                                            |
-| `HERD_BOARD_DB_CHANGE_LOG_RETENTION_HOURS`      | Whole hours a change-log row is kept before the cleanup deletes it, 3 by default. At least 1.                          |
+| Variable                                        | Meaning                                                                                                                   |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `HERD_BOARD_DB_PRIMARY_URL_OPR`, `_DRL`, `_SIM` | The primary database of each reality. Each is optional; at least one is required. A reality with no URL is not served.    |
+| `HERD_BOARD_DB_PORT`                            | HTTP port, 3001 by default.                                                                                               |
+| `HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS`         | Milliseconds a change-log row is kept before the cleanup deletes it, 10800000 (three hours) by default. At least 3600000. |
 
 Each served reality gets one Knex pool of two connections.
 

@@ -126,7 +126,7 @@ the migrations or to apply or revert one by hand. See `docs/03-board-db.md` 4.4.
 | `HERD_BOARD_DB_PRIMARY_URL_DRL` | The primary database of the reality `drl`. | optional |
 | `HERD_BOARD_DB_PRIMARY_URL_SIM` | The primary database of the reality `sim`. | optional |
 | `HERD_BOARD_DB_PORT` | The port of `/liveness`, `/readiness` and `/metrics`. | 3001 |
-| `HERD_BOARD_DB_CHANGE_LOG_RETENTION_HOURS` | Whole hours a change-log row is kept before the cleanup deletes it. At least 1. | 3 |
+| `HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS` | Milliseconds a change-log row is kept before the cleanup deletes it. At least 3600000, one hour. | 10800000, three hours |
 
 At least one of the three addresses must be set. A reality without an address is not served.
 

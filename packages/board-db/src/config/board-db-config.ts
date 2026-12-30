@@ -34,6 +34,6 @@ export const loadBoardDbConfig = (): BoardDbConfig => {
   return {
     port: environment.HERD_BOARD_DB_PORT,
     realityDatabases,
-    changeLogRetentionHours: environment.HERD_BOARD_DB_CHANGE_LOG_RETENTION_HOURS,
+    changeLogRetentionMs: environment.HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS,
   };
 };

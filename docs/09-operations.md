@@ -179,7 +179,7 @@ SELECT sequence, kind, operation, keys, impact, changed_fields, source_table, ch
   FROM board.change_log WHERE eagle_id = '<the eagle id>' ORDER BY sequence DESC LIMIT 20;
 ```
 
-Rows are kept for three hours, or what `HERD_BOARD_DB_CHANGE_LOG_RETENTION_HOURS` says. Because the cleanup runs hourly, a row can live up to an hour longer. `changed_fields` lists the flat-row columns that changed; `impact` says who must
+Rows are kept for three hours, or what `HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS` says. Because the cleanup runs hourly, a row can live up to an hour longer. `changed_fields` lists the flat-row columns that changed; `impact` says who must
 hear of it (1 board queries, 2 the entity stream, 4 filter options, added together).
 
 - **No row for the change:** nothing was logged. Either the change touched nothing the Board uses, or the sync

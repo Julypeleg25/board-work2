@@ -46,7 +46,7 @@ describe('BoardJobs', () => {
     boardJobs = new BoardJobs([{ reality: 'opr', pool }], {
       port: 3001,
       realityDatabases: [],
-      changeLogRetentionHours: 3,
+      changeLogRetentionMs: 10_800_000,
     });
   });
 

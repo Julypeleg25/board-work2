@@ -17,13 +17,7 @@ import { BOARD_DB_CONFIG } from '../../config/config.tokens';
 import type { BoardDbConfig, Reality } from '../../config/board-db-config.types';
 import type { RealityDatabasePool } from '../database-pool.types';
 import { DATABASE_POOLS } from '../database.tokens';
-import {
-  CHANGE_LOG_CLEANUP_INTERVAL_MS,
-  CHANGE_LOG_CLEANUP_JOB_NAME,
-  CHANGE_LOG_CLEANUP_MAX_ROWS,
-  QUEUE_STATE_STATEMENT,
-  SYNC_QUEUE_DRAIN_JOB,
-} from './board-jobs.constants';
+import { CHANGE_LOG_CLEANUP_JOB, QUEUE_STATE_STATEMENT, SYNC_QUEUE_DRAIN_JOB } from './board-jobs.constants';
 import type { BoardJob, JobRunResult, QueueState } from './board-jobs.types';
 
 @Injectable()
@@ -38,7 +32,7 @@ export class BoardJobs implements OnApplicationBootstrap, OnApplicationShutdown 
   ) {}
 
   onApplicationBootstrap(): void {
-    const jobs = [SYNC_QUEUE_DRAIN_JOB, this.getChangeLogCleanupJob()];
+    const jobs = [SYNC_QUEUE_DRAIN_JOB, CHANGE_LOG_CLEANUP_JOB];
 
     this.isRunning = true;
 
@@ -66,22 +60,15 @@ export class BoardJobs implements OnApplicationBootstrap, OnApplicationShutdown 
     this.logger.log({ message: 'Board jobs are stopped' });
   }
 
-  private getChangeLogCleanupJob(): BoardJob {
-    return {
-      name: CHANGE_LOG_CLEANUP_JOB_NAME,
-      statement: `SELECT board.delete_expired_change_log_rows(?, make_interval(hours => ${this.config.changeLogRetentionHours})) AS handled_rows`,
-      maxRows: CHANGE_LOG_CLEANUP_MAX_ROWS,
-      intervalMs: CHANGE_LOG_CLEANUP_INTERVAL_MS,
-      isQueueStateReported: false,
-    };
-  }
-
   private async runJob(reality: Reality, pool: Knex, job: BoardJob): Promise<void> {
     try {
       let handledRows = job.maxRows;
 
       while (handledRows >= job.maxRows && this.isRunning) {
-        const result = await pool.raw<{ rows: JobRunResult[] }>(job.statement, [job.maxRows]);
+        const result = await pool.raw<{ rows: JobRunResult[] }>(job.statement, {
+          maxRows: job.maxRows,
+          changeLogRetentionMs: this.config.changeLogRetentionMs,
+        });
 
         handledRows = Number(result.rows[0].handled_rows);
 

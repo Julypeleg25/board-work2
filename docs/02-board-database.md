@@ -240,7 +240,7 @@ decide, without a query, which of its open queries the change can affect.
 | `source_table` | The table, for kind `2`. |
 
 Rows older than the retention are deleted by `board.delete_expired_change_log_rows`, called hourly by the
-database service. The retention is the service's setting `HERD_BOARD_DB_CHANGE_LOG_RETENTION_HOURS`, three
+database service. The retention is the service's setting `HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS`, three
 hours by default.
 
 How the service uses these columns is in `04-board-api-service.md`, sections 3 and 4.

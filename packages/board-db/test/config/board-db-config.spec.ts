@@ -9,7 +9,7 @@ const CONFIG_VARIABLES = [
   'HERD_BOARD_DB_PRIMARY_URL_OPR',
   'HERD_BOARD_DB_PRIMARY_URL_DRL',
   'HERD_BOARD_DB_PRIMARY_URL_SIM',
-  'HERD_BOARD_DB_CHANGE_LOG_RETENTION_HOURS',
+  'HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS',
 ] as const;
 
 const loadConfigFrom = (environment: Partial<Record<(typeof CONFIG_VARIABLES)[number], string>>) => {
@@ -30,7 +30,7 @@ describe('loadBoardDbConfig', () => {
         { reality: 'opr', url: OPR_URL },
         { reality: 'sim', url: SIM_URL },
       ],
-      changeLogRetentionHours: 3,
+      changeLogRetentionMs: 10_800_000,
     });
   });
 
@@ -44,18 +44,18 @@ describe('loadBoardDbConfig', () => {
     expect(
       loadConfigFrom({
         HERD_BOARD_DB_PRIMARY_URL_OPR: OPR_URL,
-        HERD_BOARD_DB_CHANGE_LOG_RETENTION_HOURS: '24',
-      }).changeLogRetentionHours,
-    ).toBe(24);
+        HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS: '86400000',
+      }).changeLogRetentionMs,
+    ).toBe(86_400_000);
   });
 
   it('refuses a change-log retention below one hour', () => {
     expect(() =>
       loadConfigFrom({
         HERD_BOARD_DB_PRIMARY_URL_OPR: OPR_URL,
-        HERD_BOARD_DB_CHANGE_LOG_RETENTION_HOURS: '0',
+        HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS: '3599999',
       }),
-    ).toThrow('HERD_BOARD_DB_CHANGE_LOG_RETENTION_HOURS');
+    ).toThrow('HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS');
   });
 
   it('refuses a port that is not a port number', () => {

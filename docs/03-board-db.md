@@ -211,7 +211,7 @@ that share one history table would each see the other's migrations as missing fi
 - **A run that handled at least `maxRows` rows is repeated at once,** because more is waiting. The drain
   can return more than that: it takes every queue row of the eagles it syncs.
 - **The cleanup deletes rows older than the retention.** The retention is a setting,
-  `HERD_BOARD_DB_CHANGE_LOG_RETENTION_HOURS`, three hours unless set otherwise. How short it may be is
+  `HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS`, three hours unless set otherwise. How short it may be is
   explained in `10-change-impact.md`.
 - **After every drain the state of the queue is read** and written to the metrics (section 6).
 - **A failed run is logged** with the job's name and the reality, counted, and tried again at the next
@@ -272,7 +272,7 @@ functions take their rows with `FOR UPDATE SKIP LOCKED`. For the migrations see 
 |---|---|---|
 | `HERD_BOARD_DB_PRIMARY_URL_OPR`, `_DRL`, `_SIM` | The primary database of each reality. | none; at least one is required |
 | `HERD_BOARD_DB_PORT` | The port of the three HTTP paths. | 3001 |
-| `HERD_BOARD_DB_CHANGE_LOG_RETENTION_HOURS` | Whole hours a change-log row is kept before the cleanup deletes it. At least 1. | 3 |
+| `HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS` | Milliseconds a change-log row is kept before the cleanup deletes it. At least 3600000, one hour. | 10800000, three hours |
 
 An invalid value fails the start with the name of the variable.
 
@@ -311,12 +311,13 @@ An invalid value fails the start with the name of the variable.
 ## 11. Changing this code
 
 - **A new job:** add a `BoardJob` and put it in the list in `BoardJobs.onApplicationBootstrap`. Its
-  statement takes `maxRows` as its only parameter and returns a column named `handled_rows`. A third job
+  statement names `:maxRows` and returns a column named `handled_rows`. A third job
   makes three runs for each reality against two connections (`MAX_CONNECTIONS`), so a run can then wait for a
   connection.
 - **A new reality:** add it to `REALITIES`, add its variable to `boardDbEnvironmentSchema`, and add it to
   `urlByReality` in `loadBoardDbConfig`.
 - **A new migration:** render it from the board kit into `sql/migrations/` and add its line to
   `sql/migrations.json` (4.2).
-- **A new setting of a job:** follow `changeLogRetentionHours`, from the variable to
-  `BoardJobs.getChangeLogCleanupJob`.
+- **A new setting of a job:** follow `changeLogRetentionMs`, from the variable to the named parameter in
+  the statement of `CHANGE_LOG_CLEANUP_JOB`. `BoardJobs.runJob` gives every statement the same named values;
+  a statement uses the ones it names.
