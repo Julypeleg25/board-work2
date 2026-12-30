@@ -72,10 +72,10 @@ This happens once for each database, at the first install. Later migrations do n
 
 ## What you must do because of this
 
-- **To build again later**, for example after the source tables were replaced: set `board_initial_build` and
-  `board_finish_build` to `down` in `sql/migrations.json` and deploy, then set them back to `up` and deploy
-  (`docs/03-board-db.md` 4.2). The first deploy empties the flat table, so the boards are empty until the
-  second one commits, and the API service must be restarted after each. **Procedure to confirm with the
-  owner:** this is what the code allows and what its tests cover, not a procedure the owner decided.
+- **To build again later**, for example after the source tables were replaced: **not decided.** Nothing fills
+  the flat table a second time. Do not revert `board_initial_build` on a live reality to build again: the
+  boards then show only the eagles that changed since, the API service is told nothing, source writes wait
+  for the whole build, and every reality is built again together. The reasons in full, and the questions
+  whose answers decide the way, are in `OPEN_PRODUCTION_QUESTIONS.md` question 54.
 - **Before the first install on a database with real volumes:** measure the build time there, and compare it
   with the timeouts of whatever writes the source tables.
