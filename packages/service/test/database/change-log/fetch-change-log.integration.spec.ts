@@ -5,6 +5,10 @@ import type {
   ChangeLogCursor,
   ChangeLogFetchResult,
 } from '../../../src/database/change-log/fetch-change-log.types';
+import {
+  ALL_FILTER_OPTIONS_KEY,
+  EAGLE_SELECTION_KEY_PREFIX,
+} from '../../../src/eagle-selection/eagle-selection-keys.constants';
 import { createTestKnex, ID, loadHerdFixture } from '../../fixtures/herd-fixture';
 
 const db = createTestKnex();
@@ -84,5 +88,37 @@ describe('fetchChangeLog against the board change log', () => {
     expect(whileOpen.changes.map(({ changedId }) => changedId)).toEqual([ID.e2]);
     expect(afterCommit.changes.map(({ changedId }) => changedId)).toEqual([ID.e1]);
     expect(repeated.changes).toEqual([]);
+  });
+
+  it('writes the keys and the impact the service listens for when a preset, a wolf or an otter changes', async () => {
+    const { nextCursor } = await fetchChangeLogInSnapshot();
+
+    await db.raw(`UPDATE herd.preset SET "owlIds" = '{402}' WHERE id = 'p1'`);
+    await db.raw(`UPDATE herd.wolf SET name = 'Pack A renamed' WHERE id = '701'`);
+    await db.raw(`UPDATE herd.otter SET name = 'River renamed' WHERE id = '601'`);
+
+    const { changes } = await fetchChangeLogInSnapshot(nextCursor);
+
+    expect(changes).toContainEqual(
+      expect.objectContaining({
+        kind: CHANGE_KIND.FINDER_SELECTION,
+        changedId: 'p1',
+        changeKeys: [`${EAGLE_SELECTION_KEY_PREFIX.PRESET}:p1`],
+      }),
+    );
+    expect(changes).toContainEqual(
+      expect.objectContaining({
+        kind: CHANGE_KIND.SOURCE_ROW,
+        changeKeys: [`${EAGLE_SELECTION_KEY_PREFIX.WOLF}:701`],
+        queryImpact: QUERY_IMPACT.BOARD,
+      }),
+    );
+    expect(changes).toContainEqual(
+      expect.objectContaining({
+        kind: CHANGE_KIND.SOURCE_ROW,
+        changeKeys: [ALL_FILTER_OPTIONS_KEY],
+        queryImpact: QUERY_IMPACT.FILTER_OPTIONS,
+      }),
+    );
   });
 });

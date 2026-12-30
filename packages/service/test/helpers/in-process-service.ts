@@ -1,19 +1,21 @@
 import 'reflect-metadata';
 import { createRequire } from 'node:module';
+import type { AddressInfo } from 'node:net';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { createClient, type Client } from 'graphql-ws';
 import { vi } from 'vitest';
 import WebSocket from 'ws';
 import { TEST_DATABASE_URL } from '../fixtures/herd-fixture';
-import { findFreePort, SERVICE_HOST } from './service-process';
+import { SERVICE_HOST } from './service-process';
 
 export interface InProcessService {
   readonly app: NestFastifyApplication;
   readonly client: Client;
+  readonly httpUrl: string;
 }
 
-export const BOARD_COUNT_SUBSCRIPTION = `
+const BOARD_COUNT_SUBSCRIPTION = `
   subscription BoardCount($boardId: ID!, $query: BoardCountQueryInput!) {
     boardCount(boardId: $boardId, query: $query) {
       total
@@ -30,8 +32,8 @@ export const startInProcessService = async (): Promise<InProcessService> => {
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), {
     logger: false,
   });
-  const port = await findFreePort();
-  await app.listen(port, SERVICE_HOST);
+  await app.listen(0, SERVICE_HOST);
+  const { port } = app.getHttpServer().address() as AddressInfo;
 
   const client = createClient({
     url: `ws://${SERVICE_HOST}:${port}/graphql`,
@@ -39,7 +41,7 @@ export const startInProcessService = async (): Promise<InProcessService> => {
     retryAttempts: 0,
   });
 
-  return { app, client };
+  return { app, client, httpUrl: `http://${SERVICE_HOST}:${port}` };
 };
 
 export const subscribeToAllEaglesCount = (client: Client) =>

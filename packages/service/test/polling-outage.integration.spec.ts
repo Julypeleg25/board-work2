@@ -19,10 +19,10 @@ afterAll(() => db.destroy());
 
 describe('polling outage', () => {
   it(
-    'closes a connected client with the "try again later" code once change polling stays down',
+    'closes a connected client with the "try again later" code and answers not ready once change polling stays down',
     async () => {
       const { DATABASE_CHANGE_MONITOR_POOL } = requireFromDist('../../dist/database/database.tokens.js');
-      const { app, client } = await startInProcessService();
+      const { app, client, httpUrl } = await startInProcessService();
       const closeCode = new Promise<number>((resolve) => {
         client.on('closed', (closeEvent) => resolve((closeEvent as WebSocket.CloseEvent).code));
       });
@@ -34,6 +34,7 @@ describe('polling outage', () => {
         await app.get<Knex>(DATABASE_CHANGE_MONITOR_POOL, { strict: false }).destroy();
 
         await expect(closeCode).resolves.toBe(TRY_AGAIN_LATER_CLOSE_CODE);
+        expect((await fetch(`${httpUrl}/readiness`)).status).toBe(503);
       } finally {
         await client.dispose();
         await app.close();

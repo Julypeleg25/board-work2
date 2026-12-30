@@ -123,7 +123,7 @@ afterAll(async () => {
   await db.destroy();
 });
 
-describe('every other operation, called through the schema', () => {
+describe('board, filter options, entities, bank ids and planning names, called through the schema', () => {
   const runOperation = async (query: string, variables: Record<string, unknown>) => {
     const result = await readFirstResult(client.iterate<Record<string, unknown>>({ query, variables }));
 
@@ -293,10 +293,14 @@ describe('GraphQL WebSocket API', () => {
 
     await db.raw('UPDATE herd.moose SET code = ? WHERE id = ?', ['ZZ-2', FIXTURE_FIRST_EAGLE_MOOSE_ID]);
 
-    await expect(searchResults.next()).resolves.toMatchObject({
-      value: { data: { searchEagleIds: [ID.e1, ID.e3] } },
-    });
-    await searchResults.return?.();
+    try {
+      await expect(searchResults.next()).resolves.toMatchObject({
+        value: { data: { searchEagleIds: [ID.e1, ID.e3] } },
+      });
+    } finally {
+      await searchResults.return?.();
+      await db.raw('UPDATE herd.moose SET code = ? WHERE id = ?', ['AB-100', FIXTURE_FIRST_EAGLE_MOOSE_ID]);
+    }
   });
 
   it('delivers the input validation message, not the internal error message, for an invalid filter', async () => {

@@ -31,8 +31,9 @@ const fetchBoardRows = async (
   boardQuery: BoardQuery,
   transaction: Knex.Transaction,
   presets: ExpandedPresetSelection,
+  resultLimit = 10_000,
 ): Promise<BoardRowsResult> =>
-  (await fetchRows<BoardRowsResult>(transaction, buildBoardStatement(boardQuery, presets, 10_000)))[0];
+  (await fetchRows<BoardRowsResult>(transaction, buildBoardStatement(boardQuery, presets, resultLimit)))[0];
 
 const fetchBoardCount = async (
   boardQuery: BoardQuery,
@@ -81,7 +82,12 @@ describe('repository SQL against the installed schema', () => {
     expect(await db('board.eagle_sync_queue').where({ eagle_id: '101' })).toEqual([]);
   });
 
-  it('executes scalar, nullable, relationship and geometry filters using the local column types', async () => {
+  it('selects the eagles that each filter matches', async () => {
+    await db.raw(`UPDATE herd.eagle SET "roleAndStep"='scout', "tetherStatus"='tied', "chosenWolvesStatus"='chosen',
+      "isAlternative"=true, "isGrazing"=true, "approvalA"='a1', "approvalB"='b1', "approvalC"='c1', method='net',
+      "coordinationStatus"='done' WHERE id='102'`);
+    await db.raw('SELECT board.sync_queued_eagles(500)');
+
     const cases: [BoardQuery['filters'], string[]][] = [
       [{ huntStatus: ['NOT'] }, ['101']],
       [{ groveRankOptions: [3] }, ['101']],
@@ -97,21 +103,32 @@ describe('repository SQL against the installed schema', () => {
       [{ boarFilter: ['501'] }, ['101', '102']],
       [{ wolfFilter: ['701'] }, ['101', '102']],
       [{ hawkFilter: ['801'] }, ['101', '102']],
-      [{ roleAndStep: ['unused'] }, []],
-      [{ tetherStatus: ['unused'] }, []],
-      [{ chosenWolvesStatus: ['unused'] }, []],
+      [{ roleAndStep: ['scout'] }, ['102']],
+      [{ tetherStatus: ['tied'] }, ['102']],
+      [{ chosenWolvesStatus: ['chosen'] }, ['102']],
+      [{ isGrazingOptions: [true] }, ['102']],
+      [{ isGrazingOptions: [false] }, ['101']],
+      [{ latestEventAt: { from: '2026-11-17T00:00:00Z', to: '2026-11-18T00:00:00Z' } }, ['101']],
+      [{ latestEventAt: { isPresent: false } }, ['102']],
+      [{ policy: false }, ['102']],
+      [{ hasPartner: false }, ['102']],
       [{ reserveRank: [5] }, ['101']],
       [{ tangle: ['core'] }, ['101', '102']],
       [{ tangleReason: [''] }, ['101']],
-      [{ isAlternativeOptions: true }, []],
+      [{ isAlternativeOptions: true }, ['102']],
       [{ remark: 'a' }, ['101']],
       [{ clan: 'meadow' }, ['101']],
       [{ policy: true }, ['101']],
-      [{ approvalA: [null] }, ['101', '102']],
-      [{ approvalB: [null] }, ['101', '102']],
-      [{ approvalC: [null] }, ['101', '102']],
-      [{ method: [null] }, ['101', '102']],
-      [{ coordinationStatus: [null] }, ['101', '102']],
+      [{ approvalA: ['a1'] }, ['102']],
+      [{ approvalA: [null] }, ['101']],
+      [{ approvalB: ['b1'] }, ['102']],
+      [{ approvalB: [null] }, ['101']],
+      [{ approvalC: ['c1'] }, ['102']],
+      [{ approvalC: [null] }, ['101']],
+      [{ method: ['net'] }, ['102']],
+      [{ method: [null] }, ['101']],
+      [{ coordinationStatus: ['done'] }, ['102']],
+      [{ coordinationStatus: [null] }, ['101']],
       [
         {
           polygons: [
@@ -125,13 +142,140 @@ describe('repository SQL against the installed schema', () => {
         ['101'],
       ],
     ];
+    try {
+      await db.transaction(async (transaction) => {
+        const presets = await fetchPresetSelection(undefined, transaction);
+        for (const [filters, expected] of cases) {
+          const result = await fetchBoardRows(query({ filters }), transaction, presets);
+          expect(result.rows.map(({ id }) => id).sort(), JSON.stringify(filters)).toEqual(expected);
+          expect(await fetchBoardCount(query({ filters }), transaction, presets)).toBe(expected.length);
+        }
+      });
+    } finally {
+      await loadHerdFixture(db);
+    }
+  });
+
+  it('adds the eagles of foxes, owls, boars, wolves and hawks, and narrows them by eagle ids, elephants and campaign', async () => {
+    const cases: [BoardQuery['selection'], string[]][] = [
+      [{ owlIds: ['401'] }, ['101', '102']],
+      [{ boarIds: ['501'] }, ['101', '102']],
+      [{ wolfIds: ['702'] }, ['102', '105']],
+      [{ hawkIds: ['802'] }, ['102', '105']],
+      [{ elephantIds: ['1001'] }, ['101', '103']],
+      [{ eagleIds: ['103', '105'] }, ['103', '105']],
+      [{ foxIds: ['302'], wolfIds: ['702'] }, ['102', '103', '105']],
+      [{ foxIds: ['301'], elephantIds: ['1001'] }, ['101']],
+      [{ foxIds: ['301'], campaignId: 7 }, ['102']],
+      [{ campaignId: 7 }, []],
+    ];
+
     await db.transaction(async (transaction) => {
       const presets = await fetchPresetSelection(undefined, transaction);
-      for (const [filters, expected] of cases) {
-        const result = await fetchBoardRows(query({ filters }), transaction, presets);
-        expect(result.rows.map(({ id }) => id).sort(), JSON.stringify(filters)).toEqual(expected);
-        expect(await fetchBoardCount(query({ filters }), transaction, presets)).toBe(expected.length);
+
+      for (const [selection, expected] of cases) {
+        const result = await fetchBoardRows(query({ selection }), transaction, presets);
+
+        expect(
+          result.rows.map(({ id }) => id),
+          JSON.stringify(selection),
+        ).toEqual(expected);
       }
+    });
+  });
+
+  it('names a wolf, hawk or boar group after the selected ones only, and puts an eagle with none of them in the group of no value', async () => {
+    const cases: [BoardQuery['selection'], GroupOption, [id: string, groupKey: string | null][]][] = [
+      [
+        { wolfIds: ['701'] },
+        'WOLF',
+        [
+          ['101', 'Pack A'],
+          ['102', 'Pack A'],
+        ],
+      ],
+      [
+        { wolfIds: ['702'], foxIds: ['301'] },
+        'WOLF',
+        [
+          ['102', 'Pack B'],
+          ['105', 'Pack B'],
+          ['101', null],
+        ],
+      ],
+      [
+        { hawkIds: ['801'] },
+        'HAWK',
+        [
+          ['101', 'Hawk One'],
+          ['102', 'Hawk One'],
+        ],
+      ],
+      [
+        { hawkIds: ['802'], foxIds: ['301'] },
+        'HAWK',
+        [
+          ['102', 'Hawk Two'],
+          ['105', 'Hawk Two'],
+          ['101', null],
+        ],
+      ],
+      [
+        { boarIds: ['501'] },
+        'BOAR',
+        [
+          ['101', 'Boar One'],
+          ['102', 'Boar One'],
+        ],
+      ],
+      [
+        { boarIds: ['502'], foxIds: ['301'] },
+        'BOAR',
+        [
+          ['103', 'Boar Two'],
+          ['101', null],
+          ['102', null],
+        ],
+      ],
+    ];
+
+    await db.transaction(async (transaction) => {
+      const presets = await fetchPresetSelection(undefined, transaction);
+
+      for (const [selection, group, expected] of cases) {
+        const result = await fetchBoardRows(query({ selection, groupBy: [group] }), transaction, presets);
+
+        expect(
+          result.rows.map(({ id, g0 }) => [id, g0]),
+          JSON.stringify(selection),
+        ).toEqual(expected);
+      }
+    });
+  });
+
+  it('groups inside each group and counts the eagles of every level', async () => {
+    await db.transaction(async (transaction) => {
+      const presets = await fetchPresetSelection(undefined, transaction);
+      const result = await fetchBoardRows(
+        query({ groupBy: ['TANGLE', 'GROVE_RANK_FILTER'] }),
+        transaction,
+        presets,
+      );
+
+      expect(result.rows.map(({ id, g0, n0, g1, n1 }) => [id, g0, n0, g1, n1])).toEqual([
+        ['102', 'core', 2, '1', 1],
+        ['101', 'core', 2, '3', 1],
+      ]);
+    });
+  });
+
+  it('returns no more rows than the limit and still counts all the eagles', async () => {
+    await db.transaction(async (transaction) => {
+      const presets = await fetchPresetSelection(undefined, transaction);
+      const result = await fetchBoardRows(query({ groupBy: ['TANGLE'] }), transaction, presets, 1);
+
+      expect(result.total).toBe(2);
+      expect(result.rows.map(({ id, n0 }) => [id, n0])).toEqual([['101', 2]]);
     });
   });
 
@@ -270,7 +414,7 @@ describe('repository SQL against the installed schema', () => {
     });
   });
 
-  it('expands presets and reads filter options, eagle search and planning names in one transaction', async () => {
+  it('expands presets and reads filter options, bank eagle ids and planning names in one transaction', async () => {
     await db.transaction(async (transaction) => {
       const selection = { presetIds: ['p1'] };
       const presets = await fetchPresetSelection(selection.presetIds, transaction);
