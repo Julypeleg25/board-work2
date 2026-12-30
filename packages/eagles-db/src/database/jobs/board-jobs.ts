@@ -20,7 +20,7 @@ import { DATABASE_POOLS } from '../database.tokens';
 import {
   CHANGE_LOG_CLEANUP_INTERVAL_MS,
   CHANGE_LOG_CLEANUP_JOB_NAME,
-  CHANGE_LOG_ROWS_PER_CLEANUP,
+  CHANGE_LOG_CLEANUP_MAX_ROWS,
   QUEUE_STATE_STATEMENT,
   SYNC_QUEUE_DRAIN_JOB,
 } from './board-jobs.constants';
@@ -68,7 +68,7 @@ export class BoardJobs implements OnApplicationBootstrap, OnApplicationShutdown 
     return {
       name: CHANGE_LOG_CLEANUP_JOB_NAME,
       statement: `SELECT board.delete_expired_change_log_rows(?, make_interval(hours => ${this.config.changeLogRetentionHours})) AS handled_rows`,
-      rowsPerRun: CHANGE_LOG_ROWS_PER_CLEANUP,
+      maxRows: CHANGE_LOG_CLEANUP_MAX_ROWS,
       intervalMs: CHANGE_LOG_CLEANUP_INTERVAL_MS,
       isQueueStateReported: false,
     };
@@ -76,10 +76,10 @@ export class BoardJobs implements OnApplicationBootstrap, OnApplicationShutdown 
 
   private async runJob(reality: Reality, pool: Knex, job: BoardJob): Promise<void> {
     try {
-      let handledRows = job.rowsPerRun;
+      let handledRows = job.maxRows;
 
-      while (handledRows >= job.rowsPerRun && this.isRunning) {
-        const result = await pool.raw<{ rows: JobRunResult[] }>(job.statement, [job.rowsPerRun]);
+      while (handledRows >= job.maxRows && this.isRunning) {
+        const result = await pool.raw<{ rows: JobRunResult[] }>(job.statement, [job.maxRows]);
 
         handledRows = Number(result.rows[0].handled_rows);
       }

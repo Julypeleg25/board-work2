@@ -1,7 +1,7 @@
 export interface BoardJob {
   readonly name: string;
   readonly statement: string;
-  readonly rowsPerRun: number;
+  readonly maxRows: number;
   readonly intervalMs: number;
   readonly isQueueStateReported: boolean;
 }

@@ -44,7 +44,7 @@ that stops writing.
 | Drain interval, 1 s | `SYNC_QUEUE_DRAIN_JOB.intervalMs` | A queued eagle waits longer before its row is current. | More empty calls on the primary. |
 | Retry delay, 2 s doubled for each failed attempt, at most 5 minutes | Written in `board.defer_queue_rows`; there is no setting | A row that failed for a passing reason stays wrong longer. | A row that always fails is retried more often, and logs a warning each time. |
 | Change-log retention, 3 hours | `HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS` of the database service, whole hours, at least 1. The service passes it to `board.delete_expired_change_log_rows` on every call. The SQL function's own default, 1 day, applies only to someone who calls it by hand with one argument. | The table is larger. | See below. |
-| Cleanup limit and interval, 10,000 and 1 hour | `CHANGE_LOG_ROWS_PER_CLEANUP`, `CHANGE_LOG_CLEANUP_INTERVAL_MS` | Fewer, larger deletes. | More, smaller deletes. A full run is followed at once by the next. |
+| Cleanup limit and interval, 10,000 and 1 hour | `CHANGE_LOG_CLEANUP_MAX_ROWS`, `CHANGE_LOG_CLEANUP_INTERVAL_MS` | Fewer, larger deletes. | More, smaller deletes. A full run is followed at once by the next. |
 | Connections for each reality, 2 | `MAX_CONNECTIONS` | More connections taken from the primary. | Below 2, the two jobs wait for each other. |
 | Lock timeout of a migration, 5 s | The first lines of each migration | A migration waits longer for a busy table, and the writers queue behind it for that long. | A migration fails more often on a busy database, and the pod restarts to retry. |
 

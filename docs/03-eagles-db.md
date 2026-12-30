@@ -169,13 +169,13 @@ npm run knex:eagles-db -- migrate:up 1796256000013_board_finish_build --env opr
 
 `BoardJobs` runs two jobs for each reality:
 
-| Job (`name`) | Statement | Rows for each run (`rowsPerRun`) | Interval |
+| Job (`name`) | Statement | Rows for each run (`maxRows`) | Interval |
 |---|---|---|---|
 | `queue drain` | `board.sync_queued_eagles` | 500 | 1 second |
 | `change-log cleanup` | `board.delete_expired_change_log_rows` | 10,000 | 1 hour |
 
 - **Each job runs once at start, then on its interval.** The interval is counted from the end of a run.
-- **A run that handled at least `rowsPerRun` rows is repeated at once,** because more is waiting. The drain
+- **A run that handled at least `maxRows` rows is repeated at once,** because more is waiting. The drain
   can return more than that: it takes every queue row of the eagles it syncs.
 - **The cleanup deletes rows older than the retention.** The retention is a setting,
   `HERD_EAGLES_DB_CHANGE_LOG_RETENTION_HOURS`, three hours unless set otherwise. How short it may be is
@@ -272,7 +272,7 @@ An invalid value fails the start with the name of the variable.
 ## 11. Changing this code
 
 - **A new job:** add a `BoardJob` and put it in the list in `BoardJobs.onApplicationBootstrap`. Its
-  statement takes `rowsPerRun` as its only parameter and returns a column named `handled_rows`. A third job
+  statement takes `maxRows` as its only parameter and returns a column named `handled_rows`. A third job
   makes three runs for each reality against two connections (`MAX_CONNECTIONS`), so a run can then wait for a
   connection.
 - **A new reality:** add it to `REALITIES`, add its variable to `eaglesDbEnvironmentSchema`, and add it to

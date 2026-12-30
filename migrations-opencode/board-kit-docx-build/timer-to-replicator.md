@@ -1,5 +1,9 @@
 # Board: move the maintenance timer from the existing service to the replicator
 
+> **Do not carry out this task.** The owner decided on 2026-12-30 that the two jobs (the queue drain and the
+> change-log cleanup) run in the database service, `packages/eagles-db` (`docs/03-eagles-db.md` section 5), and
+> not in the replicator. This file is kept only as a record.
+
 The Board needs two database functions called for as long as it is installed: the queue drain every 5 seconds and the change-log cleanup every hour. Both write to the database. Today the existing service calls them. The existing service is connected to a read replica, where nothing can be written, so every call fails. The replicator writes the source tables, so it is connected to the primary database of every reality. From now on the replicator calls the two functions, and the existing service does not.
 
 Your work: remove the timer from the existing service, add it to the replicator with one timer for each reality, check it on INT, and report. No SQL is written and no migration is changed.
