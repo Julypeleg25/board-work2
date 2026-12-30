@@ -10,6 +10,8 @@ const CONFIG_VARIABLES = [
   'HERD_BOARD_DB_PRIMARY_URL_DRL',
   'HERD_BOARD_DB_PRIMARY_URL_SIM',
   'HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS',
+  'HERD_BOARD_DB_MIGRATION_LOCK_TIMEOUT_MS',
+  'HERD_BOARD_DB_EAGLES_PER_BUILD_CHUNK',
 ] as const;
 
 const loadConfigFrom = (environment: Partial<Record<(typeof CONFIG_VARIABLES)[number], string>>) => {
@@ -31,6 +33,8 @@ describe('loadBoardDbConfig', () => {
         { reality: 'sim', url: SIM_URL },
       ],
       changeLogRetentionMs: 10_800_000,
+      migrationLockTimeoutMs: 30_000,
+      eaglesPerBuildChunk: 500,
     });
   });
 
@@ -47,6 +51,22 @@ describe('loadBoardDbConfig', () => {
         HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS: '86400000',
       }).changeLogRetentionMs,
     ).toBe(86_400_000);
+  });
+
+  it('reads the migration lock timeout and the eagles of a build chunk from their environment variables', () => {
+    expect(
+      loadConfigFrom({
+        HERD_BOARD_DB_PRIMARY_URL_OPR: OPR_URL,
+        HERD_BOARD_DB_MIGRATION_LOCK_TIMEOUT_MS: '5000',
+        HERD_BOARD_DB_EAGLES_PER_BUILD_CHUNK: '2000',
+      }),
+    ).toMatchObject({ migrationLockTimeoutMs: 5000, eaglesPerBuildChunk: 2000 });
+  });
+
+  it('refuses a build chunk of no eagles', () => {
+    expect(() =>
+      loadConfigFrom({ HERD_BOARD_DB_PRIMARY_URL_OPR: OPR_URL, HERD_BOARD_DB_EAGLES_PER_BUILD_CHUNK: '0' }),
+    ).toThrow('HERD_BOARD_DB_EAGLES_PER_BUILD_CHUNK');
   });
 
   it('refuses a change-log retention below one hour', () => {

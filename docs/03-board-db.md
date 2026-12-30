@@ -283,6 +283,8 @@ functions take their rows with `FOR UPDATE SKIP LOCKED`. For the migrations see 
 | `HERD_BOARD_DB_PRIMARY_URL_OPR`, `_DRL`, `_SIM` | The primary database of each reality. | none; at least one is required |
 | `HERD_BOARD_DB_PORT` | The port of the three HTTP paths. | 3001 |
 | `HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS` | Milliseconds a change-log row is kept before the cleanup deletes it. At least 3600000, one hour. | 10800000, three hours |
+| `HERD_BOARD_DB_MIGRATION_LOCK_TIMEOUT_MS` | Milliseconds a migration waits for a lock on a table that is in use, before it fails. The service sets it as `lock_timeout` on the migration transaction. | 30000, 30 seconds |
+| `HERD_BOARD_DB_EAGLES_PER_BUILD_CHUNK` | Eagles the initial build computes in one statement. The service sets it as `board.eagles_per_build_chunk` on the migration transaction, where `board_initial_build` reads it. | 500 |
 
 An invalid value fails the start with the name of the variable.
 

@@ -1,5 +1,4 @@
 -- Undo board trigger installation: drops the triggers of the expected list.
-SET LOCAL lock_timeout = '30s';
 
 DO $$
 DECLARE

@@ -124,6 +124,8 @@ it drains the sync queue and cleans the change log.
 | `HERD_BOARD_DB_PRIMARY_URL_SIM` | The primary database of the reality `sim`. | optional |
 | `HERD_BOARD_DB_PORT` | The port of `/liveness`, `/readiness` and `/metrics`. | 3001 |
 | `HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS` | Milliseconds a change-log row is kept before the cleanup deletes it. At least 3600000, one hour. | 10800000, three hours |
+| `HERD_BOARD_DB_MIGRATION_LOCK_TIMEOUT_MS` | Milliseconds a migration waits for a lock on a table that is in use, before it fails. The service sets it as `lock_timeout` on the migration transaction. | 30000, 30 seconds |
+| `HERD_BOARD_DB_EAGLES_PER_BUILD_CHUNK` | Eagles the initial build computes in one statement. The service sets it as `board.eagles_per_build_chunk` on the migration transaction, where `board_initial_build` reads it. | 500 |
 
 At least one of the three addresses must be set. A reality without an address is not served.
 

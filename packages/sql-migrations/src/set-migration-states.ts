@@ -1,16 +1,26 @@
 import type { Knex } from 'knex';
 import type { MigrationConfig } from './migrations-config.types';
 import { createKnexMigratorConfig } from './knex-migrator-config';
-import type { ChangedMigrations, Migration, MigrationsLocation } from './migrations.types';
+import type {
+  ChangedMigrations,
+  Migration,
+  MigrationsLocation,
+  TransactionSettings,
+} from './migrations.types';
 
 export const setMigrationStates = (
   database: Knex,
   location: MigrationsLocation,
   migrationsConfig: readonly MigrationConfig[],
+  transactionSettings: TransactionSettings,
 ): Promise<ChangedMigrations> => {
   const knexMigratorConfig = createKnexMigratorConfig(location);
 
   return database.transaction(async (transaction) => {
+    for (const [name, value] of Object.entries(transactionSettings)) {
+      await transaction.raw('SELECT set_config(:name, :value, true)', { name, value });
+    }
+
     const [alreadyAppliedMigrations]: [Migration[]] = await transaction.migrate.list(knexMigratorConfig);
     const alreadyAppliedNames = new Set(alreadyAppliedMigrations.map(({ name }) => name));
     const migrationsToRevert = migrationsConfig

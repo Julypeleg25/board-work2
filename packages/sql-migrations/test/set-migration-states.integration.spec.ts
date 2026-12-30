@@ -12,7 +12,7 @@ const configWith = (first: MigrationState, second: MigrationState): MigrationCon
 let database: Knex;
 
 const migrate = (migrationsConfig: MigrationConfig[]) =>
-  setMigrationStates(database, TEST_MIGRATIONS_LOCATION, migrationsConfig);
+  setMigrationStates(database, TEST_MIGRATIONS_LOCATION, migrationsConfig, {});
 
 const fetchValue = async <TValue>(sql: string): Promise<TValue> =>
   (await database.raw<{ rows: { value: TValue }[] }>(sql)).rows[0].value;
