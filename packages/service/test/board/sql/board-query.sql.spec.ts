@@ -10,15 +10,14 @@ import { expectOneBindingPerPlaceholder } from '../../helpers/sql';
 import { createBoardQuery, createCountQuery, TEST_BOARD_RESULT_LIMIT } from '../../helpers/test-data';
 
 describe('buildCountStatement', () => {
-  it('counts board rows that have a moose and match the selection and filters', () => {
+  it('counts board rows that match the selection and filters', () => {
     const statement = buildCountStatement(
       createCountQuery({ filters: { fang: ['bite'] } }),
       EMPTY_EXPANDED_PRESET_SELECTION,
     );
 
     expect(statement.sql).toBe(
-      `SELECT count(*)::int AS total FROM board.eagle_row eagle_row WHERE eagle_row.moose_id IS NOT NULL
-   AND (eagle_row.fox_id = ANY(?::text[]))
+      `SELECT count(*)::int AS total FROM board.eagle_row eagle_row WHERE (eagle_row.fox_id = ANY(?::text[]))
    AND eagle_row.fang = ANY(?::text[])`,
     );
     expect(statement.bindings).toEqual([['fox-1'], ['bite']]);
@@ -30,7 +29,7 @@ describe('buildCountStatement', () => {
       EMPTY_EXPANDED_PRESET_SELECTION,
     );
 
-    expect(statement.sql).toContain('AND false');
+    expect(statement.sql).toContain('WHERE false');
     expect(statement.bindings).toEqual([]);
   });
 });
@@ -43,8 +42,7 @@ describe('buildEagleSearchStatement', () => {
     );
 
     expect(statement.sql).toBe(
-      `SELECT eagle_row.eagle_id AS id FROM board.eagle_row eagle_row WHERE eagle_row.moose_id IS NOT NULL
-   AND eagle_row.eagle_id = ANY(?::text[])
+      `SELECT eagle_row.eagle_id AS id FROM board.eagle_row eagle_row WHERE eagle_row.eagle_id = ANY(?::text[])
    AND (eagle_row.moose_code LIKE ?)
  ORDER BY eagle_row.eagle_id`,
     );
@@ -67,7 +65,7 @@ describe('buildEagleSearchStatement', () => {
       EMPTY_EXPANDED_PRESET_SELECTION,
     );
 
-    expect(statement.sql).toContain('AND false');
+    expect(statement.sql).toContain('WHERE false');
   });
 });
 

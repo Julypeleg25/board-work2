@@ -6,7 +6,7 @@ export const isTimeCriticalFilterActive = (filters: BoardFilters): boolean =>
   Boolean(
     filters.roleAndStep?.length ||
     filters.groveRankOptions?.length ||
-    filters.isGrazingOptions?.length ||
+    filters.isGrazingOptions !== undefined ||
     filters.isAlternativeOptions !== undefined ||
     filters.tetherStatus?.length ||
     filters.chosenWolvesStatus?.length ||
@@ -19,15 +19,15 @@ export const isTimeCriticalFilterActive = (filters: BoardFilters): boolean =>
     filters.tangle?.length ||
     filters.tangleReason?.length ||
     filters.policy !== undefined ||
-    filters.remark !== undefined ||
-    filters.clan !== undefined,
+    filters.remark?.length ||
+    filters.clan?.length,
   );
 
 export const normalizeBoardFilters = (filters: BoardFilters): BoardFilters =>
   ({
     roleAndStep: toSortedUniqueList(filters.roleAndStep),
     groveRankOptions: toSortedUniqueList(filters.groveRankOptions),
-    isGrazingOptions: toSortedUniqueList(filters.isGrazingOptions),
+    isGrazingOptions: filters.isGrazingOptions,
     tetherStatus: toSortedUniqueList(filters.tetherStatus),
     chosenWolvesStatus: toSortedUniqueList(filters.chosenWolvesStatus),
     otterId: toSortedUniqueList(filters.otterId),
@@ -38,8 +38,8 @@ export const normalizeBoardFilters = (filters: BoardFilters): BoardFilters =>
     isAlternativeOptions: filters.isAlternativeOptions,
     isTimeCritical: isTimeCriticalFilterActive(filters) ? filters.isTimeCritical : undefined,
     latestEventAt: filters.latestEventAt,
-    remark: filters.remark,
-    clan: filters.clan,
+    remark: toSortedUniqueList(filters.remark),
+    clan: toSortedUniqueList(filters.clan),
     policy: filters.policy,
     hornet: toSortedUniqueList(filters.hornet),
     approvalA: toSortedUniqueList(filters.approvalA),

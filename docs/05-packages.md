@@ -72,9 +72,8 @@ uses is the schema's **output**, so the code below the API never sees the raw fo
 | Field | The client sends | The code gets |
 |---|---|---|
 | `latestEventAt` | `[]`, `['true']`, `['false']`, or two texts (the client sends ISO times; the schema does not check their form) | nothing, `{ isPresent }`, or `{ from, to }` |
-| `remark`, `clan` | a text, possibly empty | the text, or nothing when it is empty |
 | `mooseCodes` | a list of texts | the list without its empty texts |
-| `hasPartner`, `isAlternativeOptions` | a list of booleans, as the original API takes it | `true` or `false` for `[true]` or `[false]`; nothing for both values or an empty list |
+| `hasPartner`, `isAlternativeOptions`, `isGrazingOptions` | a list of booleans, as the original API takes it | `true` or `false` for `[true]` or `[false]`; nothing for both values or an empty list |
 
 The schemas check shape and allowed values only. They hold no rule on values the client produces itself:
 a repeated `groupBy` option, a polygon with fewer than three corners, or a point outside the map is accepted

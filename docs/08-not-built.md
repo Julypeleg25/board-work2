@@ -103,7 +103,7 @@ These are choices, not gaps. Each is listed so that a proposal to add it starts 
 | What | State |
 |---|---|
 | `characterType` | Required on the operations that take it, and read by no query. Kept only to match the original. The owner expects to remove it in the actual repo unless it turns out to be required. `docs/decisions/003-...` |
-| `convertEnglishKeysToHebrew` | In the stand-in repository it returns its text unchanged. **To fill in the actual repo:** the real function. |
+| `convertToHebrewKeyboard` | In the stand-in repository it returns its text unchanged. **To fill in the actual repo:** the real function. |
 
 ## 5. Outside this repository
 

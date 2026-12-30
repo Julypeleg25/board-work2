@@ -16,7 +16,7 @@ const db = createTestKnex();
 
 const query = (extra: Partial<BoardQuery> = {}): BoardQuery => ({
   characterType: 'OPERATIONAL',
-  selection: { foxIds: ['301'] },
+  selection: { eagleIds: ['101', '102'] },
   filters: {},
   groupBy: [],
   sort: { field: 'EAGLE_ID', direction: 'ASC' },
@@ -106,8 +106,8 @@ describe('repository SQL against the installed schema', () => {
       [{ roleAndStep: ['scout'] }, ['102']],
       [{ tetherStatus: ['tied'] }, ['102']],
       [{ chosenWolvesStatus: ['chosen'] }, ['102']],
-      [{ isGrazingOptions: [true] }, ['102']],
-      [{ isGrazingOptions: [false] }, ['101']],
+      [{ isGrazingOptions: true }, ['102']],
+      [{ isGrazingOptions: false }, ['101']],
       [{ latestEventAt: { from: '2026-11-17T00:00:00Z', to: '2026-11-18T00:00:00Z' } }, ['101']],
       [{ latestEventAt: { isPresent: false } }, ['102']],
       [{ policy: false }, ['102']],
@@ -116,8 +116,8 @@ describe('repository SQL against the installed schema', () => {
       [{ tangle: ['core'] }, ['101', '102']],
       [{ tangleReason: [''] }, ['101']],
       [{ isAlternativeOptions: true }, ['102']],
-      [{ remark: 'a' }, ['101']],
-      [{ clan: 'meadow' }, ['101']],
+      [{ remark: ['a'] }, ['101']],
+      [{ clan: ['meadow', 'none'] }, ['101']],
       [{ policy: true }, ['101']],
       [{ approvalA: ['a1'] }, ['102']],
       [{ approvalA: [null] }, ['101']],
@@ -156,10 +156,34 @@ describe('repository SQL against the installed schema', () => {
     }
   });
 
+  it('shows an eagle without a moose on the board and in the count, and leaves it out when only existing sites are asked for', async () => {
+    const selection = { foxIds: ['301'] };
+    const cases: [BoardQuery['filters'], string[]][] = [
+      [{}, ['101', '102', '104']],
+      [{ onlyExistingSites: true }, ['101', '102']],
+      [{ mooseCodes: ['AB-100'] }, ['101']],
+    ];
+
+    await db.transaction(async (transaction) => {
+      const presets = await fetchPresetSelection(undefined, transaction);
+
+      for (const [filters, expected] of cases) {
+        const boardQuery = query({ selection, filters });
+        const result = await fetchBoardRows(boardQuery, transaction, presets);
+
+        expect(
+          result.rows.map(({ id }) => id),
+          JSON.stringify(filters),
+        ).toEqual(expected);
+        expect(await fetchBoardCount(boardQuery, transaction, presets)).toBe(expected.length);
+      }
+    });
+  });
+
   it('adds the eagles of foxes, owls, boars, wolves and hawks, and narrows them by eagle ids, elephants and campaign', async () => {
     const cases: [BoardQuery['selection'], string[]][] = [
-      [{ owlIds: ['401'] }, ['101', '102']],
-      [{ boarIds: ['501'] }, ['101', '102']],
+      [{ owlIds: ['401'] }, ['101', '102', '104']],
+      [{ boarIds: ['501'] }, ['101', '102', '104']],
       [{ wolfIds: ['702'] }, ['102', '105']],
       [{ hawkIds: ['802'] }, ['102', '105']],
       [{ elephantIds: ['1001'] }, ['101', '103']],
@@ -201,6 +225,7 @@ describe('repository SQL against the installed schema', () => {
           ['102', 'Pack B'],
           ['105', 'Pack B'],
           ['101', null],
+          ['104', null],
         ],
       ],
       [
@@ -218,6 +243,7 @@ describe('repository SQL against the installed schema', () => {
           ['102', 'Hawk Two'],
           ['105', 'Hawk Two'],
           ['101', null],
+          ['104', null],
         ],
       ],
       [
@@ -226,6 +252,7 @@ describe('repository SQL against the installed schema', () => {
         [
           ['101', 'Boar One'],
           ['102', 'Boar One'],
+          ['104', 'Boar One'],
         ],
       ],
       [
@@ -235,6 +262,7 @@ describe('repository SQL against the installed schema', () => {
           ['103', 'Boar Two'],
           ['101', null],
           ['102', null],
+          ['104', null],
         ],
       ],
     ];

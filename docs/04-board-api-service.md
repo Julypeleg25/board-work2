@@ -502,7 +502,7 @@ schema turns `{ eagleIds, text }` into a count query with `selection.eagleIds` a
 `SharedQueryRegistry.subscribeToEagleSearch` then runs it as a shared query of its own kind. It therefore gets
 the board's SQL conditions, sharing and live updates with no code of its own beyond its SQL statement.
 
-**To fill in the actual repo:** the text passes through `convertEnglishKeysToHebrew` before matching. In the
+**To fill in the actual repo:** the text passes through `convertToHebrewKeyboard` before matching. In the
 stand-in repository that function returns the text unchanged.
 
 ### 7.9 Health endpoints

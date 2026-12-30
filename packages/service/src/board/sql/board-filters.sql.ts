@@ -22,7 +22,6 @@ const toContainsPattern = (searchedText: string): string => `%${searchedText.rep
 const VALUE_FILTER_COLUMNS = [
   ['roleAndStep', EAGLE_BOARD_ROW_COLUMN.ROLE_AND_STEP, 'text'],
   ['groveRankOptions', EAGLE_BOARD_ROW_COLUMN.GROVE_RANK, 'int'],
-  ['isGrazingOptions', EAGLE_BOARD_ROW_COLUMN.IS_GRAZING, 'boolean'],
   ['tetherStatus', EAGLE_BOARD_ROW_COLUMN.TETHER_STATUS, 'text'],
   ['chosenWolvesStatus', EAGLE_BOARD_ROW_COLUMN.CHOSEN_WOLVES_STATUS, 'text'],
   ['reserveRank', EAGLE_BOARD_ROW_COLUMN.RESERVE_RANK, 'int'],
@@ -31,6 +30,8 @@ const VALUE_FILTER_COLUMNS = [
   ['tangleReason', EAGLE_BOARD_ROW_COLUMN.TANGLE_REASON, 'text'],
   ['otterId', EAGLE_BOARD_ROW_COLUMN.OTTER_ID, 'text'],
   ['boarFilter', EAGLE_BOARD_ROW_COLUMN.FOX_BOAR_ID, 'text'],
+  ['remark', EAGLE_BOARD_ROW_COLUMN.REMARK, 'text'],
+  ['clan', EAGLE_BOARD_ROW_COLUMN.CLAN, 'text'],
 ] as const satisfies readonly ValueFilterColumn[];
 
 const NULLABLE_FILTER_COLUMNS = [
@@ -101,6 +102,11 @@ export const buildFilterConditions = (filters: BoardFilters, parameters: SqlPara
     }
   }
 
+  if (filters.isGrazingOptions !== undefined) {
+    filterConditions.push(
+      `eagle_row.${EAGLE_BOARD_ROW_COLUMN.IS_GRAZING} = ${parameters.bind(filters.isGrazingOptions)}`,
+    );
+  }
   if (filters.isAlternativeOptions !== undefined) {
     filterConditions.push(
       `eagle_row.${EAGLE_BOARD_ROW_COLUMN.IS_ALTERNATIVE} = ${parameters.bind(filters.isAlternativeOptions)}`,
@@ -108,16 +114,6 @@ export const buildFilterConditions = (filters: BoardFilters, parameters: SqlPara
   }
   if (filters.latestEventAt !== undefined) {
     filterConditions.push(buildLatestEventAtCondition(filters.latestEventAt, parameters));
-  }
-  if (filters.remark !== undefined) {
-    filterConditions.push(
-      `eagle_row.${EAGLE_BOARD_ROW_COLUMN.REMARK} LIKE ${parameters.bind(toContainsPattern(filters.remark))}`,
-    );
-  }
-  if (filters.clan !== undefined) {
-    filterConditions.push(
-      `eagle_row.${EAGLE_BOARD_ROW_COLUMN.CLAN} LIKE ${parameters.bind(toContainsPattern(filters.clan))}`,
-    );
   }
   if (filters.isTimeCritical !== undefined) {
     filterConditions.push(

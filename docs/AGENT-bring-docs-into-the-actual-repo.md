@@ -145,14 +145,14 @@ leave the mark and report it.
 | Where | What to fill |
 |---|---|
 | `docs/01-overview.md`, the table of parts | The real client, in place of the stand-in client and web app. |
-| `docs/01-overview.md` and `docs/04-board-api-service.md`, `searchEagleIds` | The real `convertEnglishKeysToHebrew`. In the stand-in it returns the text unchanged. Say what it does here. |
+| `docs/01-overview.md` and `docs/04-board-api-service.md`, `searchEagleIds` | The real `convertToHebrewKeyboard`. In the stand-in it returns the text unchanged. Say what it does here. |
 | `docs/03-board-db.md`, the logger and metrics | The services that replace them, and where the replacement is made. |
 | `docs/05-packages.md`, the client section | The real client. **STOP** and ask the owner whether to describe it or to remove the section: it is a different code base. |
 | `docs/05-packages.md`, the web section | The same question, the same STOP. |
 | `docs/07-development.md`, running the API service | Which database a developer points the service at. |
 | `docs/07-development.md`, integration tests | How a developer gets a disposable database, and whether the tests run in the build pipeline. **These tests drop whole schemas; do not run them to find out.** |
 | `docs/07-development.md`, the load test | Where it runs, how it is started, what counts as a pass. |
-| `docs/08-not-built.md`, `convertEnglishKeysToHebrew` | The real function. |
+| `docs/08-not-built.md`, `convertToHebrewKeyboard` | The real function. |
 | `docs/decisions/003-...`, the last line | The enum values and where the field sits on each operation, from the real schema. |
 | `docs/09-operations.md`, the marked lines and all of section 7 | Pods, logs, dashboards, alerts, who may run the repair actions. **STOP** and ask the owner for these; do not infer them from configuration files. |
 

@@ -20,13 +20,14 @@ describe('buildFilterConditions', () => {
   });
 
   it('filters value lists with typed array comparisons', () => {
-    expect(build({ fang: ['bite'], groveRankOptions: [1, 2], isGrazingOptions: [true] })).toEqual({
+    expect(build({ fang: ['bite'], groveRankOptions: [1, 2], remark: ['a', 'b'], clan: ['north'] })).toEqual({
       conditions: [
         'eagle_row.grove_rank = ANY(?::int[])',
-        'eagle_row.is_grazing = ANY(?::boolean[])',
         'eagle_row.fang = ANY(?::text[])',
+        'eagle_row.remark = ANY(?::text[])',
+        'eagle_row.clan = ANY(?::text[])',
       ],
-      bindings: [[1, 2], [true], ['bite']],
+      bindings: [[1, 2], ['bite'], ['a', 'b'], ['north']],
     });
   });
 
@@ -61,19 +62,15 @@ describe('buildFilterConditions', () => {
     });
   });
 
-  it('searches remark, clan and moose codes as contained text, passed as bindings', () => {
-    expect(build({ remark: "o'clock", clan: 'north', mooseCodes: ['A1', 'B2'] })).toEqual({
-      conditions: [
-        'eagle_row.remark LIKE ?',
-        'eagle_row.clan LIKE ?',
-        '(eagle_row.moose_code LIKE ? OR eagle_row.moose_code LIKE ?)',
-      ],
-      bindings: ["%o'clock%", '%north%', '%A1%', '%B2%'],
+  it('searches moose codes as contained text, passed as bindings', () => {
+    expect(build({ mooseCodes: ["o'clock", 'B2'] })).toEqual({
+      conditions: ['(eagle_row.moose_code LIKE ? OR eagle_row.moose_code LIKE ?)'],
+      bindings: ["%o'clock%", '%B2%'],
     });
   });
 
   it('searches for %, _ and backslash as ordinary characters', () => {
-    expect(build({ remark: '50%_a\\b' }).bindings).toEqual(['%50\\%\\_a\\\\b%']);
+    expect(build({ mooseCodes: ['50%_a\\b'] }).bindings).toEqual(['%50\\%\\_a\\\\b%']);
   });
 
   it('compares the time-critical column with the requested value', () => {
@@ -148,7 +145,7 @@ describe('buildFilterConditions', () => {
     const { conditions, bindings } = build({
       roleAndStep: ['a'],
       groveRankOptions: [1],
-      isGrazingOptions: [false],
+      isGrazingOptions: false,
       isAlternativeOptions: true,
       tetherStatus: ['a'],
       chosenWolvesStatus: ['a'],
@@ -158,8 +155,8 @@ describe('buildFilterConditions', () => {
       fang: ['a'],
       tangle: ['a'],
       tangleReason: ['a'],
-      remark: 'a',
-      clan: 'a',
+      remark: ['a'],
+      clan: ['a'],
       policy: true,
       isTimeCritical: true,
       hornet: ['a'],

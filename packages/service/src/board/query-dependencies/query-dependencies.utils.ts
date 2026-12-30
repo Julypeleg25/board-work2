@@ -49,7 +49,6 @@ export const getGroupFields = (groupOption: GroupOption, selection: EagleSelecti
 
 const getBoardEagleFields = (query: BoardCountQuery): Set<EagleBoardRowColumn> => {
   const boardEagleFields = getEagleSelectionFields(query.selection);
-  boardEagleFields.add(EAGLE_BOARD_ROW_COLUMN.MOOSE_ID);
 
   for (const filter of Object.keys(FILTER_FIELDS) as (keyof BoardFilters)[]) {
     if (query.filters[filter] === undefined) continue;

@@ -105,8 +105,8 @@ input FiltersInput {
   "['true']: has a value; ['false']: has none; [from, to]: between"
   latestEventAt: [String!]
   "Contains the text. % and _ are ordinary characters. An empty text is no filter."
-  remark: String
-  clan: String
+  remark: [String!]
+  clan: [String!]
   policy: Boolean
   hornet: [ID!]
   "IN the values; a null in the list also keeps eagles without a value"

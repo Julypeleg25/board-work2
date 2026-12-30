@@ -47,12 +47,11 @@ accepts `null` as its whole value: a client leaves a filter out, and a `null` is
 
 | Kind | Client sends | Schema | Copy from |
 |---|---|---|---|
-| Any of several values | a list | `z.array(z.string()).optional()` (or `z.number().int()`, `z.boolean()`) | `fang`, `reserveRank`, `isGrazingOptions` |
+| Any of several values | a list | `z.array(z.string()).optional()` (or `z.number().int()`) | `fang`, `reserveRank`, `remark` |
 | Any of several values, where "no value" is also a choice | a list that may hold `null` | `z.array(z.string().nullable()).optional()` | `approvalA` |
-| Yes or no, both meaningful, sent as a list | a list of booleans | `singleBooleanOptionSchema`: `[true]` or `[false]` becomes that value; both values, or an empty list, become no filter | `hasPartner`, `isAlternativeOptions` |
+| Yes or no, both meaningful, sent as a list | a list of booleans | `singleBooleanOptionSchema`: `[true]` or `[false]` becomes that value; both values, or an empty list, become no filter | `hasPartner`, `isAlternativeOptions`, `isGrazingOptions` |
 | Yes or no, both meaningful, sent as one value | a boolean | `z.boolean().optional()` | `policy` |
 | Only "yes" filters | a boolean | `z.boolean().optional()` | `onlyExistingSites` |
-| Contains a text | a text | `searchTextSchema` | `remark` |
 | Contains any of several texts | a list of texts | `searchTextListSchema` | `mooseCodes` |
 
 The type `BoardFilters` is derived from the schema. Do not write a type for the field.

@@ -7,7 +7,7 @@ import {
   boardSortSchema,
   characterTypeSchema,
 } from '@herd/models';
-import { convertEnglishKeysToHebrew } from '../../eagles/lookup/hebrew-keyboard.utils';
+import { convertToHebrewKeyboard } from '../../eagles/lookup/hebrew-keyboard.utils';
 import { DEFAULT_SORT } from './graphql.constants';
 
 export const boardCountQueryInputSchema = eagleSelectionQuerySchema.extend({
@@ -28,5 +28,5 @@ export const eagleCodeSearchInputSchema = z
   .transform(({ characterType, eagleIds, text }): BoardCountQuery => ({
     characterType,
     selection: { eagleIds: eagleIds ?? [] },
-    filters: { mooseCodes: text ? [convertEnglishKeysToHebrew(text)] : [] },
+    filters: { mooseCodes: text ? [convertToHebrewKeyboard(text)] : [] },
   }));

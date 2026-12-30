@@ -35,14 +35,14 @@ describe('boardFiltersSchema', () => {
       boardFiltersSchema.parse({
         fang: ['bite'],
         groveRankOptions: [1, 2],
-        clan: 'north',
+        clan: ['north'],
         policy: undefined,
       }),
-    ).toEqual({ fang: ['bite'], groveRankOptions: [1, 2], clan: 'north' });
+    ).toEqual({ fang: ['bite'], groveRankOptions: [1, 2], clan: ['north'] });
   });
 
   it('turns a list with one true or false value into that value, and any other list into no filter', () => {
-    for (const filter of ['isAlternativeOptions', 'hasPartner'] as const) {
+    for (const filter of ['isGrazingOptions', 'isAlternativeOptions', 'hasPartner'] as const) {
       expect(boardFiltersSchema.parse({ [filter]: [true] })).toEqual({ [filter]: true });
       expect(boardFiltersSchema.parse({ [filter]: [false] })).toEqual({ [filter]: false });
       expect(boardFiltersSchema.parse({ [filter]: [true, false] })).toEqual({});
@@ -58,9 +58,7 @@ describe('boardFiltersSchema', () => {
   });
 
   it('drops an empty searched text', () => {
-    expect(boardFiltersSchema.parse({ remark: '', clan: '', mooseCodes: ['', 'A1'] })).toEqual({
-      mooseCodes: ['A1'],
-    });
+    expect(boardFiltersSchema.parse({ mooseCodes: ['', 'A1'] })).toEqual({ mooseCodes: ['A1'] });
   });
 
   it('keeps an empty list, which normalization removes later', () => {

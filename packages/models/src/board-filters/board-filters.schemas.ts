@@ -15,11 +15,6 @@ const singleBooleanOptionSchema = z
   .transform((options) => (new Set(options).size === 1 ? options[0] : undefined))
   .optional();
 
-const searchTextSchema = z
-  .string()
-  .transform((searchedText) => searchedText || undefined)
-  .optional();
-
 const searchTextListSchema = z
   .array(z.string())
   .transform((searchedTexts) => searchedTexts.filter((searchedText) => searchedText !== ''))
@@ -34,7 +29,7 @@ export const polygonPointSchema = z.object({
 export const boardFiltersSchema = z.object({
   roleAndStep: z.array(z.string()).optional(),
   groveRankOptions: z.array(z.number().int()).optional(),
-  isGrazingOptions: z.array(z.boolean()).optional(),
+  isGrazingOptions: singleBooleanOptionSchema,
   tetherStatus: z.array(z.string()).optional(),
   chosenWolvesStatus: z.array(z.string()).optional(),
   otterId: z.array(z.string()).optional(),
@@ -45,8 +40,8 @@ export const boardFiltersSchema = z.object({
   isAlternativeOptions: singleBooleanOptionSchema,
   isTimeCritical: z.boolean().optional(),
   latestEventAt: latestEventAtSchema.optional(),
-  remark: searchTextSchema,
-  clan: searchTextSchema,
+  remark: z.array(z.string()).optional(),
+  clan: z.array(z.string()).optional(),
   policy: z.boolean().optional(),
   hornet: z.array(z.string()).optional(),
   approvalA: z.array(z.string().nullable()).optional(),

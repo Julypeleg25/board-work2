@@ -18,7 +18,7 @@ describe('isTimeCriticalFilterActive', () => {
     const activatingFilters: BoardFilters[] = [
       { roleAndStep: ['a'] },
       { groveRankOptions: [1] },
-      { isGrazingOptions: [true] },
+      { isGrazingOptions: true },
       { isAlternativeOptions: false },
       { tetherStatus: ['a'] },
       { chosenWolvesStatus: ['a'] },
@@ -31,8 +31,8 @@ describe('isTimeCriticalFilterActive', () => {
       { tangle: ['a'] },
       { tangleReason: ['a'] },
       { policy: false },
-      { remark: 'a' },
-      { clan: 'a' },
+      { remark: ['a'] },
+      { clan: ['a'] },
     ];
 
     for (const filters of activatingFilters) {
@@ -70,7 +70,9 @@ describe('normalizeBoardFilters', () => {
   });
 
   it('removes empty lists and missing values', () => {
-    expect(normalizeBoardFilters({ fang: [], clan: undefined, remark: 'note' })).toEqual({ remark: 'note' });
+    expect(normalizeBoardFilters({ fang: [], clan: undefined, remark: ['note'] })).toEqual({
+      remark: ['note'],
+    });
   });
 
   it('puts the "no value" option first in a list that allows it', () => {

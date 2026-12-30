@@ -1,1 +1,1 @@
-export const convertEnglishKeysToHebrew = (text: string): string => text;
+export const convertToHebrewKeyboard = (value: string): string => value;

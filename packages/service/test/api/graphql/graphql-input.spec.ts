@@ -11,7 +11,7 @@ import { DEFAULT_SORT } from '../../../src/api/graphql/graphql.constants';
 import { parseGraphQLInput } from '../../../src/api/graphql/graphql-input.utils';
 
 vi.mock('../../../src/eagles/lookup/hebrew-keyboard.utils', () => ({
-  convertEnglishKeysToHebrew: (text: string) => `hebrew(${text})`,
+  convertToHebrewKeyboard: (text: string) => `hebrew(${text})`,
 }));
 
 const getIssues = (schema: ZodType, input: unknown) => {

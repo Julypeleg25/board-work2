@@ -53,7 +53,7 @@ const UPDATE_ENTITY_VERSION_SUBSCRIPTIONS_MUTATION = `mutation UpdateEntityVersi
 }`;
 const BOARD_ID = 'board-1';
 const FIXTURE_FOX_ID = '301';
-const FIXTURE_FOX_EAGLE_COUNT = 2;
+const FIXTURE_FOX_EAGLE_COUNT = 3;
 const FIXTURE_FIRST_EAGLE_MOOSE_ID = '201';
 
 const db = createTestKnex();
@@ -153,6 +153,7 @@ describe('board, filter options, entities, bank ids and planning names, called t
     expect(result.rootGroupIds.map((groupId) => result.groups[groupId])).toMatchObject([
       { option: 'CLAN', key: 'ambush', eagleIds: [ID.e2] },
       { option: 'CLAN', key: 'meadow', eagleIds: [ID.e1] },
+      { option: 'CLAN', key: null, eagleIds: ['104'] },
     ]);
   });
 

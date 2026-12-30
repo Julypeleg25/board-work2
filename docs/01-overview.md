@@ -111,7 +111,7 @@ The flat table is `board.eagle_row`: one row for each eagle with every join alre
 The board operations and `bankEagleIds` also read `herd.preset` when the selection names presets.
 
 **To fill in the actual repo:** `searchEagleIds` converts text typed in the English keyboard layout to Hebrew
-before matching, with `convertEnglishKeysToHebrew`. In the stand-in repository that function returns the text
+before matching, with `convertToHebrewKeyboard`. In the stand-in repository that function returns the text
 unchanged; the actual repository has the real one.
 
 Two things follow from the "Reads" column:

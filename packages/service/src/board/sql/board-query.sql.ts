@@ -19,7 +19,6 @@ const buildBoardEagleConditions = (
   expandedPresetSelection: ExpandedPresetSelection,
   parameters: SqlParameterBinder,
 ): string[] => [
-  `eagle_row.${EAGLE_BOARD_ROW_COLUMN.MOOSE_ID} IS NOT NULL`,
   ...buildEagleSelectionConditions(query.selection, expandedPresetSelection, parameters),
   ...buildFilterConditions(query.filters, parameters),
 ];

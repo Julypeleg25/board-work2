@@ -16,10 +16,8 @@ describe('selection columns of a query', () => {
   const getEagleSelectionFields = (selection: EagleSelection) =>
     getCountQueryDependencies(createCountQuery({ selection })).eagleBoardRowColumns;
 
-  it('always depends on the eagle id and the moose id and adds the column behind every selected field', () => {
-    expect(getEagleSelectionFields({})).toEqual(
-      new Set([EAGLE_BOARD_ROW_COLUMN.EAGLE_ID, EAGLE_BOARD_ROW_COLUMN.MOOSE_ID]),
-    );
+  it('always depends on the eagle id and adds the column behind every selected field', () => {
+    expect(getEagleSelectionFields({})).toEqual(new Set([EAGLE_BOARD_ROW_COLUMN.EAGLE_ID]));
     expect(
       getEagleSelectionFields({
         foxIds: ['f'],
@@ -33,7 +31,6 @@ describe('selection columns of a query', () => {
     ).toEqual(
       new Set([
         EAGLE_BOARD_ROW_COLUMN.EAGLE_ID,
-        EAGLE_BOARD_ROW_COLUMN.MOOSE_ID,
         EAGLE_BOARD_ROW_COLUMN.FOX_ID,
         EAGLE_BOARD_ROW_COLUMN.FOX_OWL_ID,
         EAGLE_BOARD_ROW_COLUMN.FOX_BOAR_ID,
@@ -49,7 +46,6 @@ describe('selection columns of a query', () => {
     expect(getEagleSelectionFields({ presetIds: ['p'] })).toEqual(
       new Set([
         EAGLE_BOARD_ROW_COLUMN.EAGLE_ID,
-        EAGLE_BOARD_ROW_COLUMN.MOOSE_ID,
         EAGLE_BOARD_ROW_COLUMN.FOX_ID,
         EAGLE_BOARD_ROW_COLUMN.FOX_OWL_ID,
         EAGLE_BOARD_ROW_COLUMN.FOX_BOAR_ID,
@@ -59,7 +55,7 @@ describe('selection columns of a query', () => {
 
   it('ignores empty id lists', () => {
     expect(getEagleSelectionFields({ foxIds: [], wolfIds: [] })).toEqual(
-      new Set([EAGLE_BOARD_ROW_COLUMN.EAGLE_ID, EAGLE_BOARD_ROW_COLUMN.MOOSE_ID]),
+      new Set([EAGLE_BOARD_ROW_COLUMN.EAGLE_ID]),
     );
   });
 });

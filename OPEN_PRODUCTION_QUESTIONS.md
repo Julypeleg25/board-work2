@@ -1175,13 +1175,14 @@ the board's SQL conditions, live updates and query sharing. It returns the match
 **Built on an assumption, the owner should confirm each one against the original:**
 
 - **The keyboard conversion is not implemented in this repo (owner, 2026-12-29).** The service calls
-  `convertEnglishKeysToHebrew(text)` in `packages/service/src/eagles/lookup/hebrew-keyboard.utils.ts` before
+  `convertToHebrewKeyboard(text)` in `packages/service/src/eagles/lookup/hebrew-keyboard.utils.ts` before
   matching. Here that function returns the text unchanged. The actual repo has the real function: there the
   call must point at it. Until then a search typed in the English layout finds nothing. The owner keeps the
-  name `convertEnglishKeysToHebrew`; the actual repo supplies its implementation.
+  name `convertToHebrewKeyboard`; the actual repo supplies its implementation.
 - **A missing or empty `eagleIds`** returns no ids, like an empty board selection. Confirmed by the owner
   on 2026-12-29.
-- **Eagles without a moose** are never returned, as on the board, also when the text is empty.
+- **Eagles without a moose** are returned only when the text is empty, because a text is matched against the
+  moose code. Changed on 2026-12-30 with the board, see question 46 row e.
 - **The result shape** is a list of id strings (`[String!]!`), and `eagleIds` is declared `[String!]` where the
   original declares `[String]`.
 
@@ -1871,6 +1872,63 @@ every row is the same: **does the original do this too?** A "no" is a visible di
 | o | The API declares `pelt`, `reducedEntity` and `wolfNames` entries as never empty. One source row with an empty value there fails the whole request. | `schema.graphql`, `eagle-entity.queries.ts` |
 | p | Every board and count event carries the `boardId` the client sent. The service does nothing else with it. | `board.resolver.ts` |
 
+Answered (owner, 2026-12-30), from the code of the original. Rows that match the service, nothing to change:
+b, c, f, g, h, j for moose codes and the search, k, l, m, n, p for which eagles are chosen. Also: the 17
+filters of row a are the same 17; missing sort values are last in both directions; the date range includes
+both ends; an eagle matches when its moose is inside any polygon, and a polygon that crosses itself is not
+repaired on either side; planning names of an unknown eagle are three empty lists.
+
+Row d was written wrongly here. The code does what the original does: a preset that expands to nothing adds
+nothing to the OR, and other selected foxes, owls, boars, wolves or hawks still match. Alone it gives an
+empty board.
+
+Row e, changed (owner, 2026-12-30: "use what the answer tells you"). The supplied code leaves out eagles
+without a moose only when `onlyExistingSites` is set. The condition `moose_id IS NOT NULL` was removed from
+the board, the count and the search (`board-query.sql.ts`), with the moose id as a dependency of every
+query. A search text still leaves them out, because it is matched against the moose code. The method of the
+original that would hide them always has an empty body in the supplied code, so this is not verified against
+the deployed original.
+
+Three indexes of `board.eagle_row` covered only rows with a moose (`eagle_row_otter`, `eagle_row_hornets`,
+`eagle_row_geo`), so PostgreSQL could no longer use them for the `otterId`, `hornet` and `polygons` filters.
+The condition was removed from them in commit `6826b0e`, in `1796256000013_board_finish_build`.
+
+Differences found, and what was decided (owner, 2026-12-30):
+
+1. `isGrazingOptions: [true, false]`. Changed. The original turns it into no filter, as it does for
+   `isAlternativeOptions`. The service now does the same in the input schema, so the SQL, the
+   `isTimeCritical` gate and the dependencies all see no filter.
+2. `remark` and `clan`. Changed. The original schema declares both as lists (`[String]`, `root.gql` line
+   129), and the supplied code matches them with `IN`. The service now takes a list for each and matches an
+   eagle whose value equals one of the given texts. Before, each took one text and matched values that
+   contain it. The body of the original's SQL handler is marked as a reconstruction, so the exact match is
+   not verified against the deployed original. The list type is.
+3. `%` and `_` in moose codes and in the search text. Kept on purpose. They are wildcards in the original.
+   The service treats them as ordinary characters.
+4. The row limit. Kept: groups first, then the sort inside each group, then the cut, with a limit of 10,000.
+   These are confirmed product rules. The original cuts the sorted list before it groups, and its 5,000 is a
+   local setting taken from a report.
+5. `boardId`. Open, a question for the actual client. The original uses it as the id of the tree root and
+   inside the ids of the groups. The service builds group ids from the group path only (`CLAN=ambush`,
+   `board-tree.utils.ts`), so the same group has the same id on two boards. **The question:** does the
+   client keep the groups of several boards in one store keyed by the group id alone? **If yes:** the
+   groups of two boards overwrite each other, and the board id has to become part of the group ids.
+   **If each board keeps its own groups:** nothing to change.
+6. The keyboard function of the actual repo is `convertToHebrewKeyboard(value: string): string`. The
+   placeholder here was renamed to that name and signature on 2026-12-30.
+7. Repeated options in `groupBy`: the original removes them for the query but not for the tree, so it is not
+   settled there either. The service accepts them.
+
+Not confirmed by the supplied code: whether "off" includes empty values (the visible code uses equality, as
+the service does), and whether `pelt`, `reducedEntity` or a wolf name can be empty in the source.
+
+On/off evidence (owner, 2026-12-30), for the proposed rule of questions 43 and 44: the supplied code does not
+agree with itself. Its normalizer turns `[false]` into the single value `false` for `hasPartner` and
+`isAlternative`. Its two SQL handlers act only on a list, so read literally neither filter would be applied,
+for "on" or for "off". The file marks those handler bodies as an inferred reconstruction. So it says nothing
+about `= false` against `IS NOT TRUE` in the deployed original. The question stays open and the service keeps
+plain equality.
+
 **The questions that are not about the original:**
 
 1. Does the real client send an explicit `null` for a selection or filter field it does not use (for example
@@ -1967,6 +2025,24 @@ Added 2026-12-30, one more question for the same team:
    than a few attempts, until the user reloads the page. **If it stops:** set `retryAttempts` in the client
    so that it keeps trying.
 
+Answered (owner, 2026-12-30), question 5: the client can stop. Its wrapper leaves `retryAttempts` at the
+library default, which is 5 failed attempts in a row. `shouldRetry: () => true` does not lift that limit, and
+a fatal close code stops it at once.
+
+Read here from the library (`graphql-ws` 6.5.0, `client.js`):
+
+- Code 1013 is not a fatal code, so the client reconnects after it.
+- The count of failed attempts goes back to 0 each time a connection is acknowledged. The service
+  acknowledges connections during a polling outage too. So closing the sockets every second during an
+  outage does not use up the 5 attempts.
+- The client stops when 5 attempts in a row do not reach any pod. The waits between them are 1, 2, 4, 8 and
+  16 seconds plus up to 3 seconds each, so that is about 30 to 45 seconds with no pod reachable: every pod
+  down, or the network between the client and the service broken. After that the board stays as it is until
+  the user reloads the page.
+
+Nothing to change in the service. The change is in the actual client: set `retryAttempts` so that it keeps
+trying. Not done; it is the actual repo's code.
+
 ## 48. Grouped by wolf or hawk: which wolves name the group?
 
 Asked 2026-12-30. Who can answer: someone who knows the original board, or who can read the original
@@ -2021,8 +2097,12 @@ Answered (owner, 2026-12-30), from the original:
    it, it is not on the board. If another selection admits it, it is in the group of no value.
 4. Hawks follow the same three rules.
 
-This is what the service does. Nothing to change. The same point for boars, question 46 row i, is not
-answered by this.
+This is what the service does. Nothing to change.
+
+Answered (owner, 2026-12-30), question 46 row i, boars with a preset: in the original the group labels use
+the directly selected boar ids only. Boar ids that a preset expands to are not added. An eagle admitted only
+through a preset's boar gets the group of no value when direct boars are also selected. This is what the
+service does. Nothing to change.
 
 ## 49. Is an empty text the same as no value, in groups and in filter options?
 
@@ -2066,6 +2146,16 @@ SELECT count(*) FILTER (WHERE tangle = '')           AS empty_tangle,
 
 **If empty texts exist and the original shows them as no value:** wrap the plain text group column in
 `NULLIF(column, '')`, one line, and leave the empty fang out of the filter options, one condition.
+
+Answered (owner, 2026-12-30), from the original's code:
+
+- Groups: an empty text and no value have separate group keys. The label shown can use a fallback text, so
+  the two groups may look alike.
+- Filter options: tangle and tangle reason leave out empty texts. Fang leaves out only missing values, so an
+  empty text can be listed. There is no list of clan options.
+
+This is what the service does on all points. Nothing to change. Question 1, the counts, no longer decides
+anything.
 
 ## 50. Where do eagles with no value go when the board is sorted?
 
@@ -2122,6 +2212,15 @@ can read the original server's filter query for the rest.
 5. Does the real client send `serialNumber` on every corner, on none, or on some? Are the corners already in
    drawing order?
 6. Can a user draw a polygon that crosses itself, and what does the original do with it?
+
+Answered (owner, 2026-12-30), question 1: in the original `hornet`, `wolfFilter` and `hawkFilter` match an
+eagle that has any value of the list, and separate filters are combined with AND. This is what the service
+does.
+
+Answered (owner, 2026-12-30), questions 3 to 5: `x` is the longitude and `y` the latitude. The corners are
+ordered by ascending `serialNumber` when it is given, and kept in the order of the list otherwise. The ring
+is closed by the server. The corners are never sorted by their coordinates. This is what the service does.
+Nothing to change. Questions 2 and 6 are open.
 
 **Why it matters:** swapped axes or a different corner order give a wrong or empty board with no error.
 
