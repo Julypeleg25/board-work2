@@ -76,8 +76,7 @@ describe('buildFilterConditions', () => {
     expect(build({ remark: '50%_a\\b' }).bindings).toEqual(['%50\\%\\_a\\\\b%']);
   });
 
-  it('applies the time-critical filter only together with a filter that activates it', () => {
-    expect(build({ isTimeCritical: true }).conditions).toEqual([]);
+  it('compares the time-critical column with the requested value', () => {
     expect(build({ isTimeCritical: false, fang: ['bite'] })).toEqual({
       conditions: ['eagle_row.fang = ANY(?::text[])', 'eagle_row.is_time_critical = ?'],
       bindings: [['bite'], false],

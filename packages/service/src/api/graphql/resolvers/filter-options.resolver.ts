@@ -4,7 +4,7 @@ import { SharedQueryRegistry } from '../../../board/shared-queries/shared-query-
 import { BOARD_QUERY_KIND } from '../../../board/query/board-query.constants';
 import type { FilterOptionsQueryInput } from '../graphql-input.types';
 import { parseGraphQLInput } from '../graphql-input.utils';
-import { subscribeToQueryUpdates } from '../subscriptions/query-subscription.utils';
+import { subscribeToQueryUpdates } from '../subscriptions/query-updates-stream';
 
 @Resolver()
 export class FilterOptionsResolver {

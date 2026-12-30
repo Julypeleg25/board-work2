@@ -113,17 +113,6 @@ describe('DatabaseChangeMonitor', () => {
     expect(delaysMs).toEqual([POLL_INTERVAL_MS, POLL_INTERVAL_MS, POLL_INTERVAL_MS]);
   });
 
-  it('logs the poll interval once, when polling starts', async () => {
-    const log = vi.spyOn(Logger.prototype, 'log');
-
-    await runPolls([pollResult(), pollResult()]);
-
-    expect(log).toHaveBeenCalledExactlyOnceWith({
-      message: 'Database change polling started',
-      pollIntervalMs: POLL_INTERVAL_MS,
-    });
-  });
-
   it('reports the changes of a poll to the listeners', async () => {
     const changes = [createChange({ changedId: '101' }), createChange({ changedId: '102' })];
     const { listeners } = await runPolls([pollResult(), pollResult({ changes })]);

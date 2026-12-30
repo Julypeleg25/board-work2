@@ -17,5 +17,5 @@ export interface SharedQueryDefinition<TQueryResult> extends Pick<
     selection: EagleSelection,
     expandedPresetSelection?: ExpandedPresetSelection,
   ): readonly string[];
-  fetchQueryResult(cancellationSignal: AbortSignal): Promise<BoardQueryFetchResult<TQueryResult>>;
+  fetchResultWithPresets(cancellationSignal: AbortSignal): Promise<BoardQueryFetchResult<TQueryResult>>;
 }

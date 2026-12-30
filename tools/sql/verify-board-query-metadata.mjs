@@ -119,8 +119,7 @@ for (const option of Object.values(GroupOption)) {
     }
   }
 }
-// One case per filter, plus the nullable and conditional forms. isTimeCritical alone does not activate the filter
-// block; it is checked alone and together with a filter that does.
+// One case per filter, plus the nullable and conditional forms.
 const timestampRange = ['2026-01-01T00:00:00+00:00', '2026-01-02T00:00:00+00:00'];
 const filterCases = [
   { roleAndStep: ['metadata'] },
@@ -134,7 +133,6 @@ const filterCases = [
   { tangle: ['metadata'] },
   { tangleReason: ['metadata'] },
   { isAlternativeOptions: [true] },
-  { isTimeCritical: true },
   { isTimeCritical: true, roleAndStep: ['metadata'] },
   { latestEventAt: ['true'] },
   { latestEventAt: ['false'] },

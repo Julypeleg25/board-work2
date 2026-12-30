@@ -4,7 +4,7 @@ import { BOARD_QUERY_KIND } from '../../../board/query/board-query.constants';
 import { eagleCodeSearchInputSchema } from '../graphql-input.schemas';
 import type { EagleCodeSearchInput } from '../graphql-input.types';
 import { parseGraphQLInput } from '../graphql-input.utils';
-import { subscribeToQueryUpdates } from '../subscriptions/query-subscription.utils';
+import { subscribeToQueryUpdates } from '../subscriptions/query-updates-stream';
 
 @Resolver()
 export class EagleSearchResolver {

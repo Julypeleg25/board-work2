@@ -7,7 +7,7 @@ import { fetchRows } from '../../database/sql.utils';
 import type { ExpandedPresetSelection } from '../../eagle-selection/preset-selection.types';
 import type { SqlStatement } from '../../database/sql.types';
 
-export const buildEagleIdsBySelectionStatement = (
+const buildEagleIdsBySelectionStatement = (
   selection: EagleSelection,
   expandedPresetSelection: ExpandedPresetSelection,
 ): SqlStatement => {

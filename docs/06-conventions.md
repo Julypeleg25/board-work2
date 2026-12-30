@@ -137,7 +137,7 @@ Sort a case before writing a branch for it:
 A case is not "can happen" only because a type allows it. When it is unclear which row a case belongs to,
 ask the owner; do not add the branch to be safe.
 
-**Example.** `removeUpdateStream` reads the socket's entry with `!` and no check. It is called only when a
+**Example.** `removeVersionStream` reads the socket's entry with `!` and no check. It is called only when a
 stream that was added closes, so a missing entry cannot happen.
 
 ### 3.5 No comments in TypeScript sources (owner's rule)

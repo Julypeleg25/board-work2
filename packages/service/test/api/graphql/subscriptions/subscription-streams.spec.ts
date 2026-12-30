@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EntityVersionUpdatesStream } from '../../../../src/api/graphql/subscriptions/entity-version-updates-stream';
-import { subscribeToQueryUpdates } from '../../../../src/api/graphql/subscriptions/query-subscription.utils';
-import { QueryUpdatesStream } from '../../../../src/api/graphql/subscriptions/query-updates-stream';
+import {
+  QueryUpdatesStream,
+  subscribeToQueryUpdates,
+} from '../../../../src/api/graphql/subscriptions/query-updates-stream';
 import { BOARD_QUERY_KIND } from '../../../../src/board/query/board-query.constants';
 import type { BoardCountRow } from '../../../../src/board/query/board-query.types';
 import { subscriptionUpdateSentCountMetric } from '../../../../src/common/metrics/metrics';

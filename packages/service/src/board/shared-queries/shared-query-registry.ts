@@ -86,7 +86,7 @@ export class SharedQueryRegistry {
       queryDependencies: getBoardQueryDependencies(normalizedQuery),
       getDependencyKeys: getEagleSelectionDependencyKeys,
       countResultItems: (boardResult) => boardResult.limitedCount,
-      fetchQueryResult: (cancellationSignal) =>
+      fetchResultWithPresets: (cancellationSignal) =>
         this.boardQueryFetcher.fetchBoardResult(normalizedQuery, cancellationSignal),
     });
   }
@@ -99,7 +99,7 @@ export class SharedQueryRegistry {
       normalizedQuery,
       queryDependencies: getCountQueryDependencies(normalizedQuery),
       getDependencyKeys: getEagleSelectionDependencyKeys,
-      fetchQueryResult: (cancellationSignal) =>
+      fetchResultWithPresets: (cancellationSignal) =>
         this.boardQueryFetcher.fetchBoardCount(normalizedQuery, cancellationSignal),
     });
   }
@@ -116,7 +116,7 @@ export class SharedQueryRegistry {
       queryDependencies: getFilterOptionsQueryDependencies(normalizedQuery.selection),
       getDependencyKeys: getFilterOptionsDependencyKeys,
       countResultItems: countFilterOptions,
-      fetchQueryResult: (cancellationSignal) =>
+      fetchResultWithPresets: (cancellationSignal) =>
         this.boardQueryFetcher.fetchFilterOptions(normalizedQuery, cancellationSignal),
     });
   }
@@ -130,7 +130,7 @@ export class SharedQueryRegistry {
       queryDependencies: getCountQueryDependencies(normalizedQuery),
       getDependencyKeys: getEagleSelectionDependencyKeys,
       countResultItems: (eagleIds) => eagleIds.length,
-      fetchQueryResult: (cancellationSignal) =>
+      fetchResultWithPresets: (cancellationSignal) =>
         this.boardQueryFetcher.fetchEagleSearchResult(normalizedQuery, cancellationSignal),
     });
   }
@@ -157,7 +157,7 @@ export class SharedQueryRegistry {
       queryDependencies,
       getDependencyKeys,
       countResultItems,
-      fetchQueryResult,
+      fetchResultWithPresets,
     } = queryDefinition;
     const query = new SharedQuery(
       {
@@ -166,8 +166,8 @@ export class SharedQueryRegistry {
         queryDependencies,
         initialDependencyKeys: getDependencyKeys(selection),
         countResultItems,
-        fetchQueryResult: async (cancellationSignal) => {
-          const { queryResult, expandedPresetSelection } = await fetchQueryResult(cancellationSignal);
+        fetchResultWithDependencyKeys: async (cancellationSignal) => {
+          const { queryResult, expandedPresetSelection } = await fetchResultWithPresets(cancellationSignal);
 
           return { queryResult, dependencyKeys: getDependencyKeys(selection, expandedPresetSelection) };
         },

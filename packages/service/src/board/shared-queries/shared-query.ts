@@ -99,7 +99,7 @@ export class SharedQuery<TQueryResult extends NonNullable<unknown>> implements C
     this.isFetchRequired = false;
 
     try {
-      const fetchResult = await this.options.fetchQueryResult(this.fetchAbortController.signal);
+      const fetchResult = await this.options.fetchResultWithDependencyKeys(this.fetchAbortController.signal);
 
       this.onQueryResultFetched(fetchResult, receivedChangeCountBeforeFetch);
     } catch (error) {

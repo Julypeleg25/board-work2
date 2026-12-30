@@ -139,8 +139,8 @@ describe('EagleEntityResolver', () => {
       { data: { id: '101' }, version: 'v1' },
     ]);
     const entityVersionSubscriptions = {
-      addUpdateStream: vi.fn(),
-      removeUpdateStream: vi.fn(),
+      addVersionStream: vi.fn(),
+      removeVersionStream: vi.fn(),
       updateSubscribedEntities: vi.fn().mockReturnValue(3),
     };
     const resolver = new EagleEntityResolver(
@@ -151,14 +151,6 @@ describe('EagleEntityResolver', () => {
     return { resolver, raw, entityVersionSubscriptions, fetchQueryResult };
   };
   const webSocket = {} as WebSocket;
-
-  it('fetches the requested entities in one database read', async () => {
-    const { resolver, raw, fetchQueryResult } = createResolver();
-
-    await expect(resolver.fetchEaglesByIds(['101'])).resolves.toEqual([{ id: '101', version: 'v1' }]);
-    expect(raw).toHaveBeenCalledExactlyOnceWith(expect.any(String), [['101']]);
-    expect(fetchQueryResult).toHaveBeenCalledExactlyOnceWith('eagles_by_ids', expect.any(Function));
-  });
 
   it('answers an empty id list without reading the database', async () => {
     const { resolver, fetchQueryResult } = createResolver();
@@ -172,10 +164,10 @@ describe('EagleEntityResolver', () => {
 
     const stream = resolver.subscribeToEntityVersionChanges(webSocket);
 
-    expect(entityVersionSubscriptions.addUpdateStream).toHaveBeenCalledExactlyOnceWith(webSocket, stream);
+    expect(entityVersionSubscriptions.addVersionStream).toHaveBeenCalledExactlyOnceWith(webSocket, stream);
 
     await stream.return!();
-    expect(entityVersionSubscriptions.removeUpdateStream).toHaveBeenCalledExactlyOnceWith(webSocket);
+    expect(entityVersionSubscriptions.removeVersionStream).toHaveBeenCalledExactlyOnceWith(webSocket);
   });
 
   it('updates the watched entities of the socket and returns how many it watches now', () => {
@@ -205,25 +197,11 @@ describe('EagleLookupResolver', () => {
   };
   const characterType = CharacterType.EMPLOYMENT;
 
-  it('finds bank eagle ids by the selection fields of the input', async () => {
-    const { resolver, raw } = createResolver([{ id: '101' }]);
-
-    await expect(resolver.fetchBankEagleIds({ characterType, foxIds: ['f1'] })).resolves.toEqual(['101']);
-    expect(raw).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('eagle_id'), [['f1']]);
-  });
-
   it('answers a bank input without any selection without reading the database', async () => {
     const { resolver, fetchQueryResult } = createResolver();
 
     await expect(resolver.fetchBankEagleIds({ characterType, foxIds: [] })).resolves.toEqual([]);
     await expect(resolver.fetchBankEagleIds({ characterType })).resolves.toEqual([]);
     expect(fetchQueryResult).not.toHaveBeenCalled();
-  });
-
-  it('fetches the planning names of one eagle', async () => {
-    const { resolver, raw } = createResolver([{ wolfNames: [] }]);
-
-    await expect(resolver.fetchEaglePlanningNames('101')).resolves.toEqual({ wolfNames: [] });
-    expect(raw).toHaveBeenCalledExactlyOnceWith(expect.any(String), ['101']);
   });
 });

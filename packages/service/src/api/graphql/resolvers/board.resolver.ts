@@ -5,7 +5,7 @@ import { BOARD_QUERY_KIND } from '../../../board/query/board-query.constants';
 import { boardCountQueryInputSchema, boardQueryInputSchema } from '../graphql-input.schemas';
 import type { BoardCountQueryInput, BoardQueryInput } from '../graphql-input.types';
 import { parseGraphQLInput } from '../graphql-input.utils';
-import { subscribeToQueryUpdates } from '../subscriptions/query-subscription.utils';
+import { subscribeToQueryUpdates } from '../subscriptions/query-updates-stream';
 
 @Resolver()
 export class BoardResolver {

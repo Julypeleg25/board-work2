@@ -1,10 +1,10 @@
 import type { EntityVersionChange } from '@herd/models';
-import type { EntityVersionChangeListener } from '../../../eagles/entities/entity-version-subscriptions.types';
+import type { EntityVersionStream } from '../../../eagles/entities/entity-version-subscriptions.types';
 import { SubscriptionStream } from './subscription-stream';
 
 export class EntityVersionUpdatesStream
   extends SubscriptionStream<EntityVersionChange[]>
-  implements EntityVersionChangeListener
+  implements EntityVersionStream
 {
   private readonly pendingEntityVersionsById = new Map<string, string | null>();
 

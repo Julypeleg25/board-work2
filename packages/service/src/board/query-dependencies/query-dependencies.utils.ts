@@ -5,7 +5,6 @@ import {
   type BoardFilters,
   type EagleSelection,
 } from '@herd/models';
-import { isTimeCriticalFilterActive } from '@herd/utils';
 import { CHANGE_KIND, QUERY_IMPACT } from '../../database/change-log/change-event.constants';
 import type { ChangeEvent } from '../../database/change-log/change-event.types';
 import { hasQueryImpact } from '../../database/change-log/change-event.utils';
@@ -48,21 +47,12 @@ export const getGroupFields = (groupOption: GroupOption, selection: EagleSelecti
   }
 };
 
-const isFilterActive = (filters: BoardFilters, filter: keyof BoardFilters): boolean => {
-  if (filter === 'onlyExistingSites') return filters.onlyExistingSites === true;
-  if (filter === 'isTimeCritical') return isTimeCriticalFilterActive(filters);
-
-  const filterValue = filters[filter];
-
-  return filterValue !== undefined && !(Array.isArray(filterValue) && filterValue.length === 0);
-};
-
 const getBoardEagleFields = (query: BoardCountQuery): Set<EagleBoardRowColumn> => {
   const boardEagleFields = getEagleSelectionFields(query.selection);
   boardEagleFields.add(EAGLE_BOARD_ROW_COLUMN.MOOSE_ID);
 
   for (const filter of Object.keys(FILTER_FIELDS) as (keyof BoardFilters)[]) {
-    if (!isFilterActive(query.filters, filter)) continue;
+    if (query.filters[filter] === undefined) continue;
     for (const field of FILTER_FIELDS[filter]) boardEagleFields.add(field);
   }
 

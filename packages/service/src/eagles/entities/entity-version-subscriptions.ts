@@ -11,7 +11,7 @@ import { EntityVersionFetcher } from './entity-version-fetcher';
 import type {
   EntityVersionSubscriber,
   EntitySubscriberSocket,
-  EntityVersionChangeListener,
+  EntityVersionStream,
   KnownEntityVersion,
 } from './entity-version-subscriptions.types';
 
@@ -44,16 +44,16 @@ export class EntityVersionSubscriptions {
     return count;
   }
 
-  addUpdateStream(socket: EntitySubscriberSocket, versionChangeListener: EntityVersionChangeListener): void {
-    this.subscribersBySocket.get(socket)?.versionChangeListener.close();
+  addVersionStream(socket: EntitySubscriberSocket, versionStream: EntityVersionStream): void {
+    this.subscribersBySocket.get(socket)?.versionStream.close();
 
     this.subscribersBySocket.set(socket, {
-      versionChangeListener,
+      versionStream,
       knownVersionByEntityId: new Map(),
     });
   }
 
-  removeUpdateStream(socket: EntitySubscriberSocket): void {
+  removeVersionStream(socket: EntitySubscriberSocket): void {
     const subscriber = this.subscribersBySocket.get(socket)!;
 
     this.subscribersBySocket.delete(socket);
@@ -79,8 +79,8 @@ export class EntityVersionSubscriptions {
 
     const entityIdsToWatch = entitiesToWatch.map(({ id }) => id);
 
-    subscriber.versionChangeListener.removePendingEntityVersions(entityIdsToUnwatch);
-    subscriber.versionChangeListener.removePendingEntityVersions(entityIdsToWatch);
+    subscriber.versionStream.removePendingEntityVersions(entityIdsToUnwatch);
+    subscriber.versionStream.removePendingEntityVersions(entityIdsToWatch);
 
     for (const entityId of entityIdsToUnwatch) {
       subscriber.knownVersionByEntityId.delete(entityId);
@@ -125,7 +125,7 @@ export class EntityVersionSubscriptions {
   stop(): Promise<void> {
     const fetcherStopped = this.versionFetcher.stop();
 
-    for (const { versionChangeListener } of this.subscribersBySocket.values()) versionChangeListener.close();
+    for (const { versionStream } of this.subscribersBySocket.values()) versionStream.close();
 
     return fetcherStopped;
   }
@@ -168,11 +168,11 @@ export class EntityVersionSubscriptions {
         if (subscriber.knownVersionByEntityId.get(entityId) === version) continue;
 
         changedSubscribers.add(subscriber);
-        subscriber.versionChangeListener.setPendingEntityVersion(entityId, version);
+        subscriber.versionStream.setPendingEntityVersion(entityId, version);
         subscriber.knownVersionByEntityId.set(entityId, version);
       }
     }
 
-    for (const subscriber of changedSubscribers) subscriber.versionChangeListener.notifyPendingVersions();
+    for (const subscriber of changedSubscribers) subscriber.versionStream.notifyPendingVersions();
   }
 }

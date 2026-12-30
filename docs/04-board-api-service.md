@@ -323,7 +323,7 @@ service adds and removes a few ids. With ids at subscribe time, each change woul
 and rebuild the socket's whole watch list. The real client must be written for this form.
 
 The service assumes one stream for each socket. When a second stream opens on the same socket,
-`addUpdateStream` closes the first, which releases its watch list, and the second starts with an empty one.
+`addVersionStream` closes the first, which releases its watch list, and the second starts with an empty one.
 
 ### 6.3 Known versions: when a version is sent
 
@@ -372,7 +372,7 @@ list of everything pending. If an eagle changes twice before the client reads, t
 version only. Unwatching an eagle removes its pending version, so a client is not told about an eagle it just
 stopped watching.
 
-When the stream closes, the resolver calls `removeUpdateStream`, which releases everything that socket
+When the stream closes, the resolver calls `removeVersionStream`, which releases everything that socket
 watched.
 
 `characterType` is a required argument of the stream. The resolver does not read it.

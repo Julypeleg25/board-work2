@@ -34,10 +34,10 @@ export class EagleEntityResolver {
     @Context('webSocket') webSocket: WebSocket,
   ): AsyncIterableIterator<EntityVersionChange[]> {
     const stream = new EntityVersionUpdatesStream(() =>
-      this.entityVersionSubscriptions.removeUpdateStream(webSocket),
+      this.entityVersionSubscriptions.removeVersionStream(webSocket),
     );
 
-    this.entityVersionSubscriptions.addUpdateStream(webSocket, stream);
+    this.entityVersionSubscriptions.addVersionStream(webSocket, stream);
 
     return stream;
   }

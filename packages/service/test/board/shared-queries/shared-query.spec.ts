@@ -34,7 +34,7 @@ const createSharedQuery = () => {
         isFilterOptionsQuery: false,
       },
       initialDependencyKeys: ['preset:p1'],
-      fetchQueryResult: (signal) =>
+      fetchResultWithDependencyKeys: (signal) =>
         new Promise((resolve, reject) => pendingFetches.push({ signal, resolve, reject })),
       onDisposed,
     },

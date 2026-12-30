@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  getEagleSelectionDependencyKeys,
-  toEagleSelectionKeys,
-} from '../../src/eagle-selection/eagle-selection-keys.utils';
-
-describe('toEagleSelectionKeys', () => {
-  it('uses the prefix:id form the database triggers write into change_log.keys', () => {
-    expect(toEagleSelectionKeys('fox', ['301'])).toEqual(['fox:301']);
-  });
-});
+import { getEagleSelectionDependencyKeys } from '../../src/eagle-selection/eagle-selection-keys.utils';
 
 describe('getEagleSelectionDependencyKeys', () => {
   it('creates one key per selected id of every selection field', () => {

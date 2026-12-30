@@ -1,5 +1,4 @@
 import { BlockedState, type BoardFilters, type PolygonPoint } from '@herd/models';
-import { isTimeCriticalFilterActive } from '@herd/utils';
 import type { SqlParameterBinder } from '../../database/sql-parameters';
 import { WGS84_SRID } from './board-sql.constants';
 import { EAGLE_BOARD_ROW_COLUMN } from '../../eagle-board-row/eagle-board-row.constants';
@@ -120,7 +119,7 @@ export const buildFilterConditions = (filters: BoardFilters, parameters: SqlPara
       `eagle_row.${EAGLE_BOARD_ROW_COLUMN.CLAN} LIKE ${parameters.bind(toContainsPattern(filters.clan))}`,
     );
   }
-  if (filters.isTimeCritical !== undefined && isTimeCriticalFilterActive(filters)) {
+  if (filters.isTimeCritical !== undefined) {
     filterConditions.push(
       `eagle_row.${EAGLE_BOARD_ROW_COLUMN.IS_TIME_CRITICAL} = ${parameters.bind(filters.isTimeCritical)}`,
     );

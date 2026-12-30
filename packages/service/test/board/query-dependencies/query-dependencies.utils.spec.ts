@@ -86,10 +86,10 @@ describe('getGroupFields', () => {
 });
 
 describe('getCountQueryDependencies', () => {
-  it('adds the columns of active filters only', () => {
+  it('adds the columns of the set filters only', () => {
     const { eagleBoardRowColumns } = getCountQueryDependencies(
       createCountQuery({
-        filters: { fang: ['bite'], tangle: [], isPrevented: ['BLOCKED'], onlyExistingSites: false },
+        filters: { fang: ['bite'], isPrevented: ['BLOCKED'] },
       }),
     );
 
@@ -97,16 +97,6 @@ describe('getCountQueryDependencies', () => {
     expect(eagleBoardRowColumns.has(EAGLE_BOARD_ROW_COLUMN.MOOSE_IS_PREVENTED)).toBe(true);
     expect(eagleBoardRowColumns.has(EAGLE_BOARD_ROW_COLUMN.MOOSE_EXISTS)).toBe(true);
     expect(eagleBoardRowColumns.has(EAGLE_BOARD_ROW_COLUMN.TANGLE)).toBe(false);
-  });
-
-  it('counts the time-critical filter only when another filter that activates it is set', () => {
-    const alone = getCountQueryDependencies(createCountQuery({ filters: { isTimeCritical: true } }));
-    const activated = getCountQueryDependencies(
-      createCountQuery({ filters: { isTimeCritical: true, fang: ['bite'] } }),
-    );
-
-    expect(alone.eagleBoardRowColumns.has(EAGLE_BOARD_ROW_COLUMN.IS_TIME_CRITICAL)).toBe(false);
-    expect(activated.eagleBoardRowColumns.has(EAGLE_BOARD_ROW_COLUMN.IS_TIME_CRITICAL)).toBe(true);
   });
 
   it('counts a false boolean filter as active', () => {
@@ -197,7 +187,7 @@ describe('isQueryImpactedByChange', () => {
   });
 
   describe('finder selection change', () => {
-    it('affects any board query registered under the changed preset', () => {
+    it('affects a board query when a preset changes, whatever the keys of the change', () => {
       const change = createChange({
         kind: CHANGE_KIND.FINDER_SELECTION,
         queryImpact: QUERY_IMPACT.BOARD | QUERY_IMPACT.ENTITY_DATA,

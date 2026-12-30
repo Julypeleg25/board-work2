@@ -14,7 +14,9 @@ export interface SharedQueryOptions<TQueryResult> {
   readonly queryKey: string;
   readonly queryDependencies: QueryDependencies;
   readonly initialDependencyKeys: readonly string[];
-  fetchQueryResult(cancellationSignal: AbortSignal): Promise<SharedQueryFetchResult<TQueryResult>>;
+  fetchResultWithDependencyKeys(
+    cancellationSignal: AbortSignal,
+  ): Promise<SharedQueryFetchResult<TQueryResult>>;
   countResultItems?(queryResult: TQueryResult): number;
   onDisposed(): void;
 }

@@ -1213,13 +1213,13 @@ the old stream before opening the next. The third is possible but unlikely.
 The real client is a different code base, so its answer is still needed: question 35, part D.
 
 Recommendation, not decided: reject the second subscription with a GraphQL error. It is about three lines in
-`addUpdateStream`, and it turns a silent leak into an error the client sees at once.
+`addVersionStream`, and it turns a silent leak into an error the client sees at once.
 
 Answered (owner, 2026-12-27): the client never opens a second stream on one socket, so nothing is added to the service for it.
 
 Update 2026-12-29: a bug hunt reproduced the third way against the real application. The error thrown on
 close is not caught anywhere, so it ended the whole service process and dropped every client. On the owner's
-instruction to fix the crash, `addUpdateStream` now closes the socket's previous stream when a new one opens
+instruction to fix the crash, `addVersionStream` now closes the socket's previous stream when a new one opens
 (one line, commit `4535ceb`). Nothing is needed from the client.
 
 ## 34. Should `eaglePlanningNames` list a wolf that has no hawk?
@@ -1854,7 +1854,7 @@ every row is the same: **does the original do this too?** A "no" is a visible di
 
 | # | What the service does today | Where |
 |---|---|---|
-| a | `isTimeCritical` is applied only when at least one of 17 other filters is set. Alone, it filters nothing. The 17 do not include `approvalA/B/C`, `method`, `coordinationStatus`, `huntStatus`, `polygons`, `onlyExistingSites`, `mooseCodes`, `hasPartner`, `wolfFilter`, `hawkFilter`, `boarFilter`, so with only those set it is also ignored. | `isTimeCriticalFilterActive`, `packages/utils/src/board-filters/board-filters.utils.ts` |
+| a | `isTimeCritical` is applied only when at least one of 17 other filters is set. Alone, it filters nothing. The 17 do not include `approvalA/B/C`, `method`, `coordinationStatus`, `huntStatus`, `polygons`, `onlyExistingSites`, `mooseCodes`, `hasPartner`, `wolfFilter`, `hawkFilter`, `boarFilter`, so with only those set it is also ignored. A list that holds both values is treated differently per filter: `isGrazingOptions: [true, false]` counts as set and switches `isTimeCritical` on, while `isAlternativeOptions: [true, false]` becomes no filter and does not. Does a both-values list count as set in the original? | `isTimeCriticalFilterActive`, `packages/utils/src/board-filters/board-filters.utils.ts` |
 | b | The selection is (fox OR owl OR boar OR wolf OR hawk, presets included) AND `eagleIds` AND `elephantIds` AND `campaignId`. The last three narrow the board; they never add eagles. | `buildEagleSelectionConditions`, `eagle-selection.sql.ts` |
 | c | A selection that holds only `campaignId` shows an empty board. | `hasSelectedIds`, `eagle-selection.utils.ts` |
 | d | A preset that expands to nothing (deleted, or empty) empties the whole board, also when other ids are selected. | `eagle-selection.sql.ts` |
