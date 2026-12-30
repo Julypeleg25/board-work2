@@ -157,7 +157,7 @@ the start and stop of the jobs, each failed job, and the start or its failure.
 | `board_db_sync_queue_rows`                   | Rows in the queue after the last drain                       |
 | `board_db_sync_queue_failed_rows`            | Rows whose sync failed at least once                         |
 | `board_db_sync_queue_oldest_waiting_seconds` | Age of the oldest row that has not failed; 0 when none waits |
-| `board_db_job_failures_total`                | Failed runs of either job                                    |
+| `board_db_job_failures_total`                | Failed runs of a job; the label `job` says which             |
 
 The gauges are set after a successful drain, so they do not move while the drain fails; the failure counter
 covers that case.

@@ -67,10 +67,13 @@ describe('BoardJobs', () => {
       'board_db_sync_queue_rows',
       'board_db_sync_queue_failed_rows',
       'board_db_sync_queue_oldest_waiting_seconds',
-      'board_db_job_failures_total',
     ]) {
       expect(await fetchMetric(name)).toEqual([{ value: 0, labels: { reality: 'opr' } }]);
     }
+    expect(await fetchMetric('board_db_job_failures_total')).toEqual([
+      { value: 0, labels: { reality: 'opr', job: 'queue drain' } },
+      { value: 0, labels: { reality: 'opr', job: 'change-log cleanup' } },
+    ]);
   });
 
   it('syncs an eagle that is queued while it runs, within the drain interval', async () => {
@@ -101,7 +104,7 @@ describe('BoardJobs', () => {
     );
   });
 
-  it('counts a failed run, records failed queue rows and keeps running', async () => {
+  it('counts a failed run for its job, records failed queue rows and keeps running', async () => {
     await pool.raw(`UPDATE herd.eagle SET "hornetIds" = 'null'::jsonb WHERE id = '101'`);
     await pool.raw('ALTER FUNCTION board.delete_expired_change_log_rows(integer, interval) RENAME TO gone');
 
@@ -109,7 +112,8 @@ describe('BoardJobs', () => {
 
     await vi.waitFor(async () =>
       expect(await fetchMetric('board_db_job_failures_total')).toEqual([
-        { value: 1, labels: { reality: 'opr' } },
+        { value: 0, labels: { reality: 'opr', job: 'queue drain' } },
+        { value: 1, labels: { reality: 'opr', job: 'change-log cleanup' } },
       ]),
     );
     await vi.waitFor(async () =>

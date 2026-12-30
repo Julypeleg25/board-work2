@@ -83,11 +83,13 @@ describe('setMigrationStates', () => {
     expect(await fetchAppliedMigrations()).toEqual(['1_first', '2_second']);
   });
 
-  it('changes nothing when one migration fails', async () => {
+  it('changes nothing when one migration fails, and names the migration, its file and the database error', async () => {
     await migrate(configWith('up', 'up'));
     await database.raw(`DELETE FROM public.sql_migrations_test_history WHERE name = '1_first'`);
 
-    await expect(migrate(configWith('up', 'down'))).rejects.toThrow(/already exists/);
+    await expect(migrate(configWith('up', 'down'))).rejects.toThrow(
+      new Error('Migration 1_first failed (up.sql): schema "sql_migrations_test" already exists'),
+    );
 
     expect(await fetchAppliedMigrations()).toEqual(['2_second']);
     expect(await fetchIsTableInstalled('sql_migrations_test.second')).toBe(true);

@@ -43,9 +43,11 @@ export class BoardJobs implements OnApplicationBootstrap, OnApplicationShutdown 
     this.isRunning = true;
 
     for (const { reality, pool } of this.databasePools) {
-      jobFailureCountMetric.inc({ reality }, 0);
+      for (const job of jobs) {
+        jobFailureCountMetric.inc({ reality, job: job.name }, 0);
 
-      for (const job of jobs) void this.runJob(reality, pool, job);
+        void this.runJob(reality, pool, job);
+      }
     }
 
     this.logger.log({
@@ -82,13 +84,13 @@ export class BoardJobs implements OnApplicationBootstrap, OnApplicationShutdown 
         const result = await pool.raw<{ rows: JobRunResult[] }>(job.statement, [job.maxRows]);
 
         handledRows = Number(result.rows[0].handled_rows);
-      }
 
-      if (job.isQueueStateReported && this.isRunning) await this.recordQueueState(reality, pool);
+        if (job.isQueueStateReported) await this.recordQueueState(reality, pool);
+      }
     } catch (error) {
       if (!this.isRunning) return;
 
-      jobFailureCountMetric.inc({ reality });
+      jobFailureCountMetric.inc({ reality, job: job.name });
       this.logger.error({ message: 'Board job failed', job: job.name, reality, error: getErrorInfo(error) });
     }
 

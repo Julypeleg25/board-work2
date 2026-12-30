@@ -79,7 +79,7 @@ describe('AppModule', () => {
 
       expect(response.statusCode).toBe(200);
       expect(response.body).toContain('board_db_sync_queue_rows{reality="opr"} 0');
-      expect(response.body).toContain('board_db_job_failures_total{reality="opr"} 0');
+      expect(response.body).toContain('board_db_job_failures_total{reality="opr",job="queue drain"} 0');
     });
   });
 

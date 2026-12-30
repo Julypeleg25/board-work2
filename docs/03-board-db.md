@@ -167,6 +167,9 @@ npm run knex:board-db -- migrate:up 1796256000013_board_finish_build --env opr
 - The service keeps running during a command. Reverting a migration the jobs need makes them log and count
   errors until it is applied again.
 
+**A failed migration** is reported as `Migration <name> failed (<up.sql or down.sql>): <the database error>`,
+with the reality in front. Knex's own message, which holds the whole SQL file, is kept only as the cause.
+
 ### 4.5 The package `@herd/sql-migrations`
 
 The migrating itself is a package of its own, `packages/sql-migrations`, so that another schema can be
@@ -232,13 +235,14 @@ it: that is for an alert on the metrics.
 
 | Metric | Meaning |
 |---|---|
-| `board_db_sync_queue_rows` | Rows in the queue after the last drain. |
+| `board_db_sync_queue_rows` | Rows in the queue after the last run of the drain. |
 | `board_db_sync_queue_failed_rows` | Rows whose sync failed at least once. |
 | `board_db_sync_queue_oldest_waiting_seconds` | Age of the oldest row that has not failed; 0 when none waits. |
-| `board_db_job_failures_total` | Failed runs of either job. |
+| `board_db_job_failures_total` | Failed runs of a job. The label `job` says which. |
 
-The three queue metrics are written after a drain that passed. While the drain fails they do not move; the
-failure counter covers that case. The counter does not say which job failed: the log line does.
+The three queue metrics are written after each run of the drain that passed. While the drain fails they do
+not move; the failure counter covers that case. While a run waits for the lock of an eagle that another
+transaction holds, they do not move either and nothing is counted (section 10).
 
 The log lines are: the migrations reverted and applied for each reality, the start and the stop of the jobs,
 each failed run, and the start of the service or its failure.
@@ -297,6 +301,10 @@ An invalid value fails the start with the name of the variable.
 - **Nothing reports a broken install.** When the source tables are replaced and the triggers are gone, the
   service keeps answering `ok` and its metrics show an empty queue. See `08-not-built.md`.
 - **The drain calls the database every second for each reality,** also when the queue is empty.
+- **The drain waits for an eagle that another transaction is syncing,** for as long as that transaction is
+  open. There is no timeout on purpose: a long write by the replicator must not fail the drain. A transaction
+  that never ends therefore stops the drain of its reality with no error, no count and no change in the
+  metrics.
 - **A job statement is not cancelled at shutdown.** The pod's termination time must allow for one full run.
 - **A first install holds source writes** for the whole build (4.3).
 

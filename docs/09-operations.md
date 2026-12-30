@@ -85,13 +85,15 @@ without it.
 
 | Metric | What it tells you |
 |---|---|
-| `board_db_sync_queue_rows` | Rows in the sync queue after the last queue drain. |
+| `board_db_sync_queue_rows` | Rows in the sync queue after the last run of the queue drain. |
 | `board_db_sync_queue_failed_rows` | Those of them whose sync by the drain failed at least once. |
 | `board_db_sync_queue_oldest_waiting_seconds` | The age of the oldest queue row that has not failed; 0 when none waits. **This is how far behind the oldest waiting eagle is.** |
-| `board_db_job_failures_total` | Runs of the queue drain or of the change-log cleanup that failed. The metric does not say which of the two; the log line `Board job failed` does, in its field `job` (`queue drain` or `change-log cleanup`). |
+| `board_db_job_failures_total` | Runs of a job that failed. The label `job` says which: `queue drain` or `change-log cleanup`. The log line `Board job failed` has the same field and the error. |
 
-The three queue metrics are set after each queue drain that succeeded. While the drain fails they keep their
-last value, and only the failure counter moves.
+The three queue metrics are set after each run of the queue drain that succeeded, so they move while a long
+queue is worked through, 500 rows for each run. While the drain fails they keep their last value, and only
+the failure counter moves. They also keep their last value while a run waits for the lock of an eagle that
+another transaction holds: nothing fails then, and nothing is counted.
 
 A queue with rows in it is normal: a large statement puts its eagles there, and they are synced within about
 a second. A queue whose oldest waiting age keeps growing is not.
