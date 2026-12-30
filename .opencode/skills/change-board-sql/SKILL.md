@@ -15,8 +15,7 @@ Everything the Board installs in the database is a numbered SQL file in
 `packages/board-db/sql/migrations`. The files are applied in name order, each once, and **never edited after
 they are merged**. A change is always a new file.
 
-Background, if you need it: `docs/decisions/001-migrations-are-plain-sql-files-applied-forward-only.md`,
-`docs/02-board-database.md`, and `docs/03-board-db.md` section 4.
+Background, if you need it: `docs/02-board-database.md`, and `docs/03-board-db.md` section 4.
 
 ## Rules for this skill
 

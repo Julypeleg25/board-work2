@@ -191,7 +191,6 @@ mark.
 | `03-board-db.md` section 5 | The verify runs every minute. |
 | `03-board-db.md` section 6 | The cleanup runs every hour. |
 | `03-board-db.md` section 7 | One pod, not several with a leader. |
-| `decisions/001-...` | One mechanism for migrations; no down files; SQL files and not JavaScript files. |
 | `decisions/002-...` | The initial build as a locked migration, not a background job. |
 | `06-conventions.md` 3.5 | Whether the no-comments rule applies to the database service, where seven files hold comments. |
 

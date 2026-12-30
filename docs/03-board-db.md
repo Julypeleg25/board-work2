@@ -139,8 +139,9 @@ the `board` schema.
 
 Three things to know:
 
-- **A first install is one transaction.** Source writes wait from the migration that adds the triggers until
-  the build and the indexes are committed.
+- **A first install is one transaction.** Source writes wait from the first migration that locks a source
+  table (`board_source_indexes` where an index is missing, or else `board_source_triggers`) until the build
+  and the indexes are committed.
 - **Knex does not know which migration depends on which.** Whether reverting one from the middle of the list
   is safe depends only on what its `down.sql` does.
 - **Two instances that start at the same moment are not coordinated on a first install or on a revert.** The

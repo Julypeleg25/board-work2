@@ -34,7 +34,7 @@ These come before everything else in this file.
 | `docs/09-operations.md` | What to watch and where to look when a board is wrong. Its section 7 is a list of things only the actual repo knows. |
 | `docs/11-where-the-time-goes.md` | The stages of opening a board and of a change reaching it, with the limit and the measurement of each. Check every constant, setting and metric name; in production the metric names may be mapped. Its section 5 lists what cannot be measured yet: leave it, and report what the actual repo can already measure. |
 | `docs/10-change-impact.md` | What happens when a thing is changed. Every row names a constant, a file or a function: check each one, and check each stated effect against the actual code. Its section 6 names metrics and endpoints that differ in the actual repo. |
-| `docs/decisions/001-...`, `002-...`, `003-...` | Three decision records. |
+| `docs/decisions/002-...`, `003-...` | Two decision records. |
 | `.opencode/skills/add-board-filter` | Skill, with `scripts/check-board-filters.mjs`. |
 | `.opencode/skills/add-flat-row-column` | Skill. |
 | `.opencode/skills/add-group-or-sort-option` | Skill, with `scripts/check-api-enums.mjs`. |
