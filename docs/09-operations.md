@@ -3,7 +3,7 @@
 This document is for the person who is asked "the board is wrong" or "the board is slow". It says what runs,
 what each signal means, and where to look, in the order a change travels.
 
-It gives no thresholds and no alert rules: those depend on production numbers that were not measured.
+It gives no thresholds and no alert rules: those are set in the actual repo.
 
 > A line marked **To fill in the actual repo** describes something that exists only there.
 
@@ -62,7 +62,7 @@ organisation's own service; the names below may be the same or mapped.
 | `eagles_bff_database_change_polls_total` by `status` | Polls that succeeded and failed. |
 | `eagles_bff_database_change_poll_duration_seconds` | How long one poll takes. A poll runs every 250 ms. |
 | `eagles_bff_database_changes_total` | Change-log rows read. Flat at zero while source data is changing means changes are not arriving. |
-| `eagles_bff_shared_query_refresh_duration_seconds` by `kind` | From a change marking a query out of date until its new result is fetched. The nearest thing to the delay a user sees, but it starts only after the poll has read the change and ends before the result is sent: `docs/11-where-the-time-goes.md` section 4. |
+| `eagles_bff_shared_query_refresh_duration_seconds` by `kind` | From a change marking a query out of date until its new result is fetched. The nearest thing to the delay a user sees; `docs/11-where-the-time-goes.md` section 4 says what it leaves out. |
 | `eagles_bff_shared_query_fetches_total` by `kind`, `outcome` | Fetches whose result `changed` or was `unchanged`. A high share of `unchanged` means queries are run that did not need to be. |
 | `eagles_bff_query_fetch_duration_seconds` by `query`, `status` | Each database read. `status` is `ok`, `read_cancelled` or an error. |
 | `eagles_bff_shared_query_result_items` by `kind` | The size of results. |
@@ -89,8 +89,15 @@ without it.
 | `board_db_sync_queue_failed_rows` | Those of them whose sync by the drain failed at least once. |
 | `board_db_sync_queue_oldest_waiting_seconds` | The age of the oldest queue row that has not failed; 0 when none waits. **This is how far behind the oldest waiting eagle is.** |
 | `board_db_job_failures_total` | Runs that failed. The label `job` says which: `sync queue drain`, `change-log cleanup`, `rebuild` or `source tables report`. The log line `Board job failed` has the same field and the error. |
-| `board_db_missing_source_triggers` | Board triggers missing on the source tables, counted every minute. **Above 0 means the Board follows nothing or only a part:** restart the database service (section 5). The log has the error `Board triggers or indexes are missing on the source tables` with the tables. |
-| `board_db_missing_source_indexes` | Lookups of the Board in the source tables that no index serves, counted every minute. Above 0, syncs are slow, not wrong. The same restart creates them only if it restores (a trigger is missing too, or a rebuild is requested); otherwise call `SELECT board.create_missing_source_indexes();` by hand. |
+| `board_db_missing_source_triggers` | Board triggers missing on the source tables, counted every minute. **Above 0 means the Board follows nothing, or only a part.** |
+| `board_db_missing_source_indexes` | Lookups of the Board in the source tables that no index serves, counted every minute. Above 0, syncs are slow, not wrong. |
+
+**When a trigger is missing,** the log has the error
+`Board triggers or indexes are missing on the source tables`, with the tables. A restart does not put it
+back. Deploy a release that raises `timesApplied` of the migrations `board_source_indexes` and `board_source_triggers` in `sql/migrations.json` (5.1). A trigger that is on its table but does not fire always is counted as missing.
+
+**When only an index is missing,** the same release creates it, or create it by hand with
+`SELECT board.create_missing_source_indexes();`.
 
 The three queue metrics are set after each run of the queue drain that succeeded, so they move while a long
 queue is worked through, 500 rows for each run. While the drain fails they keep their last value, and only
@@ -131,14 +138,15 @@ SELECT (SELECT count(*) FROM herd.eagle) AS eagle_source_rows, count(*) AS eagle
 SELECT max(changed_at) AS last_change_at FROM board.change_log;
 ```
 
-`triggers` must be 57: three for each of the 19 rows of `board.expected_source_triggers()`. The query counts
-only triggers that are `ENABLE ALWAYS`. The database service counts the missing ones every minute
-(`board_db_missing_source_triggers`, section 3.2); `SELECT * FROM board.missing_source_triggers();` lists
-them.
+`triggers` must be three times the number of rows of `board.expected_source_triggers()`. The query counts
+only triggers that are `ENABLE ALWAYS`.
 
-**Fewer triggers than expected:** the source tables were replaced, which happens about once a month, and the
-triggers went with them. From that moment no change reaches the flat table, until the database service is
-started again (section 5). This is the first thing to rule out when everything is frozen.
+A shorter way: `SELECT * FROM board.missing_source_triggers();` lists the missing ones, and returns no row
+when all are there. The database service runs it every minute (`board_db_missing_source_triggers`, section
+3.2).
+
+**Triggers are missing:** the source tables were replaced, and the triggers went with them
+(`docs/03-board-db.md` 4.6). No change reaches the flat table until the release of 5.1 is deployed. This is the first thing to rule out when everything is frozen.
 
 `eagle_rows` and `eagle_source_rows` should be equal once the queue is empty, and `last_change_at` should be
 recent if source data is changing.
@@ -150,16 +158,21 @@ SELECT id, queue_reason, created_at, updated_at, failed_attempts, retry_at
   FROM board.eagle_sync_queue WHERE eagle_id = '<the eagle id>';
 ```
 
-| Result | Meaning |
-|---|---|
-| No row. | It is not waiting. Go to step 4. |
-| A row with `failed_attempts` 0. | It is waiting for the drain. If `created_at` is more than a few seconds old, the drain is not running: check that the database service's pod is up, `board_db_job_failures_total`, and the log line `Board job failed` with the job `sync queue drain`. |
-| A row with `failed_attempts` above 0. | Its sync by the drain fails. It is retried with a growing delay, 5 minutes at most; `retry_at` is the earliest next attempt. The reason is in the database log, as a warning that begins with `board: queued eagle` and names the eagle. |
+- **No row.** It is not waiting. Go to step 4.
+- **A row with `failed_attempts` 0.** It is waiting for the drain. If `created_at` is more than a few
+  seconds old, the drain is not running. Check that the database service's pod is up, then
+  `board_db_job_failures_total`, then the log line `Board job failed` with the job `sync queue drain`.
+- **A row with `failed_attempts` above 0.** Its sync by the drain fails. It is retried with a growing
+  delay, 5 minutes at most; `retry_at` is the earliest next attempt. The reason is in the database log: a
+  warning that begins with `board: queued eagle` and names the eagle.
 
-`queue_reason` says why it was queued: `large_statement` (one statement affected more than 200 eagles,
-however many rows it changed), `eagle_locked` (another transaction was syncing the eagle at that moment),
-`sync_failed` (its sync inside the writer's transaction failed; the database log holds a warning that begins
-with `board: sync of`).
+`queue_reason` says why the eagle was queued:
+
+| `queue_reason` | Why |
+|---|---|
+| `large_statement` | One statement affected more than 200 eagles, however many rows it changed. |
+| `eagle_locked` | Another transaction was syncing the eagle at that moment. |
+| `sync_failed` | Its sync inside the writer's transaction failed. The database log has a warning that begins with `board: sync of`. |
 
 ### Step 4. Is the flat row right?
 
@@ -182,8 +195,11 @@ SELECT sequence, kind, operation, keys, impact, changed_fields, source_table, ch
   FROM board.change_log WHERE eagle_id = '<the eagle id>' ORDER BY sequence DESC LIMIT 20;
 ```
 
-Rows are kept for three hours, or what `HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS` says. Because the cleanup runs hourly, a row can live up to an hour longer. `changed_fields` lists the flat-row columns that changed; `impact` says who must
-hear of it (1 board queries, 2 the entity stream, 4 filter options, added together).
+Rows are kept for three hours, or what `HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS` says. The cleanup runs
+hourly, so a row can live up to an hour longer.
+
+`changed_fields` lists the flat-row columns that changed. `impact` says who must hear of it: 1 board
+queries, 2 the entity stream, 4 filter options, added together.
 
 - **No row for the change:** nothing was logged. Either the change touched nothing the Board uses, or the sync
   found the flat row already equal. Go back to step 4.
@@ -234,39 +250,137 @@ right, not a fix.
 
 Each of these writes to the primary. **To fill in the actual repo:** who may run them, and how.
 
-| Action | What it does | Cost |
-|---|---|---|
-| Restart the database service. | It brings the migrations to the state `sql/migrations.json` asks for and takes up the queue again. **When a trigger is missing** it also creates the missing source indexes and triggers and computes every flat row again, in one transaction, with a change-log row for each row it corrects, so open boards follow (`docs/03-board-db.md` 4.6). It does the same when a row of `board.rebuild_request` that blocks source writes is open. Otherwise it rebuilds nothing. It restores only while every migration is configured `up`. | The queue waits while it is down. A restore holds source writes for a full pass over the eagles; the pod does not listen until it ends. |
-| `CALL board.rebuild();` | Recomputes every flat row, 500 eagles to a transaction: restores a missing row, removes a leftover one, corrects a wrong one. It cannot run inside a transaction. | About one full pass over the data. The source tables are not locked. A write to an eagle does not wait either: while the 500 that include it are recomputed, its own sync goes to the queue (`eagle_locked`). |
-| `SELECT board.sync_queued_eagles(500);` | Syncs up to 500 due queue rows by hand, as the queue drain does, and shows the error if the call fails. It can run beside the service. | One run of the drain. |
-| `SELECT board.create_missing_source_triggers();` | Creates only the triggers that are missing and returns their number. The restart does this and the rebuild together; by hand it leaves the flat rows as they are, so a rebuild must follow. | A short lock on each table that gets a trigger; it waits behind a running write. |
-| `INSERT INTO board.rebuild_request (blocks_source_writes) VALUES (false);` | The running service computes every flat row again in the background, 500 eagles each step, and closes the request (`finished_at`). The same work as `CALL board.rebuild()`, but it continues after a restart. | As `board.rebuild`. |
+| Action | Use it when |
+|---|---|
+| Restart the database service (5.1) | Triggers are missing, or a rebuild that blocks source writes was requested. |
+| Rebuild every flat row (5.2) | Flat rows are wrong and the triggers are there. |
+| Drain the queue by hand (5.3) | The drain fails and you want to see the error. |
+| Create the missing triggers by hand (5.4) | Triggers are missing and a release cannot be deployed now. |
+
+### 5.1 Restart the database service
+
+Every start brings the migrations to the state `sql/migrations.json` asks for and takes up the queue again.
+
+A start does not look for missing triggers. **After the source tables were replaced, deploy
+a release that raises `timesApplied` of the migrations `board_source_indexes` and `board_source_triggers` in `sql/migrations.json`**, each by one:
+
+```json
+{ "name": "1796256000003_board_source_indexes", "state": "up", "timesApplied": 2 },
+{ "name": "1796256000010_board_source_triggers", "state": "up", "timesApplied": 2 }
+```
+
+The start of that release reverts the two migrations and applies them again, which drops and creates the
+Board's source indexes and triggers and asks for a rebuild. In the same transaction it then computes every
+flat row again. It writes a change-log row for each row it corrects, so open boards follow
+(`docs/03-board-db.md` 4.6).
+
+- A start with the same numbers as the database rebuilds nothing.
+- A start also computes every row again when a row of `board.rebuild_request` that blocks source writes is
+  open.
+- It does so only while every migration is configured `up`.
+
+**Cost:** the queue waits while the service is down. The rebuild holds source writes for a full pass over
+the eagles, and the pod does not listen until it ends.
+
+### 5.2 Rebuild every flat row
+
+A rebuild restores a missing row, removes a leftover one and corrects a wrong one. There are two ways, and
+they do the same work:
+
+- `CALL board.rebuild();` runs in your session, 500 eagles to a transaction. It cannot run inside a
+  transaction.
+- `INSERT INTO board.rebuild_request (blocks_source_writes) VALUES (false);` asks the running service to
+  do it in the background, 500 eagles each step. The service closes the request when it ends
+  (`finished_at`), and continues it after a restart.
+
+Every rebuild logs a change for each row it corrects, and one row that tells every client to check its
+watched eagles. Open boards follow without a restart of the API service.
+
+**Cost:** about one full pass over the data. The source tables are not locked. A write to an eagle does not
+wait either: while the 500 that include it are recomputed, its own sync goes to the queue (`eagle_locked`).
 
 Nothing counts the flat rows a rebuild would correct. The two row counts of section 4, step 2 show only a
 missing or a leftover row, not a row that exists and is wrong.
 
-After lost triggers are back, the changes made while they were missing are still not in the flat table. A
-rebuild is needed as well, and the restart does both. Every rebuild logs a change for each row it corrects
-and one row that tells every client to check its watched eagles, so open boards follow without a restart of
-the API service.
+### 5.3 Drain the queue by hand
 
-**Reverting the trigger migration is not the way to put triggers back.** The restart does it without a
-change to `sql/migrations.json`.
+`SELECT board.sync_queued_eagles(500);` syncs up to 500 due queue rows, as the queue drain does, and shows
+the error if the call fails. It can run beside the service.
 
-There is no documented way to recompute one single eagle by hand. The only repair is the full rebuild. See
-`docs/TO-ANSWER.md`.
+**Cost:** one run of the drain.
+
+### 5.4 Create the missing triggers by hand
+
+`SELECT board.create_missing_source_triggers();` creates only the triggers that are missing and returns
+their number.
+
+It leaves the flat rows as they are. The changes made while the triggers were missing are still not in the
+flat table, so a rebuild (5.2) must follow. The release of 5.1 does both together, and is the normal way:
+this by-hand way leaves `timesApplied` in the database as it was.
+
+**Cost:** a short lock on each table that gets a trigger. It waits behind a running write.
+
+### 5.5 What is not a repair
+
+- **A restart alone does not put triggers back.** Only a raised `timesApplied` does (5.1).
+- **Setting the trigger migration to `down` and then to `up` is not the way either.** It needs two
+  deployments, and the Board follows nothing between them.
+- **There is no documented way to recompute one single eagle by hand.** The only repair is the full
+  rebuild. See `docs/TO-ANSWER.md`.
 
 ## 6. Events to expect
 
-| Event | What you see | What to do |
-|---|---|---|
-| The source tables are replaced, about monthly. | Boards stop changing. Within a minute `board_db_missing_source_triggers` is above 0 and the database service logs an error; it stays ready. | Restart the database service, with the new release if the structure changed. It should be a step of the replacement itself. |
-| The database service starts after a replacement. | The pod does not listen while it restores; source writes wait. Then the log has `Board is restored on the source tables`, and the open boards that show a corrected row fetch again. | Allow for it in the pod's start-up time. If the start fails with `Board restore on the source tables failed`, the error says why: a table held by another transaction for longer than the lock timeout, a release that does not match the new tables, or a database user that may not create triggers there. |
-| The first install in a reality. | The whole install is one transaction. Source writes wait from the first migration that locks a source table (the source indexes, or else the triggers) until the build and the indexes commit. The pod does not listen until then. | Allow for it in the pod's start-up time. `docs/decisions/002-...` |
-| The database service restarts. | The queue is not drained for some seconds. Changes that sync inside the writer's transaction are not affected. | Nothing. |
-| An API pod cannot read the replica for more than 10 seconds. | The pod is not ready and closes its sockets with code 1013, again every second while it lasts. Clients reconnect; with another healthy pod they get fresh results there. If no pod can read the replica, clients reconnect and are closed in a loop until it is back. | Find why polling fails: the log line `Database change polling failed` carries the error. The `graphql-ws` client (version 6 in this repository) treats 1013 as worth a retry, but by default gives up after 5 failed connection attempts in a row; the stand-in client in `packages/client` retries without end. **To fill in the actual repo:** how the real client retries after code 1013. If it keeps the default, an outage of every pod ends with clients that stay disconnected. |
-| An API service pod restarts. | Its clients lose their connection. A client that connects and subscribes again gets a fresh result. | Nothing on the service. **To fill in the actual repo:** whether the real client reconnects by itself. |
-| The replica falls behind. | Every board is late by the same amount. `/readiness` stays 200. | Section 4, step 6. |
+### 6.1 The source tables are replaced
+
+- **You see:** boards stop changing. Within a minute `board_db_missing_source_triggers` is above 0 and the
+  database service logs an error. It stays ready.
+- **Do:** deploy the release of 5.1, which also holds the Board's changes if the structure changed. It
+  should be a step of the replacement itself.
+
+### 6.2 The release after a replacement starts
+
+- **You see:** the pod does not listen while it restores, and source writes wait. Then the log has
+  `Board is restored on the source tables`, and the open boards that show a corrected row fetch again.
+- **Do:** allow for it in the pod's start-up time.
+- **If the start fails** with `Board restore on the source tables failed`, the error says why. The three
+  causes: a table held by another transaction for longer than the lock timeout, a release that does not
+  match the new tables, or a database user that may not create triggers there.
+
+### 6.3 The first install in a reality
+
+- **You see:** the whole install is one transaction. Source writes wait from the first migration that
+  locks a source table (the source indexes, or else the triggers) until the build and the indexes commit.
+  The pod does not listen until then.
+- **Do:** allow for it in the pod's start-up time. `docs/decisions/002-...`
+
+### 6.4 The database service restarts
+
+- **You see:** the queue is not drained for some seconds. Changes that sync inside the writer's transaction
+  are not affected.
+- **Do:** nothing.
+
+### 6.5 An API pod cannot read the replica for more than 10 seconds
+
+- **You see:** the pod is not ready and closes its sockets with code 1013, again every second while it
+  lasts. Clients reconnect; with another healthy pod they get fresh results there. If no pod can read the
+  replica, clients reconnect and are closed in a loop until it is back.
+- **Do:** find why polling fails. The log line `Database change polling failed` carries the error.
+- **The client:** the `graphql-ws` client (version 6 in this repository) treats 1013 as worth a retry, but
+  by default gives up after 5 failed connection attempts in a row. The stand-in client in `packages/client`
+  retries without end. **To fill in the actual repo:** how the real client retries after code 1013. If it
+  keeps the default, an outage of every pod ends with clients that stay disconnected.
+
+### 6.6 An API service pod restarts
+
+- **You see:** its clients lose their connection. A client that connects and subscribes again gets a fresh
+  result.
+- **Do:** nothing on the service. **To fill in the actual repo:** whether the real client reconnects by
+  itself.
+
+### 6.7 The replica falls behind
+
+- **You see:** every board is late by the same amount. `/readiness` stays 200.
+- **Do:** section 4, step 6.
 
 ## 7. To fill in the actual repo
 

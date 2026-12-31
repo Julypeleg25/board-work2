@@ -71,6 +71,18 @@ describe('SourceTablesReport', () => {
     ]);
   });
 
+  it('reports a trigger that is on its table but does not fire always', async () => {
+    await pool.raw('ALTER TABLE herd.fox DISABLE TRIGGER board_after_update');
+
+    sourceTablesReport.onApplicationBootstrap();
+
+    await vi.waitFor(async () =>
+      expect(await fetchMetric('board_db_missing_source_triggers')).toEqual([
+        { value: 1, labels: { reality: 'opr' } },
+      ]),
+    );
+  });
+
   it('counts a failed run when the board is not installed', async () => {
     await pool.raw('DROP FUNCTION board.missing_source_triggers() CASCADE');
 

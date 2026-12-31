@@ -4,9 +4,13 @@ import type { MigrationConfig, MigrationState } from '../src/migrations-config.t
 import { setMigrationStates } from '../src/set-migration-states';
 import { TEST_DATABASE_URL, TEST_MIGRATIONS_LOCATION } from './fixtures/test-migrations';
 
-const configWith = (first: MigrationState, second: MigrationState): MigrationConfig[] => [
-  { name: '1_first', state: first },
-  { name: '2_second', state: second },
+const configWith = (
+  first: MigrationState,
+  second: MigrationState,
+  secondTimesApplied = 1,
+): MigrationConfig[] => [
+  { name: '1_first', state: first, timesApplied: 1 },
+  { name: '2_second', state: second, timesApplied: secondTimesApplied },
 ];
 
 let database: Knex;
@@ -81,6 +85,46 @@ describe('setMigrationStates', () => {
     await migrate(configWith('up', 'up'));
 
     expect(await fetchAppliedMigrations()).toEqual(['1_first', '2_second']);
+  });
+
+  it('reverts an applied migration and applies it again when its times applied is raised', async () => {
+    await migrate(configWith('up', 'up'));
+    await database.raw('INSERT INTO sql_migrations_test.second VALUES (NULL)');
+
+    expect(await migrate(configWith('up', 'up', 2))).toEqual({
+      revertedMigrations: ['2_second'],
+      appliedMigrations: ['2_second'],
+    });
+
+    expect(await fetchValue('SELECT count(*)::int AS value FROM sql_migrations_test.second')).toBe(0);
+    expect(await fetchAppliedMigrations()).toEqual(['1_first', '2_second']);
+  });
+
+  it('applies nothing when it runs again with the same times applied', async () => {
+    await migrate(configWith('up', 'up', 2));
+    await migrate(configWith('up', 'up', 2));
+
+    expect(await migrate(configWith('up', 'up', 2))).toEqual({
+      revertedMigrations: [],
+      appliedMigrations: [],
+    });
+  });
+
+  it('applies a migration once to a database that never had it, whatever its times applied', async () => {
+    expect(await migrate(configWith('up', 'up', 3))).toEqual({
+      revertedMigrations: [],
+      appliedMigrations: ['1_first', '2_second'],
+    });
+    expect(await migrate(configWith('up', 'up', 3))).toEqual({
+      revertedMigrations: [],
+      appliedMigrations: [],
+    });
+  });
+
+  it('changes nothing when the times applied in the configuration is lower than in the database', async () => {
+    await migrate(configWith('up', 'up', 2));
+
+    expect(await migrate(configWith('up', 'up'))).toEqual({ revertedMigrations: [], appliedMigrations: [] });
   });
 
   it('changes nothing when one migration fails, and names the migration, its file and the database error', async () => {

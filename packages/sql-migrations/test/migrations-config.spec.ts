@@ -8,13 +8,25 @@ const MIGRATION_NAMES = ['1_first', '2_second'];
 const parse = (config: unknown) => parseMigrationsConfig(JSON.stringify(config), MIGRATION_NAMES);
 
 describe('parseMigrationsConfig', () => {
-  it('returns the state of every migration in order', () => {
-    const config = [
-      { name: '1_first', state: 'up' },
-      { name: '2_second', state: 'down' },
-    ];
+  it('returns the state of every migration in order, applied once unless the configuration says more', () => {
+    expect(
+      parse([
+        { name: '1_first', state: 'up', timesApplied: 2 },
+        { name: '2_second', state: 'down' },
+      ]),
+    ).toEqual([
+      { name: '1_first', state: 'up', timesApplied: 2 },
+      { name: '2_second', state: 'down', timesApplied: 1 },
+    ]);
+  });
 
-    expect(parse(config)).toEqual(config);
+  it('fails when a times applied is not a whole number above zero', () => {
+    expect(() =>
+      parse([
+        { name: '1_first', state: 'up', timesApplied: 0 },
+        { name: '2_second', state: 'up' },
+      ]),
+    ).toThrow(/Invalid migrations configuration:\n- 0.timesApplied/);
   });
 
   it.each([
@@ -59,8 +71,8 @@ describe('parseMigrationsConfig', () => {
 describe('loadMigrationsConfig', () => {
   it('reads the configuration file and the migration folders of the location', () => {
     expect(loadMigrationsConfig(TEST_MIGRATIONS_LOCATION)).toEqual([
-      { name: '1_first', state: 'up' },
-      { name: '2_second', state: 'up' },
+      { name: '1_first', state: 'up', timesApplied: 1 },
+      { name: '2_second', state: 'up', timesApplied: 1 },
     ]);
   });
 

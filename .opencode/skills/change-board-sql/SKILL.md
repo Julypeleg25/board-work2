@@ -31,8 +31,9 @@ Read first: `docs/12-changing-the-board-sql.md`. Background: `docs/02-board-data
   are not written as a skill, and the owner decides them.
 - **The change is a new column of `board.eagle_row`.** Use the skill `add-flat-row-column`.
 - **The change is meant to put triggers or indexes back after the source tables were replaced.** **STOP.**
-  No SQL change is needed for that: a start of the database service does it
-  (`docs/03-board-db.md` 4.6). Say so and ask what is really wanted.
+  No SQL change is needed for that. The change is in `packages/board-db/sql/migrations.json`: raise
+  `timesApplied` of `board_source_indexes` and `board_source_triggers` by one
+  (`docs/12-changing-the-board-sql.md` 6.1). Say so and ask whether that is what is wanted.
 
 ## Step 1. Find the migration
 
@@ -109,12 +110,16 @@ Change the statement where it is. Then:
 The triggers are not written one by one. They are created from the rows of
 `board.expected_source_triggers()` in `board_source_triggers`: three triggers for each row (after insert,
 after update, after delete), all `ENABLE ALWAYS`. `board.create_missing_source_triggers()` creates the
-ones that are not there, in the migration and again at a start of the service after the source tables were
-replaced. The `down.sql` reads the same list.
+ones that are not there; only the migration calls it. The `down.sql` reads the same list. The `up.sql`
+ends by adding a row to `board.rebuild_request`, so that the start which applies it also computes every
+flat row again.
 
 - **Add:** one row: schema, table, name prefix, function name, argument. A second set on the same table
   needs another name prefix.
 - **Remove:** delete the row.
+- **If a database outside the tests has applied the migration** (Step 0 stops you today if one has): the
+  changed list takes effect only when `timesApplied` of `board_source_triggers` is raised in
+  `sql/migrations.json` (`docs/12-changing-the-board-sql.md` 6.1).
 - **A new table the flat row is computed from** also goes into the lock list of
   `board.rebuild_blocking_source_writes` (`board_maintenance`).
 - **Then change the count.** Nineteen rows make 57 triggers today. The number is written in:

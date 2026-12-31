@@ -128,8 +128,8 @@ it. See [decision 003](decisions/003-character-type-is-required-and-unused-in-sq
 
 At start, for every reality, in this order:
 
-1. **Migrate.** Bring the board schema to the state `sql/migrations.json` describes, and put the Board back
-   on the source tables if they were replaced. A failure ends the process.
+1. **Migrate.** Bring the board schema to the state `sql/migrations.json` describes, and compute the Board again when a migration
+   asked for it. A failure ends the process.
 2. **Run the jobs.** The queue drain every second, the change-log cleanup every hour, and a rebuild of the
    flat rows in the background when one is requested.
 
@@ -164,9 +164,9 @@ Details: `03-board-db.md`.
   and then removed, because it adds a write to every statement on a parent table and such writers have not
   been shown to exist in production.
 - **Replacing the source tables removes the Board's triggers.** About once a month the source tables are
-  dropped and replaced. From then on no change reaches the flat table, until the database service is started
-  again: at its start it puts the triggers and indexes back and computes every flat row again
-  (`03-board-db.md` 4.6). While the service runs it reports missing triggers every minute and repairs
+  dropped and replaced. From then on no change reaches the flat table, until a release raises
+  `timesApplied` of two migrations in `sql/migrations.json`: its start applies them again, which puts the
+  triggers and indexes back, and computes every flat row again (`03-board-db.md` 4.6). While the service runs it reports missing triggers every minute and repairs
   nothing.
 - **The first install stops source writes.** The initial build locks the source tables against writes until
   it commits. See [decision 002](decisions/002-initial-build-is-a-migration-that-locks-source-writes.md).

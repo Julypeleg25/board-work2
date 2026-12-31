@@ -7,9 +7,6 @@ database, every operation there is, what checks each one, and what to do when on
 The design behind it is in `docs/03-board-db.md` section 4. What the SQL does is in
 `docs/02-board-database.md`.
 
-Everything marked **tried** was run on a disposable test database on 2026-12-30 or 2026-12-31. Everything
-marked **not tried** was not.
-
 ## 1. The whole way in one picture
 
 ```
@@ -26,7 +23,11 @@ marked **not tried** was not.
 2. **`sql/migrations.json` says which state each folder must be in:** `up` (applied) or `down` (not applied).
 3. **At its start the service makes each reality match the file.** It reverts what is applied and must be
    `down`, and applies what is missing and must be `up`. All of it is one transaction for each reality.
-4. **The database remembers what is applied** in the table `public.board_db_migrations`, by folder name.
+4. **The database remembers what is applied** in the table `public.board_db_migrations`, by folder name,
+   and how many times.
+5. **A migration is applied again only when the file asks for it:** a line may carry `timesApplied`, and a
+   number higher than the one the database remembers makes the start revert that migration and apply it
+   again (section 6).
 
 There is no other way in. The service has no command, no endpoint and no switch that applies a migration.
 
@@ -61,14 +62,13 @@ two cases:
 
 | Has a database outside the tests applied the migration? | How its SQL is changed |
 |---|---|
-| **No.** This is the state on 2026-12-31: no database has. | Change the files of the migration (section 4). |
+| **No.** This is the state today: no database has. | Change the files of the migration (section 4). |
 | **Yes** | The applied migration is not changed again. The change is a new migration (section 5). |
 
-Ask the owner which case you are in if you do not know. The repository cannot tell you.
+The repository cannot tell you which case you are in: it depends on whether any environment has run the
+service. Find out before you change a file.
 
 ## 4. Change SQL that no database has applied yet
-
-**Tried**, many times.
 
 1. **Find the migration.** Each object is created in exactly one:
 
@@ -104,33 +104,30 @@ applied the migrations.
 3. Change the number of migrations in the two tests that count them (section 11).
 4. Deploy the service. Each reality applies the new migration at its start.
 
-**Tried:** the service applying a migration that is missing from a database, and a start with a file that
-does not list every folder (it fails, section 12). **Not tried:** a fifteenth migration itself; none was ever
-added.
-
 **What a new migration must hold when it changes something that is applied:**
 
 - **A changed function:** the whole `CREATE OR REPLACE FUNCTION` again. Its `down.sql` holds the whole old
   function. The function then exists in two migrations, and the last one is in force. The metadata check
   already reads it that way.
-- **A new column of the flat row:** `ALTER TABLE board.eagle_row ADD COLUMN ...`, the whole of
-  `board.changed_fields`, `board.write_eagle_rows` and the trigger function again, and one line that gives the
-  rows that exist their value: `INSERT INTO board.rebuild_request (blocks_source_writes) VALUES (...)`.
-  With `true` the service computes every row right after the migrations of that start, in a second
-  transaction with source writes waiting, so every row gets the value at one moment. Between the two
-  commits, which is the time of the rebuild, boards read rows without the value. With `false` the rebuild job does
-  it in the background, 500 eagles a step: no write waits, and rows are without the value until it ends
-  (`docs/03-board-db.md` 4.6 and section 5). The `down.sql` deletes nothing from the request table.
+- **A new column of the flat row:** `ALTER TABLE board.eagle_row ADD COLUMN ...`, then the whole of
+  `board.changed_fields`, `board.write_eagle_rows` and the trigger function again, and one line that gives
+  the existing rows their value: `INSERT INTO board.rebuild_request (blocks_source_writes) VALUES (...)`.
+  The `down.sql` deletes nothing from the request table. The value decides how the rows are computed
+  (`docs/03-board-db.md` 4.6 and section 5):
+  - **`true`:** the service computes every row right after the migrations of that start, in a second
+    transaction, with source writes waiting. Every row gets the value at one moment. Between the two
+    commits, which is the time of the rebuild, boards read rows without the value.
+  - **`false`:** the rebuild job does it in the background, 500 eagles a step. No write waits, and rows
+    are without the value until it ends.
 - **A change that reads a new source column or table:** the first line of the `up.sql` reads it, for
   example `SELECT new_column FROM herd.fox LIMIT 0;`. A release that is deployed before the source tables
   have the column then fails at the migration and changes nothing, instead of creating functions that fail
-  later inside a writer's statement. This line was not tried.
+  later inside a writer's statement.
 
-These steps are **not written as a skill and were never done**. Both skills stop at this case.
+These steps are **not written as a skill**. Both skills stop at this case, and no migration of this kind
+exists yet.
 
 ## 6. Revert a migration, and apply it again
-
-**Tried.**
 
 1. Change its line in `sql/migrations.json` to `"state": "down"`.
 2. Deploy the service. At its start each reality runs the migration's `down.sql` and deletes its row from
@@ -140,7 +137,7 @@ These steps are **not written as a skill and were never done**. Both skills stop
 Several migrations with the state `down` are reverted last one first.
 
 **The service does not know which migration depends on which.** Whether a migration from the middle of the
-list can be reverted alone depends only on its `down.sql` and on PostgreSQL. What was tried, with all the
+list can be reverted alone depends only on its `down.sql` and on PostgreSQL. With all the
 others applied:
 
 | Reverted alone | Result |
@@ -154,17 +151,51 @@ others applied:
 A failed revert rolls back everything that start did, and the service does not start (section 12).
 
 **Reverting `board_source_triggers` stops the Board from following the source.** Source writes made while
-the triggers are missing never reach the flat table. When the migration is `up` again, the same start finds
-no row to restore, because the migration created every trigger; the flat table then has to be computed
-again by a request (`INSERT INTO board.rebuild_request ...`) or by `CALL board.rebuild()`. Not tried.
+the triggers are missing never reach the flat table. That is why its `up.sql` ends by adding a row to
+`board.rebuild_request`: the start that applies it again also computes every flat row again, in the same
+transaction, once every migration is `up`.
+
+### 6.1 Apply a migration again in one deployment: `timesApplied`
+
+Setting a migration to `down` and back to `up` takes two deployments, and the Board is without that
+migration between them. To revert a migration and apply it again in one start, raise its `timesApplied`
+in `sql/migrations.json`:
+
+```json
+{ "name": "1796256000010_board_source_triggers", "state": "up", "timesApplied": 2 }
+```
+
+- A line without `timesApplied` means 1. The number only goes up.
+- A database whose own number is lower runs the migration's `down.sql`, then its `up.sql`, in the
+  transaction of the start, and remembers the new number (`times_applied` in
+  `public.board_db_migrations`).
+- A database with the same number does nothing, so a pod that restarts does not apply it again.
+- A database that never had the migration applies it once and remembers the number of the file.
+- With several raised at once, the reverts go last one first and the applies in order.
+- The `down.sql` and `up.sql` that run are the files of the release that raised the number. So this is
+  also how a changed `up.sql` of an applied migration takes effect, as long as its `down.sql` can revert
+  what the old `up.sql` created.
+
+**When the Board uses it:**
+
+| Event | Raise `timesApplied` of | What the start does |
+|---|---|---|
+| The source tables were replaced | `board_source_indexes` and `board_source_triggers` | Drops what is left of the Board's indexes and triggers on the source tables, creates them on the new tables, and computes every flat row again. |
+| A trigger is added to `board.expected_source_triggers()`, or removed from it | `board_source_triggers` | Drops the triggers of the list the database has, creates those of the new list, and computes every flat row again. |
+| A lookup is added to `board.required_source_indexes()`, or removed from it | `board_source_indexes` | Drops the indexes the Board created, and creates one for each lookup of the new list that no index serves. |
+
+Tested on the test database on 2026-12-31: a replaced source table, a start with the same number (nothing
+happens, the triggers stay missing), a start with the raised number, a second start with it (nothing
+happens), a trigger that the list no longer has, and a release that reads a column the new table does not
+have (the start fails and nothing is applied). Not tried: a changed list of indexes, and any of it on a
+database of real size.
 
 **Every `down.sql` passes when the source tables were replaced.** The triggers are dropped with
-`IF EXISTS`, and the Board's source indexes are found by their comment. Tested: all 15 trigger tables
-replaced, then every migration reverted, and no Board object was left.
+`IF EXISTS`, and the Board's source indexes are found by their comment, so no Board object is left.
 
 ## 7. Remove a migration for good
 
-**Tried.** It takes two deployments, in this order:
+It takes two deployments, in this order:
 
 1. **First deployment:** the line says `"state": "down"`. Every reality reverts the migration.
 2. **Second deployment, after every reality has started with the first:** delete the folder and its line in
@@ -181,7 +212,7 @@ A migration from the middle of the list can be removed only if its revert works 
 
 ## 8. Remove the whole Board from a database
 
-**Tried.** Set every line of `sql/migrations.json` to `"down"` and deploy. Each reality reverts all the
+Set every line of `sql/migrations.json` to `"down"` and deploy. Each reality reverts all the
 migrations, last one first, in one transaction: the triggers and indexes on the source tables go, and the
 schema `board` is dropped. The two tables `public.board_db_migrations` (now empty) and
 `public.board_db_migrations_lock` stay.
@@ -194,9 +225,9 @@ another, except by taking that reality's address away from the service (`docs/07
 
 ## 9. By hand with `psql`: the edge case
 
-**Tried.** This is not the normal way, and nothing in the service helps with it. It exists for one
-situation: the owner decides that one migration must be reverted or applied in one database now, and a
-deployment cannot do it.
+This is not the normal way, and nothing in the service helps with it. It exists for one
+situation: one migration must be reverted or applied in one database now, and a deployment cannot do
+it.
 
 Two things must change together, in one transaction: the objects (the SQL file) and the row that says the
 migration is applied.
@@ -228,8 +259,8 @@ psql "<address of the reality's primary database>" -X -v ON_ERROR_STOP=1 -1 \
   piece of work, or the hand-made state lasts only until the next restart of a pod.
 - **Never run the file without the row.** The service then believes the old state. A `down.sql` run without
   deleting the row leaves the objects gone and the service sure they exist: its next start changes nothing,
-  and nothing reports it. This was tried: the flat table had lost its ten indexes and the start reported
-  that every migration was in its state.
+  and nothing reports it. For example, the flat table loses its ten indexes and the start reports
+  that every migration is in its state.
 - **It is one database.** Each reality has its own. The deployment way changes all of them; this changes one.
 - **The service may be running.** A revert under a running service makes its jobs fail until the objects are
   back, depending on what was reverted (section 6).
@@ -250,7 +281,7 @@ could apply or revert without the file, so the file and the database could disag
 | The unit tests (`npx vitest run`) | By hand | A `sql/migrations.json` that is not valid | Anything in the SQL |
 | The service at its start (`loadMigrationsConfig`) | Every start | A `sql/migrations.json` that does not list every folder once, in order | |
 | The service at its start (`setMigrationStates`) | Every start | SQL that fails; a folder missing for an applied migration | SQL that runs and does the wrong thing |
-| The integration tests | By hand, against a disposable database | The SQL really running: all migrations apply in order, the flat table is built, the 57 triggers exist, a second start applies nothing, the jobs work | Only what the fixture's five eagles show |
+| The integration tests | By hand, against a disposable database | The SQL really running: all migrations apply in order, the flat table is built, every expected trigger exists, a second start applies nothing, the jobs work | Only what the fixture's five eagles show |
 
 **Nothing checks these. A person has to.**
 
@@ -264,16 +295,20 @@ could apply or revert without the file, so the file and the database could disag
 
 | Test | What it proves |
 |---|---|
-| `packages/board-db/test/database/migrations/board-migrations.spec.ts` | The committed `sql/migrations.json` is valid and lists 14 migrations, all `up`. |
-| `packages/board-db/test/database/migrations/board-migrations.integration.spec.ts` | On a database with only the source tables: the 14 migrations apply in order, every eagle gets a flat row, 57 triggers exist, a second run applies nothing. |
+| `packages/board-db/test/database/migrations/board-migrations.spec.ts` | The committed `sql/migrations.json` is valid and lists every migration, all `up`. |
+| `packages/board-db/test/database/migrations/board-migrations.integration.spec.ts` | On a database with only the source tables: the migrations apply in order, every eagle gets a flat row, every expected trigger exists, a second run applies nothing. |
 | `packages/board-db/test/database/migrations/board-migrations.integration.spec.ts`, the restore tests | A replaced source table gets its triggers back and the rows are computed again; a request that blocks source writes is served at the next start; a failed restore leaves the triggers missing; nothing is restored while a migration is `down`; every migration reverts after a replacement. |
 | `packages/board-db/test/database/jobs/board-jobs.integration.spec.ts` | The drain, the cleanup and the rebuild in the background work against the installed SQL. |
 | `packages/board-db/test/database/source-tables/source-tables-report.integration.spec.ts` | The report counts missing triggers and missing source indexes into its two metrics, and counts its own failure. |
 | `packages/sql-migrations/test` | The library alone, with small migrations of its own: apply, revert, one transaction, the error messages. |
 | `packages/service/test/**/*.integration.spec.ts` | The API service's queries against the installed Board. Their fixture runs the `up.sql` files of the migrations that are `up`, without the service, and sets the build chunk size itself. So does `npm run db:install` (`scripts/database.mjs`). |
 
-**The numbers that change with the SQL:** `14` in the two `board-migrations` tests when a migration is added
-or removed, and `57` in the integration test when a trigger is added or removed.
+**The numbers that change with the SQL:**
+
+- The number of migrations, in the two `board-migrations` tests, when a migration is added or removed. It
+  is 14 today.
+- The number of triggers, in the integration test, when a trigger is added or removed. It is three for
+  each row of `board.expected_source_triggers()`; `docs/02-board-database.md` 5.1 has the number.
 
 To run them:
 
@@ -301,10 +336,9 @@ change over.
 
 ## 12. When a start fails
 
-A start is two transactions for each reality: the migrations, then the restore on the source tables
-(`docs/03-board-db.md` 4.6). A failed migration changes nothing in that reality: the transaction is rolled
-back, reverts included. A failed restore rolls back only itself: the migrations of that start stay
-applied. Either way the process ends with exit code 1, and the platform starts it again. The error names
+A start is one transaction for each reality: the migrations, then the rebuild a migration asked for
+(`docs/03-board-db.md` 4.6). A failure of either changes nothing in that reality: the transaction is rolled
+back, reverts included. Either way the process ends with exit code 1, and the platform starts it again. The error names
 the reality.
 
 | Message | Cause | What to do |
@@ -313,9 +347,7 @@ the reality.
 | `Migration <name> failed (up.sql): <the database error>` | The SQL failed in that reality | Read the database error. A `lock timeout` means a table was in use for longer than `HERD_BOARD_DB_MIGRATION_LOCK_TIMEOUT_MS`: the restart tries again. |
 | `Migration <name> failed (down.sql): cannot drop ... because other objects depend on it` | A migration from the middle was reverted while a later one still uses it | Revert the later ones too (section 6). |
 | `The migration directory is corrupt, the following files are missing: <name>` | A migration that is applied in that reality has no folder | Put the folder back, revert the migration, then remove it (section 7). |
-| `Board restore on the source tables failed for reality <reality>: <the database error>` | The restore after the migrations failed: a source table held for longer than the lock timeout, a release that reads a column the tables no longer have, or a database user that may not create triggers there | Read the database error. The triggers are still missing; the next start tries again. |
-
-All five were **tried**, except the lock timeout of a migration and the database user without rights.
+| `Board restore on the source tables failed for reality <reality>: <the database error>` | The rebuild after the migrations failed: a source table held for longer than the lock timeout, or a release that reads a column the tables no longer have | Read the database error. The migrations of that start were rolled back with it; the next start tries again. |
 
 ## 13. Looking at a database
 
@@ -325,7 +357,8 @@ What is applied in a reality, asked from its primary database:
 SELECT name, migration_time FROM public.board_db_migrations ORDER BY id;
 ```
 
-Whether the triggers are there (57 today):
+Whether the triggers are there. The count must be three for each row of
+`board.expected_source_triggers()`; `SELECT * FROM board.missing_source_triggers();` lists the missing ones.
 
 ```sql
 SELECT count(*) FROM pg_trigger
@@ -337,13 +370,10 @@ More such queries are in `docs/09-operations.md`.
 
 ## 14. What is not built or not decided
 
-- **The steps for changing a migration that a database has applied** (section 5). Known in outline, never
-  done.
-- **The rights of the service's database user on replaced source tables.** The restore after a replacement
-  is built (`docs/03-board-db.md` 4.6); whether that user may create triggers and indexes on the tables
-  that come in is not known. `OPEN_PRODUCTION_QUESTIONS.md` question 54.
-- **Two pods that start at the same moment** on a first install or a revert. Read from Knex's code and not
-  tried: `docs/03-board-db.md` 4.3.
+- **The steps for changing a migration that a database has applied** (section 5). Known in outline; no such
+  migration exists yet.
+- **Two pods that start at the same moment** on a first install or a revert. They are not
+  coordinated: `docs/03-board-db.md` 4.3.
 - **A test that compares the flat table with a full rebuild after each kind of source write.** The board
-  kit had one. The kit was temporary and was removed on 2026-12-31; its test went with it and is in the git
+  kit had one. The kit was temporary and was removed; its test went with it and is in the git
   history (`migrations-opencode/board-kit-test`, before the removal).

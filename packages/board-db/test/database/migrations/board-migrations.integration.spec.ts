@@ -12,10 +12,19 @@ const FINISH_BUILD = '1796256000013_board_finish_build';
 const INITIAL_BUILD = '1796256000012_board_initial_build';
 const TABLES = '1796256000001_board_tables';
 const ENTITY_TRIGGER_FUNCTIONS = '1796256000007_board_entity_trigger_functions';
+const SOURCE_INDEXES = '1796256000003_board_source_indexes';
 const SOURCE_TRIGGERS = '1796256000010_board_source_triggers';
 
-const configWith = (states: Record<string, MigrationState> = {}): MigrationConfig[] =>
-  MIGRATIONS.map((name) => ({ name, state: states[name] ?? 'up' }));
+const configWith = (states: Record<string, MigrationState> = {}, timesApplied = 1): MigrationConfig[] =>
+  MIGRATIONS.map((name) => ({
+    name,
+    state: states[name] ?? 'up',
+    timesApplied: name === SOURCE_INDEXES || name === SOURCE_TRIGGERS ? timesApplied : 1,
+  }));
+
+// What a release does after the source tables were replaced: it raises the times applied of the two migrations
+// that put the board's indexes and triggers on the source tables.
+const configAfterReplacement = (): MigrationConfig[] => configWith({}, 2);
 
 let pool: Knex;
 
@@ -136,7 +145,7 @@ describe('BoardMigrations', () => {
     expect(await countBoardRows()).toBe(5);
   });
 
-  it('does nothing more at a start when every trigger is in place and no rebuild is requested', async () => {
+  it('does nothing more at a start when no rebuild is requested', async () => {
     await migrate();
     const fetchAgainRows = await countFetchAgainRows();
 
@@ -145,13 +154,22 @@ describe('BoardMigrations', () => {
     expect(await countFetchAgainRows()).toBe(fetchAgainRows);
   });
 
-  it('puts the triggers back on a replaced source table and computes the flat rows again', async () => {
+  it('leaves a replaced source table without its triggers at a start with the same configuration', async () => {
+    await migrate();
+    await replaceFoxTable();
+
+    await migrate();
+
+    expect(await countBoardTriggers()).toBe(54);
+  });
+
+  it('puts the triggers back on a replaced source table and computes the flat rows again when the times applied is raised', async () => {
     await migrate();
     const fetchAgainRows = await countFetchAgainRows();
     await replaceFoxTable();
     expect(await countBoardTriggers()).toBe(54);
 
-    await migrate();
+    await migrate(configAfterReplacement());
 
     expect(await countBoardTriggers()).toBe(57);
     expect(await countBoardRows()).toBe(5);
@@ -169,6 +187,40 @@ describe('BoardMigrations', () => {
       ),
     ).toBe(true);
     expect(await fetchValue('SELECT count(*)::int AS value FROM board.missing_source_indexes()')).toBe(0);
+    expect(
+      await fetchValue('SELECT count(*)::int AS value FROM board.rebuild_request WHERE finished_at IS NULL'),
+    ).toBe(0);
+  });
+
+  it('applies nothing more at the next start with the raised times applied', async () => {
+    await migrate();
+    await migrate(configAfterReplacement());
+    const fetchAgainRows = await countFetchAgainRows();
+
+    await migrate(configAfterReplacement());
+
+    expect(await countFetchAgainRows()).toBe(fetchAgainRows);
+  });
+
+  it('drops a trigger that the list no longer has when the trigger migration is applied again', async () => {
+    await migrate();
+    // The database as an older release left it: its list had one more row, with its three triggers.
+    await pool.raw(
+      `CREATE OR REPLACE FUNCTION board.expected_source_triggers()
+       RETURNS TABLE (source_schema text, source_table text, name_prefix text, function_name text, argument text)
+       LANGUAGE sql IMMUTABLE AS $$
+         VALUES ('herd', 'fox', 'board_removed', 'on_fox_change', NULL)
+       $$;
+       SELECT board.create_missing_source_triggers()`,
+    );
+    expect(await countBoardTriggers()).toBe(60);
+
+    await migrate(configAfterReplacement());
+
+    expect(await countBoardTriggers()).toBe(57);
+    expect(
+      await fetchValue(`SELECT count(*)::int AS value FROM pg_trigger WHERE tgname LIKE 'board_removed%'`),
+    ).toBe(0);
   });
 
   it('serves a request for a rebuild that blocks source writes at the next start', async () => {
@@ -186,22 +238,36 @@ describe('BoardMigrations', () => {
     ).toBe(0);
   });
 
-  it('fails with the reality when the restore fails, and leaves the triggers missing', async () => {
+  it('fails with the reality when the restore fails, and applies none of the migrations of that start', async () => {
     await migrate();
     await replaceFoxTable();
     await pool.raw('ALTER TABLE herd.fox RENAME COLUMN name TO title');
 
-    await expect(migrate()).rejects.toThrow(/Board restore on the source tables failed for reality opr: /);
+    await expect(migrate(configAfterReplacement())).rejects.toThrow(
+      /Board restore on the source tables failed for reality opr: /,
+    );
     expect(await countBoardTriggers()).toBe(54);
+    expect(
+      await fetchValue('SELECT count(*)::int AS value FROM board.rebuild_request WHERE finished_at IS NULL'),
+    ).toBe(0);
   });
 
-  it('does not restore while a migration is down', async () => {
+  it('does not restore while a migration is down, and restores at the start that has every migration up', async () => {
     await migrate();
     await replaceFoxTable();
 
-    await migrate(configWith({ [FINISH_BUILD]: 'down' }));
+    await migrate(configWith({ [FINISH_BUILD]: 'down' }, 2));
 
-    expect(await countBoardTriggers()).toBe(54);
+    expect(await countBoardTriggers()).toBe(57);
+    expect(
+      await fetchValue('SELECT count(*)::int AS value FROM board.rebuild_request WHERE finished_at IS NULL'),
+    ).toBe(1);
+
+    await migrate(configAfterReplacement());
+
+    expect(
+      await fetchValue('SELECT count(*)::int AS value FROM board.rebuild_request WHERE finished_at IS NULL'),
+    ).toBe(0);
   });
 
   it('reverts every migration when the triggers went with a replaced source table', async () => {

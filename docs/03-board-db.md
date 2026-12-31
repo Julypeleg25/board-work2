@@ -41,7 +41,7 @@ flowchart TD
   DBM -->|1. onModuleInit, one reality after another| MIG[BoardMigrations]
   MIG -->|one transaction, Knex| DB[(primary database of a reality)]
   DBM -->|2. onApplicationBootstrap| JOBS[BoardJobs, for each reality]
-  MIG -->|then, when triggers are missing or a rebuild is requested| RESTORE[restore on the source tables]
+  MIG -->|same transaction, when a rebuild that blocks source writes is requested| RESTORE[restore on the source tables]
   RESTORE --> DB
   JOBS --> DRAIN[queue drain, every second]
   JOBS --> CLEAN[change-log cleanup, every hour]
@@ -57,8 +57,7 @@ flowchart TD
   MET --> HTTP
 ```
 
-The service does two things for each reality, in this order: **migrate** (and restore the Board on replaced
-source tables, 4.6), then **run the jobs**. Its only HTTP
+The service does two things for each reality, in this order: **migrate** (and compute the Board again when a migration asked for it, 4.6), then **run the jobs**. Its only HTTP
 paths are `/liveness`, `/readiness` and `/metrics`.
 
 **The service checks one thing while it runs:** every minute it counts the triggers and the source indexes
@@ -77,8 +76,8 @@ The code that migrates a database is not part of the service: it is the package 
 ### 3.1 The order
 
 1. **Read the configuration** (`loadBoardDbConfig`) and create one pool for each reality that has an address.
-2. **Migrate** (`BoardMigrations.onModuleInit`): every reality, one after another. After the migrations of
-   a reality, restore the Board on its source tables if it needs it (4.6).
+2. **Migrate** (`BoardMigrations.onModuleInit`): every reality, one after another. In the same transaction as
+   the migrations of a reality, compute the Board again if a migration asked for it (4.6).
 3. **Start the jobs and the source tables report** (`BoardJobs` and `SourceTablesReport`, each in
    `onApplicationBootstrap`). Nest calls it only after every `onModuleInit` passed, so neither runs on a
    database that was not migrated.
@@ -122,10 +121,10 @@ look at the SQL of a migration it has applied. This gives two cases:
 Every operation, with its steps, checks and tests, is in `docs/12-changing-the-board-sql.md`. The exact
 steps of the first case are the skills `change-board-sql` and `add-flat-row-column` (`.opencode/skills`).
 
-**To fill in the actual repo:** the steps of the second case. They are not written and were never done. What
+**To fill in the actual repo:** the steps of the second case. They are not written as steps yet. What
 is known: a new migration that changes a function holds the whole function again, and its `down.sql` holds
-the whole old one; a new column of the flat row also needs a row in `board.rebuild_request`, which gives the rows
-that exist their value at the next start or in the background (4.6 and section 5).
+the whole old one; a new column of the flat row also needs a row in `board.rebuild_request`, which gives the
+existing rows their value at the next start or in the background (4.6 and section 5).
 
 ### 4.2 The file that says which state each migration must have
 
@@ -143,22 +142,33 @@ that exist their value at the next start or in the background (4.6 and section 5
   fails the start (`loadMigrationsConfig` of `@herd/sql-migrations`).
 - A new migration is a new folder and a new line with the state `up`.
 - A migration is reverted by changing its state to `down` and deploying the service.
+- A migration is applied again by raising its `timesApplied` and deploying the service:
+
+  ```json
+  { "name": "1796256000010_board_source_triggers", "state": "up", "timesApplied": 2 }
+  ```
+
+  A line without `timesApplied` means 1. Each database remembers the number it last applied for each
+  migration. A start that finds a higher number in the file reverts that migration and applies it again; a
+  start with the same number does nothing. A database that never had the migration applies it once and
+  remembers the number of the file. The Board uses this after the source tables were replaced (4.6).
 
 ### 4.3 What a start does
 
 For each reality, in **one transaction** (`BoardMigrations` calls `setMigrationStates` of
 `@herd/sql-migrations`):
 
-1. Read which migrations are applied.
-2. Revert the applied migrations whose state is `down`, the last one first.
-3. Apply the missing migrations whose state is `up`, in order.
+1. Read which migrations are applied, and how many times each.
+2. Revert the applied migrations whose state is `down`, and those whose `timesApplied` in the file is
+   higher than in the database, the last one first.
+3. Apply the migrations whose state is `up` and that are missing or were just reverted, in order.
 
 A migration that is already in its state is skipped. Any failure rolls the whole transaction back, the reverts
 included, and the service does not start.
 
 Knex runs the files through a migration source of our own (`createKnexMigratorConfig` of
 `@herd/sql-migrations`), which reads the two files of a folder. Knex records the applied migrations in `public.board_db_migrations` and its lock in
-`public.board_db_migrations_lock`. They are in `public` because the first migration is the one that creates
+`public.board_db_migrations_lock`. The package adds one column to Knex's table, `times_applied`. They are in `public` because the first migration is the one that creates
 the `board` schema.
 
 Three things to know:
@@ -169,8 +179,7 @@ Three things to know:
 - **Knex does not know which migration depends on which.** Whether reverting one from the middle of the list
   is safe depends only on what its `down.sql` does.
 - **Two instances that start at the same moment are not coordinated on a first install or on a revert.** The
-  second one fails its start and changes nothing, and its restart finds the work done. This was read from
-  Knex's code and not tested.
+  second one fails its start and changes nothing, and its restart finds the work done.
 
 ### 4.4 Looking at the state, and failures
 
@@ -182,7 +191,7 @@ still do it by hand with `psql`, as an edge case with rules of its own:
 To see what is applied in a reality, ask its primary database:
 
 ```sql
-SELECT name, migration_time FROM public.board_db_migrations ORDER BY id;
+SELECT name, times_applied, migration_time FROM public.board_db_migrations ORDER BY id;
 ```
 
 **A failed migration** is reported as `Migration <name> failed (<up.sql or down.sql>): <the database error>`,
@@ -217,71 +226,83 @@ that share one migrations state table would each see the other's migrations as m
 
 ### 4.6 Restoring the Board on the source tables
 
-**Code:** `BoardMigrations.restoreBoardOnSourceTables`; `board.restore_on_source_tables` in the migration
-`board_maintenance`.
+**Code:** `BoardMigrations.migrateAndRestoreBoard`; `board.restore_on_source_tables` in the migration
+`board_maintenance`; the two migrations `board_source_indexes` and `board_source_triggers`.
 
-The source tables are replaced about once a month: dropped, and created again from a copy. The Board's
-triggers go with the old tables, and so can the indexes it created. **The rule is: after every replacement
-the database service is started again**, with the new release if the replacement changed the structure.
+The source tables are replaced about once a month: the old tables go, and new ones take their names. The
+Board's triggers go with the old tables, and so can the indexes it created. Nothing in the service notices
+this and repairs it by itself. **The rule is: after every replacement a release raises `timesApplied` of
+two migrations in `sql/migrations.json`, and is deployed:**
 
-After the migrations of a reality, in a second transaction of its own, the service calls
-`board.restore_on_source_tables(eaglesPerBuildChunk)`. The function does nothing and returns `false` unless:
+```json
+{ "name": "1796256000003_board_source_indexes", "state": "up", "timesApplied": 2 },
+{ "name": "1796256000010_board_source_triggers", "state": "up", "timesApplied": 2 }
+```
 
-- a trigger of `board.expected_source_triggers()` is missing, or
-- a row of `board.rebuild_request` is open with `blocks_source_writes` true (a migration asks for it this
-  way: `12-changing-the-board-sql.md` section 5).
+Each replacement raises both numbers by one. The same release holds the migrations that change the Board's
+SQL, when the replacement changed columns the Board reads.
 
-Otherwise it does four things and returns `true`, and the service logs
-`Board is restored on the source tables`:
+At the start of that release, for each reality, in the one transaction of the migrations:
 
-1. Creates the source indexes that are missing (`board.create_missing_source_indexes`). A lookup that any
-   valid index already serves is left alone, whatever that index is called.
-2. Creates the triggers that are missing (`board.create_missing_source_triggers`).
-3. Runs `ANALYZE` on the 15 trigger tables and `gin_clean_pending_list` on the GIN indexes of the tables
+1. `board_source_triggers` is reverted: its `down.sql` drops the triggers of the list the database has,
+   those that still exist. `board_source_indexes` is reverted: it drops the indexes the Board created.
+2. `board_source_indexes` is applied: it creates an index for each lookup that no index serves. A lookup
+   that any valid index already serves is left alone, whatever that index is called.
+3. `board_source_triggers` is applied: it creates the triggers of the list in the release, and adds a row
+   to `board.rebuild_request` with `blocks_source_writes` true.
+4. The service calls `board.restore_on_source_tables(eaglesPerBuildChunk)`, which serves that request.
+
+**A trigger added to or removed from the list** goes the same way: the release changes
+`board.expected_source_triggers()` in `board_source_triggers/up.sql` and raises `timesApplied` of that one
+migration. The revert drops the triggers of the old list, so a removed one really goes; the apply creates
+the triggers of the new list.
+
+`board.restore_on_source_tables` does nothing and returns `false` unless a row of `board.rebuild_request`
+is open with `blocks_source_writes` true. Any migration can ask for a rebuild this way
+(`12-changing-the-board-sql.md` section 5). Otherwise it does two things and returns `true`, and the
+service logs `Board is restored on the source tables`:
+
+1. Runs `ANALYZE` on the 15 trigger tables and `gin_clean_pending_list` on the GIN indexes of the tables
    the Board looks things up in. A table that was just created and filled has no statistics, and a GIN
    index that existed while it was filled keeps its entries in a pending list that every lookup reads
    through. Autovacuum corrects both, but the rebuild's lock keeps it out until the rebuild ends.
-4. Computes every flat row again (`board.rebuild_blocking_source_writes`), the same function the initial
+2. Computes every flat row again (`board.rebuild_blocking_source_writes`), the same function the initial
    build calls: it locks the 11 source tables against writes, writes only the rows that differ, removes the
    rows of eagles that no longer exist, fails if the number of flat rows is not the number of eagles, and
    closes the open requests. Unlike the initial build it writes a change-log row for each row it corrects
    or removes, which is what refreshes the open boards, and the `entities:*` row that makes every client
    check its watched eagles.
 
-Things to know:
+**What it holds, and for how long.** The migrations and the restore are one transaction. Source writes wait
+from the first index or trigger that is dropped or created until the commit, under the lock timeout of the
+migrations (`HERD_BOARD_DB_MIGRATION_LOCK_TIMEOUT_MS`). The rebuild takes about as long as a first install
+of the same data: under a minute at 200,000 eagles, measured before the two were made one transaction.
+Step 1 is what keeps it there. Without it the same rebuild runs many times longer.
 
-- **It is one transaction.** A failure leaves nothing changed: the triggers are still missing, the start
-  fails with `Board restore on the source tables failed for reality <reality>`, and the pod's restart tries
-  again.
-- **Source writes wait** from the first index or trigger created until the commit. The lock timeout of the migrations
-  applies (`HERD_BOARD_DB_MIGRATION_LOCK_TIMEOUT_MS`).
-- **It runs only when every migration is configured `up`.** While one is `down`, parts of the Board are
-  missing on purpose.
-- **A restore after a change of structure logs every row.** When every flat row differs, the change log
-  gets one row for each eagle in one commit, and every API pod reads them all. Not measured.
-- **A start with nothing to restore writes nothing.** It costs one read of the trigger catalog.
-- **Two pods that start together take turns** on an advisory lock, and the second finds nothing to do. When
-  the first needs longer than the lock timeout, the second fails its start instead, and its restart finds
-  nothing to do. Both were seen: two ready pods at 3,000 eagles, one failed start at 200,000.
-- **A release that does not match the tables fails the start.** With a source column the Board reads
-  renamed or gone, the rebuild fails and nothing changes. The release that knows the new structure must be
-  the one that starts after the replacement.
-- **Not known:** whether the user the service connects as may create triggers and indexes on the tables
-  that come in. The replacement does not copy grants (`OPEN_PRODUCTION_QUESTIONS.md` question 54).
+**When it fails,** nothing changes: the migrations of that start are rolled back with it. After a
+replacement the triggers are still missing and the numbers in the database are the old ones, the start
+fails with `Board restore on the source tables failed for reality <reality>`, and the pod's restart tries
+again. A release that does not match the tables fails this way: when a source column the Board reads was
+renamed or removed, the rebuild fails. The release that knows the new structure must be the one that starts
+after the replacement.
 
-Tested through the built service on 2026-12-31, on a developer machine with generated data. The tables were
-replaced as the replacement's own functions do it: a new table `LIKE` the old one with its indexes, filled
-by one insert, the old one dropped.
+**When it does not run.** A start with no open request writes nothing. While any migration is configured
+`down` the restore does not run at all, because parts of the Board are then missing on purpose; an open
+request waits for the first start that has every migration `up`.
 
-- **3,000 eagles:** all 15 trigger tables replaced with changed data, the service started, 57 triggers were
-  back, and a full `CALL board.rebuild()` afterwards found no row to correct.
-- **200,000 eagles:** the restore took 54 seconds when 50,000 flat rows had to be corrected and 40 seconds
-  when none had; the first install of the same data took 64 seconds. **Without step 3 the same restore ran
-  for more than six minutes and was stopped:** after the replacement 188,428 GIN entries were in pending
-  lists and no table had statistics. With `ANALYZE` alone it was still running after five minutes.
+**When the release is forgotten.** The Board follows no change of the replaced tables, and nothing repairs
+it. The source tables report says so every minute (section 6): it counts the triggers of the list that are
+not on their table or do not fire always.
 
-The integration tests of `test/database/migrations` cover the restore on the fixture. Not measured: real
-volumes, and the API pods reading tens of thousands of change-log rows from one commit.
+**Two pods that start together** take turns, and the second finds nothing to do. When the first needs
+longer than the lock timeout, the second fails its start instead, and its restart finds nothing to do. Not
+tried again since the migrations and the restore became one transaction.
+
+**The change log after a change of structure.** When every flat row differs, the change log gets one row
+for each eagle in one commit, and every API pod reads them all.
+
+**The database user needs rights on the new tables.** The two migrations create triggers and indexes on the
+tables that come in, and the replacement does not copy grants.
 
 ## 5. The jobs
 
@@ -304,15 +325,22 @@ volumes, and the API pods reading tens of thousands of change-log rows from one 
 - **After every drain the state of the queue is read** and written to the metrics (section 6).
 - **A failed run is logged** with the job's name and the reality, counted, and tried again at the next
   interval.
-- **The rebuild job serves a request for a rebuild in the background**: a row of `board.rebuild_request`
-  with `blocks_source_writes` false. With no open request a run is one read. With one, each run computes
-  the next 500 eagles after the last one it did (`last_eagle_id` of the request), under the per-eagle locks
-  and with a change-log row for each row it corrects, and is repeated at once. After the last eagle it
-  removes the rows of eagles that no longer exist, writes the `entities:*` row that makes every client check
-  its watched eagles, and closes the request. Source writes are not held, and a stopped service continues where it was.
-  Flat rows are a mix of old and new until it ends.
+- **The rebuild job serves a request for a rebuild in the background:** a row of `board.rebuild_request`
+  with `blocks_source_writes` false. With no open request a run is one read. The steps are below.
 - **Each job and each reality runs by itself.** A slow or failing cleanup does not hold the drain, and one
   reality does not hold another.
+
+**A rebuild in the background, step by step:**
+
+1. Each run computes the next 500 eagles after the last one it did (`last_eagle_id` of the request). It
+   takes the per-eagle locks and writes a change-log row for each row it corrects. A full run is repeated
+   at once.
+2. After the last eagle it removes the rows of eagles that no longer exist.
+3. It writes the `entities:*` row that makes every client check its watched eagles, and closes the
+   request.
+
+Source writes are not held, and a service that was stopped continues where it was. Until the rebuild ends,
+the flat rows are a mix of old and new.
 
 ## 6. Health and metrics
 
@@ -387,7 +415,7 @@ An invalid value fails the start with the name of the variable.
 | `src/app` | The two modules. `DatabaseModule` creates the configuration, the pools, the migrations and the jobs, and closes the pools at shutdown. |
 | `src/config` | The variables, their checks, and the configuration made from them. |
 | `src/database` | The pool factory and its settings. |
-| `src/database/migrations` | `BoardMigrations`, which migrates each reality at start, then restores the Board on its source tables (4.6), and names the reality in a failure; and `BOARD_MIGRATIONS_LOCATION`: the SQL folders, `sql/migrations.json` and the migrations state table. |
+| `src/database/migrations` | `BoardMigrations`, which migrates each reality at start and, in the same transaction, serves a requested rebuild (4.6), and names the reality in a failure; and `BOARD_MIGRATIONS_LOCATION`: the SQL folders, `sql/migrations.json` and the migrations state table. |
 | `packages/sql-migrations` | Not in this package. The reading of the configuration file, the migration source for Knex, and the reverts and applies in one transaction (4.5). |
 | `src/database/jobs` | `BoardJobs`: the three jobs, their runs for each reality, their errors and their metrics. |
 | `src/database/source-tables` | `SourceTablesReport`: the count of missing triggers and indexes, every minute. |
@@ -401,8 +429,9 @@ An invalid value fails the start with the name of the variable.
   log. Queued eagles stay stale on the boards until it is back. Changes that sync inside the writer's
   transaction are not affected.
 - **A failure at start in one reality stops all of them.**
-- **A replacement of the source tables is repaired only by a start.** Until the service is started again
-  no change reaches the flat table. The running service reports it (section 6) and stays ready.
+- **A replacement of the source tables is repaired only by a release.** Until a release that raises the two
+  `timesApplied` numbers is deployed, no change reaches the flat table. The running service reports it
+  (section 6) and stays ready.
 - **The restore holds source writes** for a full pass over the eagles, like a first install.
 - **The drain calls the database every second for each reality,** also when the queue is empty.
 - **The drain waits for an eagle that another transaction is syncing,** for as long as that transaction is

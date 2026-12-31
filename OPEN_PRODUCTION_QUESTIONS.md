@@ -2345,10 +2345,13 @@ stay wrong without an error.
 
 **What exists since 2026-12-31 (built and tested, `docs/03-board-db.md` 4.6):**
 
-- **A start of the database service restores the Board.** When a trigger is missing it creates the missing
-  source indexes and triggers, analyzes the new tables, cleans their GIN indexes and computes every flat
-  row again, in one transaction with source writes waiting. The rule that goes with it: after every
-  replacement the database service is started again, with the new release if the structure changed.
+- **A release restores the Board (owner, 2026-12-31: "more by migrations, less in general comparisons").**
+  After every replacement a release raises `timesApplied` of the migrations `board_source_indexes` and
+  `board_source_triggers` in `sql/migrations.json`. Its start reverts the two and applies them again,
+  which creates the source indexes and triggers on the new tables; it then analyzes the new tables, cleans
+  their GIN indexes and computes every flat row again, all in one transaction with source writes waiting.
+  A restart alone repairs nothing. This replaced, on the same day, a first version in which every start
+  compared the triggers with the list and repaired what was missing.
 - **The running service reports missing triggers every minute** (a metric and an error in the log) and
   repairs nothing.
 - Reverting every migration passes when the triggers are gone.

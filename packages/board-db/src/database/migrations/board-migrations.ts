@@ -2,7 +2,7 @@ import { type MigrationConfig, setMigrationStates, type TransactionSettings } fr
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { Knex } from 'knex';
 import { BOARD_DB_CONFIG } from '../../config/config.tokens';
-import type { BoardDbConfig } from '../../config/board-db-config.types';
+import type { BoardDbConfig, Reality } from '../../config/board-db-config.types';
 import type { RealityDatabasePool } from '../database-pool.types';
 import { DATABASE_POOLS, MIGRATIONS_CONFIG } from '../database.tokens';
 import {
@@ -11,7 +11,7 @@ import {
   EAGLES_PER_BUILD_CHUNK_SETTING,
   LOCK_TIMEOUT_SETTING,
 } from './board-migrations.constants';
-import type { BoardRestoreResult } from './board-migrations.types';
+import type { BoardRestoreResult, BoardStartResult } from './board-migrations.types';
 
 @Injectable()
 export class BoardMigrations implements OnModuleInit {
@@ -30,8 +30,32 @@ export class BoardMigrations implements OnModuleInit {
     };
 
     for (const { reality, pool } of this.databasePools) {
-      const changedMigrations = await setMigrationStates(
+      const { changedMigrations, isBoardRestored } = await this.migrateAndRestoreBoard(
+        reality,
         pool,
+        transactionSettings,
+      );
+
+      this.logger.log({
+        message: 'Board migrations are in their configured states',
+        reality,
+        ...changedMigrations,
+      });
+
+      if (isBoardRestored) this.logger.log({ message: 'Board is restored on the source tables', reality });
+    }
+  }
+
+  // One transaction: when the restore fails, the migrations of this start are not applied either. Triggers that a
+  // migration just created never stay on source tables the board could not be rebuilt from.
+  private migrateAndRestoreBoard(
+    reality: Reality,
+    pool: Knex,
+    transactionSettings: TransactionSettings,
+  ): Promise<BoardStartResult> {
+    return pool.transaction(async (transaction) => {
+      const changedMigrations = await setMigrationStates(
+        transaction,
         BOARD_MIGRATIONS_LOCATION,
         this.migrationsConfig,
         transactionSettings,
@@ -41,39 +65,22 @@ export class BoardMigrations implements OnModuleInit {
         });
       });
 
-      this.logger.log({
-        message: 'Board migrations are in their configured states',
-        reality,
-        ...changedMigrations,
-      });
+      if (!this.migrationsConfig.every(({ state }) => state === 'up')) {
+        return { changedMigrations, isBoardRestored: false };
+      }
 
-      if (!this.migrationsConfig.every(({ state }) => state === 'up')) continue;
+      const result = await transaction
+        .raw<{ rows: BoardRestoreResult[] }>(BOARD_RESTORE_STATEMENT, {
+          eaglesPerBuildChunk: this.config.eaglesPerBuildChunk,
+        })
+        .catch((error: Error) => {
+          throw new Error(
+            `Board restore on the source tables failed for reality ${reality}: ${error.message}`,
+            { cause: error },
+          );
+        });
 
-      const isBoardRestored = await this.restoreBoardOnSourceTables(pool).catch((error: Error) => {
-        throw new Error(
-          `Board restore on the source tables failed for reality ${reality}: ${error.message}`,
-          {
-            cause: error,
-          },
-        );
-      });
-
-      if (isBoardRestored) this.logger.log({ message: 'Board is restored on the source tables', reality });
-    }
-  }
-
-  private restoreBoardOnSourceTables(pool: Knex): Promise<boolean> {
-    return pool.transaction(async (transaction) => {
-      await transaction.raw('SELECT set_config(:name, :value, true)', {
-        name: LOCK_TIMEOUT_SETTING,
-        value: `${this.config.migrationLockTimeoutMs}ms`,
-      });
-
-      const result = await transaction.raw<{ rows: BoardRestoreResult[] }>(BOARD_RESTORE_STATEMENT, {
-        eaglesPerBuildChunk: this.config.eaglesPerBuildChunk,
-      });
-
-      return result.rows[0].isBoardRestored;
+      return { changedMigrations, isBoardRestored: result.rows[0].isBoardRestored };
     });
   }
 }

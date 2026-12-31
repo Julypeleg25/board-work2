@@ -1,4 +1,4 @@
--- The rebuilds of the flat table, the restore after the source tables were replaced, and the change-log cleanup.
+-- The rebuilds of the flat table and the change-log cleanup.
 
 -- Recomputes every flat row from the source tables and writes the ones that differ, then removes the flat rows whose
 -- eagle no longer exists. Commits after each chunk, so it needs a top-level CALL. Source writes continue.
@@ -145,11 +145,10 @@ BEGIN
   RETURN 0;
 END $$;
 
--- Makes the board whole on the source tables as they are now, and returns whether it had anything to do. It has when
--- a source trigger is missing, which is the state after the source tables were replaced, or when a request for a
--- rebuild that blocks source writes is open. It then creates the missing source indexes and triggers and computes
--- every flat row again, all in the transaction of the caller. Two callers at once take turns, and the second finds
--- nothing to do.
+-- Serves an open request for a rebuild that blocks source writes, and returns whether there was one. It computes
+-- every flat row again in the transaction of the caller. Two callers at once take turns, and the second finds
+-- nothing to do. A migration opens the request; applying the migrations board_source_indexes and
+-- board_source_triggers again, after the source tables were replaced, is what opens it then.
 CREATE OR REPLACE FUNCTION board.restore_on_source_tables(eagles_per_chunk int)
 RETURNS boolean LANGUAGE plpgsql AS $$
 DECLARE
@@ -157,14 +156,9 @@ DECLARE
   source_index regclass;
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('board.restore_on_source_tables', 0));
-  IF NOT EXISTS (SELECT 1 FROM board.missing_source_triggers())
-     AND NOT EXISTS (SELECT 1 FROM board.rebuild_request WHERE finished_at IS NULL AND blocks_source_writes)
-  THEN
+  IF NOT EXISTS (SELECT 1 FROM board.rebuild_request WHERE finished_at IS NULL AND blocks_source_writes) THEN
     RETURN false;
   END IF;
-
-  PERFORM board.create_missing_source_indexes();
-  PERFORM board.create_missing_source_triggers();
 
   -- A table that was just created and filled has no statistics, and a GIN index that existed while it was filled
   -- holds its entries in a pending list that every lookup reads through. Autovacuum corrects both, but not before

@@ -33,6 +33,16 @@ The folder names sort in the order the migrations are applied.
 - `up`: the migration is applied in the database.
 - `down`: the migration is not applied in the database.
 
+A line may also say how many times the migration must have been applied:
+
+```json
+{ "name": "1796256000001_board_tables", "state": "up", "timesApplied": 2 }
+```
+
+Without it the number is 1. Raise it to have an applied migration reverted and applied again, for example
+when what the migration created was removed by something else. Each database remembers the number it last
+applied, in the column `times_applied` that the package adds to Knex's table.
+
 **A location**, which names both and the table where Knex records the applied migrations:
 
 ```ts
@@ -68,7 +78,7 @@ const { revertedMigrations, appliedMigrations } = await setMigrationStates(
 | Function                                                                        | What it does                                                                                                                                                                                                                                    |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `loadMigrationsConfig(location)`                                                | Reads the configuration file. Fails, with the name of the file, when it is not valid or does not list every migration folder once, in order.                                                                                                    |
-| `setMigrationStates(database, location, migrationsConfig, transactionSettings)` | Sets each of the settings for the transaction. Then reverts the applied migrations whose state is `down`, the last one first. Then it applies the migrations whose state is `up` and that are not applied, in order. Returns the names of both. |
+| `setMigrationStates(database, location, migrationsConfig, transactionSettings)` | Sets each of the settings for the transaction. Then reverts the applied migrations whose state is `down`, and those whose `timesApplied` is higher than the database remembers, the last one first. Then it applies the migrations whose state is `up` and that are not applied or were just reverted, in order. Returns the names of both. |
 
 ## What it promises
 
@@ -77,6 +87,8 @@ const { revertedMigrations, appliedMigrations } = await setMigrationStates(
 - **A failure names its migration and file:** `Migration <name> failed (<up.sql or down.sql>): <the database
 error>`. The full Knex error is the `cause`.
 - **Nothing is done twice.** A call on a database that is already in the described state changes nothing.
+  A raised `timesApplied` acts once: the next call finds the same number in the database.
+- **A database that never had a migration applies it once,** whatever its `timesApplied`.
 
 ## What it does not do
 

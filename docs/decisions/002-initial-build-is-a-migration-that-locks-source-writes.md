@@ -37,9 +37,9 @@ the Board needs, and `board_source_triggers` for the others.
 - A writer whose statement or lock timeout is shorter than that fails during the install.
 - The time on production volumes has not been measured.
 
-This happens at the first install of each database. It happens again, with the same lock, at a start of
-the database service after the source tables were replaced, and when a later migration asks for it with a
-row in `board.rebuild_request` (see below).
+This happens at the first install of each database. It happens again, with the same lock, when a migration asks
+for it with a row in `board.rebuild_request` (see below). The migration `board_source_triggers` asks for it
+each time it is applied, which is what happens after the source tables were replaced.
 
 ## Details that are easy to break
 
@@ -80,7 +80,8 @@ row in `board.rebuild_request` (see below).
 - **To build again later** there are three ways, all in the migration `board_maintenance`. Each writes
   only the rows that differ, removes the rows of eagles that no longer exist, logs a change for each row it
   corrects, and writes one line to the change log that makes every client check its watched eagles.
-  - After the source tables were replaced: start the database service. It puts the triggers back and calls
+  - After the source tables were replaced: deploy a release that raises `timesApplied` of
+    `board_source_indexes` and `board_source_triggers`. Its start puts the triggers back and calls
     `board.rebuild_blocking_source_writes`, the function of the initial build, with the same lock and the
     same cost to source writes (`docs/03-board-db.md` 4.6).
   - A row in `board.rebuild_request`: served at the next start under the lock, or in the background by the

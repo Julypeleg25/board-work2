@@ -11,6 +11,11 @@ export interface Migration {
   readonly name: string;
 }
 
+export interface AppliedMigration {
+  readonly name: string;
+  readonly timesApplied: number;
+}
+
 export interface ChangedMigrations {
   readonly revertedMigrations: string[];
   readonly appliedMigrations: string[];
