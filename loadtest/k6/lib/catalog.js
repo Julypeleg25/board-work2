@@ -28,7 +28,7 @@ const FILTERS = [
   { huntStatus: ['NOT', 'ACTIVE'] },
   { fang: ['F1', 'F2', 'F3', 'F4'] },
   { groveRankOptions: [1, 2, 3, 4, 5] },
-  { clan: 'a' },
+  { clan: ['meadow', 'ambush'] },
   { isPrevented: ['BLOCKED', 'EMPTY'] },
   { policy: false },
 ];

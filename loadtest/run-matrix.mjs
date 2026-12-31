@@ -24,13 +24,12 @@ async function runMatrix() {
   if (system !== 'after') throw new Error('UNSUPPORTED: the historical comparative application is not part of standalone Herd');
   if (!process.env.HERD_BENCHMARK_DATABASE_CONTAINER || !process.env.CATALOG_DIR || !process.env.REPLICATOR_URL)
     throw new Error('Full campaigns are deferred: supply an owned synthetic database container, local catalog and synthetic writer explicitly');
-  const project = system === 'after' ? 'herd-loadtest' : 'board-lab';
-  const service = system === 'after' ? 'herd-api' : 'board-api';
-  const pods = await discover(project, service);
+  const project = 'herd-loadtest';
+  const pods = await discover(project, 'herd-api');
   const expected = Number(process.env.PERF_REPLICAS ?? 4);
   if (pods.length !== expected)
     throw new Error(`Expected ${expected} ${system} pods; discovered ${pods.length}`);
-  const proxies = await discover(project, system === 'after' ? 'herd-proxy' : 'proxy');
+  const proxies = await discover(project, 'herd-proxy');
   if (proxies.length !== 1) throw new Error('Expected one campaign proxy');
   const pgContainer = process.env.HERD_BENCHMARK_DATABASE_CONTAINER;
   const vm = JSON.parse(
@@ -80,8 +79,7 @@ async function runMatrix() {
   const injector = process.env.INJECTOR ?? 'http://127.0.0.1:9500';
   await json(`${injector}/probe`);
   const fault = process.env.FAILURE_CASE;
-  if (fault && (system !== 'after' || !failureCases.includes(fault)))
-    throw new Error('Failure cases require the after system and a recognized FAILURE_CASE');
+  if (fault && !failureCases.includes(fault)) throw new Error('FAILURE_CASE is not a recognized failure case');
   const resultDir = resolve(process.env.RESULTS_DIR ?? join(here, 'results'));
   await mkdir(resultDir, { recursive: true });
   const campaign = process.env.CAMPAIGN_ID ?? new Date().toISOString().replace(/[:.]/g, '-');
@@ -137,18 +135,12 @@ async function runMatrix() {
       }
       manifest.beforePods = beforePods;
       const before = JSON.parse(await pg(pgContainer, databaseSnapshotSql));
-      manifest.connectionBudget =
-        system === 'after'
-          ? {
-              serviceMaximum: expected * (Number(process.env.HERD_PG_MAX_CONNECTIONS ?? 10) + 1 + 3),
-              maxConnections: before.maxConnections,
-              excludes:
-                'replicator, injector, administration and all other applications; primary URL shares read pool in this lab',
-            }
-          : {
-              serviceMaximum: expected * Number(process.env.DB_POOL_MAX ?? 10),
-              maxConnections: before.maxConnections,
-            };
+      manifest.connectionBudget = {
+        serviceMaximum: expected * (Number(process.env.HERD_PG_MAX_CONNECTIONS ?? 10) + 1 + 3),
+        maxConnections: before.maxConnections,
+        excludes:
+          'replicator, injector, administration and all other applications; primary URL shares read pool in this lab',
+      };
       if (manifest.connectionBudget.serviceMaximum + 10 >= before.maxConnections)
         throw new Error('Insufficient PostgreSQL connection headroom');
       await writeFile(`${out}.pg-statements.before.json`, await pg(pgContainer, statementsSql));
@@ -174,8 +166,8 @@ async function runMatrix() {
         RUN_NAME: name,
         CATALOG_DIR: resolve(process.env.CATALOG_DIR).replaceAll('\\', '/'),
         RESULTS_DIR: resultDir.replaceAll('\\', '/'),
-        WS_URL: process.env.WS_URL ?? `ws://127.0.0.1:${system === 'after' ? 8090 : 8080}/graphql`,
-        HTTP_URL: process.env.HTTP_URL ?? `http://127.0.0.1:${system === 'after' ? 8090 : 8080}/graphql`,
+        WS_URL: process.env.WS_URL ?? 'ws://127.0.0.1:8090/graphql',
+        HTTP_URL: process.env.HTTP_URL ?? 'http://127.0.0.1:8090/graphql',
         INJECTOR: injector,
         ...run.env,
       };
@@ -326,19 +318,11 @@ async function refreshProxy(proxy, pods, out) {
   const template = await readFile(join(here, 'deploy/nginx.conf'), 'utf8');
   const config = template.replace(/upstream herd_api\s*\{[^}]*\}/, `upstream herd_api {\n${servers}\n}`);
   const target = `${out}.nginx.conf`;
-  await writeFile(target, config.replaceAll('8090', system === 'after' ? '8090' : '8080'));
+  await writeFile(target, config);
   const files = ['-f', join(here, 'deploy/docker-compose.yml')];
   await command(
     'docker',
-    [
-      'compose',
-      ...files,
-      'up',
-      '-d',
-      '--no-deps',
-      '--force-recreate',
-      system === 'after' ? 'herd-proxy' : 'proxy',
-    ],
+    ['compose', ...files, 'up', '-d', '--no-deps', '--force-recreate', 'herd-proxy'],
     { env: { ...process.env, HERD_NGINX_CONF: target }, timeout: 120_000 },
   );
   await waitHealthy([proxy]);

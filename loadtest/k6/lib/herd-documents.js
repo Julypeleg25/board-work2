@@ -2,10 +2,10 @@
 // cannot import TypeScript). This file imports nothing, so loadtest/test/campaign.spec.mjs can load it in Node and
 // validate each document against the service's schema.graphql.
 export const HERD_BOARD = `subscription($id: ID!, $q: BoardQueryInput!) {
-  board(boardId: $id, query: $q) { kind boardId result }
+  board(boardId: $id, query: $q) { boardId result }
 }`;
 export const HERD_BOARD_COUNT = `subscription($id: ID!, $q: BoardCountQueryInput!) {
-  boardCount(boardId: $id, query: $q) { kind boardId total }
+  boardCount(boardId: $id, query: $q) { boardId total }
 }`;
 export const HERD_OPTIONS = `subscription($q: FilterOptionsQueryInput!) { boardFilterOptions(query: $q) }`;
 export const HERD_EAGLES = `query($characterType: CharacterType!, $ids: [ID!]!) { eagles: eaglesByIds(characterType: $characterType, ids: $ids) { id version updatedAt pelt connectedPlans moose mooseEssence otterName fox owl boar badgers reducedEntity priorityFields mooseLocation } }`;
