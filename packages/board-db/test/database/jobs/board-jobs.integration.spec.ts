@@ -4,10 +4,7 @@ import type { Knex } from 'knex';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { metricsRegistry } from '../../../src/common/metrics/metrics.registry';
 import { BoardJobs } from '../../../src/database/jobs/board-jobs';
-import {
-  REBUILD_INTERVAL_MS,
-  SYNC_QUEUE_DRAIN_INTERVAL_MS,
-} from '../../../src/database/jobs/board-jobs.constants';
+import { SYNC_QUEUE_DRAIN_INTERVAL_MS } from '../../../src/database/jobs/board-jobs.constants';
 import { BoardMigrations } from '../../../src/database/migrations/board-migrations';
 import { BOARD_MIGRATIONS_LOCATION } from '../../../src/database/migrations/board-migrations.constants';
 import { TEST_BOARD_DB_CONFIG } from '../../fixtures/board-db-config';
@@ -72,7 +69,6 @@ describe('BoardJobs', () => {
     expect(await fetchMetric('board_db_job_failures_total')).toEqual([
       { value: 0, labels: { reality: 'opr', job: 'sync queue drain' } },
       { value: 0, labels: { reality: 'opr', job: 'change-log cleanup' } },
-      { value: 0, labels: { reality: 'opr', job: 'rebuild' } },
     ]);
   });
 
@@ -104,40 +100,6 @@ describe('BoardJobs', () => {
     );
   });
 
-  it('serves a rebuild request in the background: corrects a wrong row, removes a leftover one and tells readers', async () => {
-    await pool.raw(`UPDATE board.eagle_row SET fox_name = 'wrong' WHERE eagle_id = '101'`);
-    await pool.raw(
-      `INSERT INTO board.eagle_row SELECT (jsonb_populate_record(board_row, '{"eagle_id": "leftover"}')).*
-         FROM board.eagle_row board_row WHERE eagle_id = '101'`,
-    );
-    await pool.raw('DELETE FROM board.change_log');
-    await pool.raw('INSERT INTO board.rebuild_request (blocks_source_writes) VALUES (false)');
-
-    boardJobs.onApplicationBootstrap();
-
-    await vi.waitFor(
-      async () =>
-        expect(
-          await fetchValue(
-            'SELECT count(*)::int AS value FROM board.rebuild_request WHERE finished_at IS NULL',
-          ),
-        ).toBe(0),
-      { timeout: REBUILD_INTERVAL_MS * 2 + 5_000 },
-    );
-    expect(
-      await fetchValue(`SELECT count(*)::int AS value FROM board.eagle_row WHERE fox_name = 'wrong'`),
-    ).toBe(0);
-    expect(
-      await fetchValue(`SELECT count(*)::int AS value FROM board.eagle_row WHERE eagle_id = 'leftover'`),
-    ).toBe(0);
-    expect(await fetchValue('SELECT count(*)::int AS value FROM board.eagle_row')).toBe(5);
-    expect(
-      await fetchValue(
-        `SELECT count(*)::int AS value FROM board.change_log WHERE keys = ARRAY['entities:*']`,
-      ),
-    ).toBe(1);
-  });
-
   it('counts a failed run for its job, records failed queue rows and keeps running', async () => {
     await pool.raw(`UPDATE herd.eagle SET "hornetIds" = 'null'::jsonb WHERE id = '101'`);
     await pool.raw('ALTER FUNCTION board.delete_expired_change_log_rows(integer, interval) RENAME TO gone');
@@ -148,7 +110,6 @@ describe('BoardJobs', () => {
       expect(await fetchMetric('board_db_job_failures_total')).toEqual([
         { value: 0, labels: { reality: 'opr', job: 'sync queue drain' } },
         { value: 1, labels: { reality: 'opr', job: 'change-log cleanup' } },
-        { value: 0, labels: { reality: 'opr', job: 'rebuild' } },
       ]),
     );
     await vi.waitFor(async () =>

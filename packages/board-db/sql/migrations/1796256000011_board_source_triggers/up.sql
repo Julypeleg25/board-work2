@@ -69,7 +69,38 @@ END $$;
 
 SELECT board.create_missing_source_triggers();
 
--- No source change before this moment reached the board, so every flat row is computed again. On the first install
--- the initial build serves this request; when this migration is applied again, after the source tables were
--- replaced, the database service serves it right after the migrations.
-INSERT INTO board.rebuild_request (blocks_source_writes) VALUES (true);
+-- No source change before this moment reached the board, so every flat row is computed now, in this transaction, with
+-- source writes waiting. On a new database this is the first build. When this migration is applied again, after the
+-- source tables were replaced, it is the rebuild on the new tables.
+
+-- A table that was just created and filled has no statistics, and a GIN index that existed while it was filled
+-- holds its entries in a pending list that every lookup reads through. Autovacuum corrects both, but not before
+-- the rebuild, whose lock on the source tables keeps it out. Measured at 200,000 eagles: without these two steps
+-- the rebuild ran for more than six minutes and was stopped.
+DO $$
+DECLARE
+  source       record;
+  source_index regclass;
+BEGIN
+  FOR source IN SELECT DISTINCT source_schema, source_table FROM board.expected_source_triggers() LOOP
+    EXECUTE format('ANALYZE %I.%I', source.source_schema, source.source_table);
+  END LOOP;
+  FOR source_index IN
+    SELECT index_entry.indexrelid::regclass
+      FROM (SELECT DISTINCT source_schema, source_table FROM board.required_source_indexes()) required
+      JOIN pg_index index_entry
+        ON index_entry.indrelid = to_regclass(format('%I.%I', required.source_schema, required.source_table))
+      JOIN pg_class index_class ON index_class.oid = index_entry.indexrelid
+      JOIN pg_am access_method ON access_method.oid = index_class.relam
+     WHERE access_method.amname = 'gin'
+  LOOP
+    PERFORM gin_clean_pending_list(source_index);
+  END LOOP;
+END $$;
+
+-- The chunk size is set for the migration transaction by whoever runs the migrations: the database service, from
+-- its setting for the build chunk. A change is logged for each corrected row only when the flat table already holds
+-- rows: only then can a board be open on it.
+SELECT board.rebuild_blocking_source_writes(
+  current_setting('board.eagles_per_build_chunk')::int,
+  log_changes => EXISTS (SELECT 1 FROM board.eagle_row));

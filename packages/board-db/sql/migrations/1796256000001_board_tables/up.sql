@@ -121,18 +121,3 @@ COMMENT ON COLUMN board.eagle_sync_queue.failed_attempts IS
 COMMENT ON COLUMN board.eagle_sync_queue.retry_at IS
   'Earliest next attempt after a failure; NULL for a row that never failed. See board.defer_queue_rows().';
 
--- Requests to compute every flat row again. A migration that changes how flat rows are computed adds a row, and
--- the database service serves it.
-CREATE TABLE board.rebuild_request (
-  id bigserial PRIMARY KEY,
-  requested_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  blocks_source_writes boolean NOT NULL,
-  -- The last eagle a rebuild in the background has computed. NULL before its first chunk.
-  last_eagle_id text,
-  finished_at timestamptz
-);
-
-COMMENT ON COLUMN board.rebuild_request.blocks_source_writes IS
-  'true: served at the next start of the database service by board.rebuild_blocking_source_writes(), so every row '
-  'changes at one moment and source writes wait. false: served by the service''s rebuild job with '
-  'board.rebuild_next_eagles(), a chunk at a time, while source writes continue.';

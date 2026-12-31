@@ -9,8 +9,7 @@
   { "name": "1796256000007_board_entity_trigger_functions", "state": "up" },
   { "name": "1796256000008_board_membership_trigger_functions", "state": "up" },
   { "name": "1796256000009_board_notification_trigger_functions", "state": "up" },
-  { "name": "1796256000010_board_source_triggers", "state": "up" },
-  { "name": "1796256000011_board_maintenance", "state": "up" },
-  { "name": "1796256000012_board_initial_build", "state": "up" },
-  { "name": "1796256000013_board_finish_build", "state": "up" }
+  { "name": "1796256000010_board_maintenance", "state": "up" },
+  { "name": "1796256000011_board_source_triggers", "state": "up" },
+  { "name": "1796256000012_board_finish_build", "state": "up" }
 ]

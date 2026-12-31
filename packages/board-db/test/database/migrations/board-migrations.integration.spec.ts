@@ -8,12 +8,11 @@ import { createTestPool, loadSeededSource } from '../../fixtures/source-database
 
 const MIGRATIONS = loadMigrationsConfig(BOARD_MIGRATIONS_LOCATION).map(({ name }) => name);
 
-const FINISH_BUILD = '1796256000013_board_finish_build';
-const INITIAL_BUILD = '1796256000012_board_initial_build';
+const FINISH_BUILD = '1796256000012_board_finish_build';
 const TABLES = '1796256000001_board_tables';
 const ENTITY_TRIGGER_FUNCTIONS = '1796256000007_board_entity_trigger_functions';
 const SOURCE_INDEXES = '1796256000003_board_source_indexes';
-const SOURCE_TRIGGERS = '1796256000010_board_source_triggers';
+const SOURCE_TRIGGERS = '1796256000011_board_source_triggers';
 
 const configWith = (states: Record<string, MigrationState> = {}, timesApplied = 1): MigrationConfig[] =>
   MIGRATIONS.map((name) => ({
@@ -68,10 +67,10 @@ describe('BoardMigrations', () => {
 
   beforeEach(() => loadSeededSource(pool));
 
-  it('applies the 14 migrations in order to a database that holds only the source tables', async () => {
+  it('applies the 13 migrations in order to a database that holds only the source tables', async () => {
     await migrate();
 
-    expect(MIGRATIONS).toHaveLength(14);
+    expect(MIGRATIONS).toHaveLength(13);
     expect(
       await fetchValue(`SELECT array_agg(name ORDER BY id) AS value FROM public.board_db_migrations`),
     ).toEqual(MIGRATIONS);
@@ -91,11 +90,17 @@ describe('BoardMigrations', () => {
     ).toBe(57);
   });
 
+  it('logs no change for the first build: the flat table was empty and no board was open on it', async () => {
+    await migrate();
+
+    expect(await fetchValue('SELECT count(*)::int AS value FROM board.change_log')).toBe(0);
+  });
+
   it('applies nothing when it runs again', async () => {
     await migrate();
     await migrate();
 
-    expect(await fetchValue('SELECT count(*)::int AS value FROM public.board_db_migrations')).toBe(14);
+    expect(await fetchValue('SELECT count(*)::int AS value FROM public.board_db_migrations')).toBe(13);
   });
 
   it('fails with the reality and the database error when a migration fails, and applies nothing', async () => {
@@ -117,12 +122,13 @@ describe('BoardMigrations', () => {
   it('reverts the applied migrations whose state is down', async () => {
     await migrate();
 
-    await migrate(configWith({ [INITIAL_BUILD]: 'down', [FINISH_BUILD]: 'down' }));
+    await migrate(configWith({ [SOURCE_TRIGGERS]: 'down', [FINISH_BUILD]: 'down' }));
 
     expect(await fetchAppliedMigrations()).toEqual(
-      MIGRATIONS.filter((name) => name !== INITIAL_BUILD && name !== FINISH_BUILD),
+      MIGRATIONS.filter((name) => name !== SOURCE_TRIGGERS && name !== FINISH_BUILD),
     );
-    expect(await countBoardRows()).toBe(0);
+    expect(await countBoardTriggers()).toBe(0);
+    expect(await countBoardRows()).toBe(5);
   });
 
   it('reverts the last migration first, so the triggers are dropped before their functions', async () => {
@@ -135,17 +141,24 @@ describe('BoardMigrations', () => {
     );
   });
 
-  it('applies a reverted migration again when its state is back to up', async () => {
+  it('computes the flat rows again when the reverted trigger migration is back to up', async () => {
     await migrate();
-    await migrate(configWith({ [INITIAL_BUILD]: 'down', [FINISH_BUILD]: 'down' }));
+    await migrate(configWith({ [SOURCE_TRIGGERS]: 'down' }));
+    await pool.raw(`UPDATE herd.fox SET name = 'changed without triggers'`);
 
     await migrate();
 
     expect(await fetchAppliedMigrations()).toEqual(MIGRATIONS);
-    expect(await countBoardRows()).toBe(5);
+    expect(await countBoardTriggers()).toBe(57);
+    expect(
+      await fetchValue(
+        `SELECT count(*)::int AS value FROM board.eagle_row
+          WHERE fox_id IS NOT NULL AND fox_name <> 'changed without triggers'`,
+      ),
+    ).toBe(0);
   });
 
-  it('does nothing more at a start when no rebuild is requested', async () => {
+  it('does nothing more at a start with the same configuration', async () => {
     await migrate();
     const fetchAgainRows = await countFetchAgainRows();
 
@@ -187,9 +200,6 @@ describe('BoardMigrations', () => {
       ),
     ).toBe(true);
     expect(await fetchValue('SELECT count(*)::int AS value FROM board.missing_source_indexes()')).toBe(0);
-    expect(
-      await fetchValue('SELECT count(*)::int AS value FROM board.rebuild_request WHERE finished_at IS NULL'),
-    ).toBe(0);
   });
 
   it('applies nothing more at the next start with the raised times applied', async () => {
@@ -223,51 +233,15 @@ describe('BoardMigrations', () => {
     ).toBe(0);
   });
 
-  it('serves a request for a rebuild that blocks source writes at the next start', async () => {
-    await migrate();
-    await pool.raw(`UPDATE board.eagle_row SET fox_name = 'wrong'`);
-    await pool.raw('INSERT INTO board.rebuild_request (blocks_source_writes) VALUES (true)');
-
-    await migrate();
-
-    expect(
-      await fetchValue(`SELECT count(*)::int AS value FROM board.eagle_row WHERE fox_name = 'wrong'`),
-    ).toBe(0);
-    expect(
-      await fetchValue('SELECT count(*)::int AS value FROM board.rebuild_request WHERE finished_at IS NULL'),
-    ).toBe(0);
-  });
-
-  it('fails with the reality when the restore fails, and applies none of the migrations of that start', async () => {
+  it('fails with the reality and the migration when the rebuild fails, and applies nothing of that start', async () => {
     await migrate();
     await replaceFoxTable();
     await pool.raw('ALTER TABLE herd.fox RENAME COLUMN name TO title');
 
     await expect(migrate(configAfterReplacement())).rejects.toThrow(
-      /Board restore on the source tables failed for reality opr: /,
+      /Board migrations failed for reality opr: Migration 1796256000011_board_source_triggers failed \(up\.sql\): /,
     );
     expect(await countBoardTriggers()).toBe(54);
-    expect(
-      await fetchValue('SELECT count(*)::int AS value FROM board.rebuild_request WHERE finished_at IS NULL'),
-    ).toBe(0);
-  });
-
-  it('does not restore while a migration is down, and restores at the start that has every migration up', async () => {
-    await migrate();
-    await replaceFoxTable();
-
-    await migrate(configWith({ [FINISH_BUILD]: 'down' }, 2));
-
-    expect(await countBoardTriggers()).toBe(57);
-    expect(
-      await fetchValue('SELECT count(*)::int AS value FROM board.rebuild_request WHERE finished_at IS NULL'),
-    ).toBe(1);
-
-    await migrate(configAfterReplacement());
-
-    expect(
-      await fetchValue('SELECT count(*)::int AS value FROM board.rebuild_request WHERE finished_at IS NULL'),
-    ).toBe(0);
   });
 
   it('reverts every migration when the triggers went with a replaced source table', async () => {
@@ -289,7 +263,7 @@ describe('BoardMigrations', () => {
     await migrate();
     await pool.raw('DELETE FROM public.board_db_migrations WHERE name = ?', [TABLES]);
 
-    await expect(migrate(configWith({ [INITIAL_BUILD]: 'down', [FINISH_BUILD]: 'down' }))).rejects.toThrow(
+    await expect(migrate(configWith({ [FINISH_BUILD]: 'down' }))).rejects.toThrow(
       /Board migrations failed for reality opr: [^]*already exists/,
     );
 

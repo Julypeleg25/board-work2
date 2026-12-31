@@ -48,7 +48,7 @@ describe('AppModule', () => {
 
     expect(
       (await pool.raw('SELECT count(*)::int AS value FROM public.board_db_migrations')).rows[0].value,
-    ).toBe(14);
+    ).toBe(13);
 
     for (const url of ['/liveness', '/readiness']) {
       const response = await startedApp.inject({ method: 'GET', url });

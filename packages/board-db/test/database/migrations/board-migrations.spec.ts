@@ -6,7 +6,7 @@ describe('the migrations of the board', () => {
   it('have a valid configuration file in which every migration is up', () => {
     const migrationsConfig = loadMigrationsConfig(BOARD_MIGRATIONS_LOCATION);
 
-    expect(migrationsConfig).toHaveLength(14);
+    expect(migrationsConfig).toHaveLength(13);
     expect(migrationsConfig.every(({ state }) => state === 'up')).toBe(true);
   });
 });
