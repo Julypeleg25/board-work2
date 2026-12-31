@@ -1,5 +1,5 @@
 import '@angular/compiler';
-import { GroupOption } from '@herd/models';
+import { boardQuerySchema, GroupOption } from '@herd/models';
 import { getBoardQueryKey, getBoardFilterOptionsQueryKey } from '@herd/utils';
 import type { Action } from '@ngrx/store';
 import { describe, expect, it } from 'vitest';
@@ -37,7 +37,7 @@ describe('boards reducer', () => {
         boardId: 'b1',
         rootLabel: 'Label b1',
         query,
-        queryKey: getBoardQueryKey(query),
+        queryKey: getBoardQueryKey(boardQuerySchema.parse(query)),
         filterOptionsQueryKey: getBoardFilterOptionsQueryKey(query),
         requestPending: true,
         expandedGroupIds: [],
@@ -123,7 +123,7 @@ describe('boards reducer', () => {
 
       expect(state.boards.b1).toMatchObject({
         query,
-        queryKey: getBoardQueryKey(query),
+        queryKey: getBoardQueryKey(boardQuerySchema.parse(query)),
         result: undefined,
         requestPending: true,
         expandedGroupIds: [],
@@ -203,8 +203,13 @@ describe('boards selectors', () => {
     const state = rootState(reduce([opened('b1'), opened('b2', groupedQuery)]));
 
     expect(selectBoardSubscriptionRequests(state)).toEqual([
-      { key: 'b1', boardId: 'b1', query, queryKey: getBoardQueryKey(query) },
-      { key: 'b2', boardId: 'b2', query: groupedQuery, queryKey: getBoardQueryKey(groupedQuery) },
+      { key: 'b1', boardId: 'b1', query, queryKey: getBoardQueryKey(boardQuerySchema.parse(query)) },
+      {
+        key: 'b2',
+        boardId: 'b2',
+        query: groupedQuery,
+        queryKey: getBoardQueryKey(boardQuerySchema.parse(groupedQuery)),
+      },
     ]);
   });
 

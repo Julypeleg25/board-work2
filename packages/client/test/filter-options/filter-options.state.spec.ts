@@ -10,6 +10,7 @@ import {
   FilterOptionsPanelActions,
   selectBoardFilterOptions,
   selectFilterOptionsRequests,
+  type FilterOptionsRequest,
   type FilterOptionsPanelsState,
   type FilterOptionsState,
 } from '../../src/filter-options/filter-options.state';
@@ -134,7 +135,7 @@ describe('filter options selectors', () => {
   it('requests options once for boards that share a selection, whatever their filters', () => {
     const state = createState({ b1: query, b2: filteredQuery, b3: otherSelectionQuery }, ['b1', 'b2', 'b3']);
 
-    expect(selectFilterOptionsRequests(state).map((request) => request.key)).toEqual([
+    expect(selectFilterOptionsRequests(state).map((request: FilterOptionsRequest) => request.key)).toEqual([
       selectionKey,
       getBoardFilterOptionsQueryKey(otherSelectionQuery),
     ]);

@@ -1,5 +1,5 @@
 import '@angular/compiler';
-import { GroupOption } from '@herd/models';
+import { boardQuerySchema, GroupOption } from '@herd/models';
 import { getBoardCountQueryKey, getBoardQueryKey } from '@herd/utils';
 import { toBoardCountQuery } from '../../src/state/saved-boards.state';
 import type { Action } from '@ngrx/store';
@@ -42,8 +42,8 @@ describe('saved boards reducer', () => {
       boardId: 'b1',
       rootLabel: 'Label b1',
       query,
-      boardQueryKey: getBoardQueryKey(query),
-      countQueryKey: getBoardCountQueryKey(toBoardCountQuery(query)),
+      boardQueryKey: getBoardQueryKey(boardQuerySchema.parse(query)),
+      countQueryKey: getBoardCountQueryKey(boardQuerySchema.parse(query)),
       open: true,
       acknowledgedTotal: undefined,
       latestTotal: undefined,
@@ -130,7 +130,7 @@ describe('saved boards reducer', () => {
     it('keeps the totals when only grouping or sort changed, because the count is the same', () => {
       expect(reduce([changed(regroupedQuery)], state).boards.b1).toMatchObject({
         query: regroupedQuery,
-        boardQueryKey: getBoardQueryKey(regroupedQuery),
+        boardQueryKey: getBoardQueryKey(boardQuerySchema.parse(regroupedQuery)),
         acknowledgedTotal: 7,
       });
     });
@@ -161,8 +161,8 @@ describe('saved boards reducer', () => {
       rootLabel: 'Label',
       query,
       acknowledgedTotal: 3,
-      boardQueryKey: getBoardQueryKey(query),
-      countQueryKey: getBoardCountQueryKey(toBoardCountQuery(query)),
+      boardQueryKey: getBoardQueryKey(boardQuerySchema.parse(query)),
+      countQueryKey: getBoardCountQueryKey(boardQuerySchema.parse(query)),
       open: false,
       countRequestPending: true,
     });
@@ -210,7 +210,7 @@ describe('saved boards selectors', () => {
         key: 'b1',
         boardId: 'b1',
         query: toBoardCountQuery(regroupedQuery),
-        queryKey: getBoardCountQueryKey(toBoardCountQuery(regroupedQuery)),
+        queryKey: getBoardCountQueryKey(boardQuerySchema.parse(regroupedQuery)),
       },
     ]);
   });

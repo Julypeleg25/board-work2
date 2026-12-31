@@ -25,7 +25,7 @@ const getValidationMessages = (document: string): string[] =>
 
 const createApi = (characterType: CharacterType) => {
   const socket = {
-    subscribe: vi.fn(() => NEVER),
+    subscribe: vi.fn<HerdSocket['subscribe']>(() => NEVER),
     execute: vi.fn(() => Promise.resolve([])),
     reconnected$: NEVER,
     state$: of('connected'),
