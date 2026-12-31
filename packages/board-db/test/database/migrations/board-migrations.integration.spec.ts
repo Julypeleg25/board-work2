@@ -31,6 +31,25 @@ const fetchAppliedMigrations = (): Promise<string[]> =>
 const countBoardRows = (): Promise<number> =>
   fetchValue('SELECT count(*)::int AS value FROM board.eagle_row');
 
+const countBoardTriggers = (): Promise<number> =>
+  fetchValue(
+    `SELECT count(*)::int AS value FROM pg_trigger
+      WHERE NOT tgisinternal
+        AND tgfoid IN (SELECT oid FROM pg_proc WHERE pronamespace = to_regnamespace('board'))`,
+  );
+
+const countFetchAgainRows = (): Promise<number> =>
+  fetchValue(`SELECT count(*)::int AS value FROM board.change_log WHERE keys = ARRAY['entities:*']`);
+
+const replaceFoxTable = (): Promise<unknown> =>
+  pool.raw(
+    `CREATE TABLE herd.fox_copy (LIKE herd.fox INCLUDING ALL);
+     INSERT INTO herd.fox_copy SELECT * FROM herd.fox;
+     UPDATE herd.fox_copy SET name = 'renamed in the copy';
+     DROP TABLE herd.fox CASCADE;
+     ALTER TABLE herd.fox_copy RENAME TO fox`,
+  );
+
 describe('BoardMigrations', () => {
   beforeAll(() => {
     pool = createTestPool();
@@ -115,6 +134,89 @@ describe('BoardMigrations', () => {
 
     expect(await fetchAppliedMigrations()).toEqual(MIGRATIONS);
     expect(await countBoardRows()).toBe(5);
+  });
+
+  it('does nothing more at a start when every trigger is in place and no rebuild is requested', async () => {
+    await migrate();
+    const fetchAgainRows = await countFetchAgainRows();
+
+    await migrate();
+
+    expect(await countFetchAgainRows()).toBe(fetchAgainRows);
+  });
+
+  it('puts the triggers back on a replaced source table and computes the flat rows again', async () => {
+    await migrate();
+    const fetchAgainRows = await countFetchAgainRows();
+    await replaceFoxTable();
+    expect(await countBoardTriggers()).toBe(54);
+
+    await migrate();
+
+    expect(await countBoardTriggers()).toBe(57);
+    expect(await countBoardRows()).toBe(5);
+    expect(
+      await fetchValue(
+        `SELECT count(*)::int AS value FROM board.eagle_row
+          WHERE fox_id IS NOT NULL AND fox_name <> 'renamed in the copy'`,
+      ),
+    ).toBe(0);
+    expect(await countFetchAgainRows()).toBe(fetchAgainRows + 1);
+    expect(
+      await fetchValue(
+        `SELECT (SELECT count(*) FROM board.change_log WHERE kind = 0 AND 'fox_name' = ANY (changed_fields))
+              = (SELECT count(*) FROM board.eagle_row WHERE fox_id IS NOT NULL) AS value`,
+      ),
+    ).toBe(true);
+    expect(await fetchValue('SELECT count(*)::int AS value FROM board.missing_source_indexes()')).toBe(0);
+  });
+
+  it('serves a request for a rebuild that blocks source writes at the next start', async () => {
+    await migrate();
+    await pool.raw(`UPDATE board.eagle_row SET fox_name = 'wrong'`);
+    await pool.raw('INSERT INTO board.rebuild_request (blocks_source_writes) VALUES (true)');
+
+    await migrate();
+
+    expect(
+      await fetchValue(`SELECT count(*)::int AS value FROM board.eagle_row WHERE fox_name = 'wrong'`),
+    ).toBe(0);
+    expect(
+      await fetchValue('SELECT count(*)::int AS value FROM board.rebuild_request WHERE finished_at IS NULL'),
+    ).toBe(0);
+  });
+
+  it('fails with the reality when the restore fails, and leaves the triggers missing', async () => {
+    await migrate();
+    await replaceFoxTable();
+    await pool.raw('ALTER TABLE herd.fox RENAME COLUMN name TO title');
+
+    await expect(migrate()).rejects.toThrow(/Board restore on the source tables failed for reality opr: /);
+    expect(await countBoardTriggers()).toBe(54);
+  });
+
+  it('does not restore while a migration is down', async () => {
+    await migrate();
+    await replaceFoxTable();
+
+    await migrate(configWith({ [FINISH_BUILD]: 'down' }));
+
+    expect(await countBoardTriggers()).toBe(54);
+  });
+
+  it('reverts every migration when the triggers went with a replaced source table', async () => {
+    await migrate();
+    await replaceFoxTable();
+
+    await migrate(configWith(Object.fromEntries(MIGRATIONS.map((name) => [name, 'down' as const]))));
+
+    expect(await fetchValue(`SELECT to_regnamespace('board') IS NULL AS value`)).toBe(true);
+    expect(
+      await fetchValue(
+        `SELECT count(*)::int AS value FROM pg_class
+          WHERE relkind = 'i' AND obj_description(oid, 'pg_class') = 'board source index'`,
+      ),
+    ).toBe(0);
   });
 
   it('keeps the reverted migrations applied when a later migration of the same start fails', async () => {

@@ -75,12 +75,16 @@ This happens once for each database, at the first install. Later migrations do n
 
 ## What you must do because of this
 
-- **To build again later**, for example after the source tables were replaced: the way is **not decided**
-  (`OPEN_PRODUCTION_QUESTIONS.md` question 54). What exists is `CALL board.rebuild()`, from the migration
-  `board_maintenance`. It computes every flat row again, 500 eagles at a time with a commit after each. It
-  locks no source table, writes only the rows that differ, removes the rows of eagles that no longer exist,
-  and writes one line to the change log that tells the API service to fetch everything again. It must be
-  called outside a transaction. Nothing calls it today, and it does not put back triggers that were lost.
+- **To build again later** there are three ways, all in the migration `board_maintenance`. Each writes
+  only the rows that differ, removes the rows of eagles that no longer exist, logs a change for each row it
+  corrects, and writes one line to the change log that makes every client check its watched eagles.
+  - After the source tables were replaced: start the database service. It puts the triggers back and calls
+    `board.rebuild_blocking_source_writes`, the function of the initial build, with the same lock and the
+    same cost to source writes (`docs/03-board-db.md` 4.6).
+  - A row in `board.rebuild_request`: served at the next start under the lock, or in the background by the
+    rebuild job, 500 eagles a step with no lock on the source tables.
+  - `CALL board.rebuild()` by hand, outside a transaction: the background way in one call. Nothing calls
+    it.
   Do not revert only `board_initial_build` on a live reality: that empties the flat table and tells the API
   service nothing.
 - **Before the first install on a database with real volumes:** measure the build time there, and compare it

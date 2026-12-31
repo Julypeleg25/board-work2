@@ -114,10 +114,16 @@ added.
   function. The function then exists in two migrations, and the last one is in force. The metadata check
   already reads it that way.
 - **A new column of the flat row:** `ALTER TABLE board.eagle_row ADD COLUMN ...`, the whole of
-  `board.changed_fields`, `board.write_eagle_rows` and the trigger function again, and a way to give the
-  rows that exist their value. That way is not decided: through the sync queue (no lock, rows are incomplete
-  for a while) or under a lock on the source tables (complete at once, source writes wait).
-  `docs/08-not-built.md` 1.2.
+  `board.changed_fields`, `board.write_eagle_rows` and the trigger function again, and one line that gives the
+  rows that exist their value: `INSERT INTO board.rebuild_request (blocks_source_writes) VALUES (...)`.
+  With `true` the service computes every row right after the migrations of that start, in one transaction
+  with source writes waiting, so no board sees a row without the value. With `false` the rebuild job does
+  it in the background, 500 eagles a step: no write waits, and rows are without the value until it ends
+  (`docs/03-board-db.md` 4.6 and section 5). The `down.sql` deletes nothing from the request table.
+- **A change that reads a new source column or table:** the first line of the `up.sql` reads it, for
+  example `SELECT new_column FROM herd.fox LIMIT 0;`. A release that is deployed before the source tables
+  have the column then fails at the migration and changes nothing, instead of creating functions that fail
+  later inside a writer's statement. This line was not tried.
 
 These steps are **not written as a skill and were never done**. Both skills stop at this case.
 
@@ -147,8 +153,13 @@ others applied:
 A failed revert rolls back everything that start did, and the service does not start (section 12).
 
 **Reverting `board_source_triggers` stops the Board from following the source.** Source writes made while
-the triggers are missing never reach the flat table, also after the triggers are back. The flat table then
-has to be computed again (`CALL board.rebuild()`). This was **not tried** here.
+the triggers are missing never reach the flat table. When the migration is `up` again, the same start finds
+no row to restore, because the migration created every trigger; the flat table then has to be computed
+again by a request (`INSERT INTO board.rebuild_request ...`) or by `CALL board.rebuild()`. Not tried.
+
+**Every `down.sql` passes when the source tables were replaced.** The triggers are dropped with
+`IF EXISTS`, and the Board's source indexes are found by their comment. Tested: all 15 trigger tables
+replaced, then every migration reverted, and no Board object was left.
 
 ## 7. Remove a migration for good
 
@@ -244,8 +255,9 @@ could apply or revert without the file, so the file and the database could disag
 
 - That an applied migration was not edited (section 3).
 - That the objects in a database match its rows in `public.board_db_migrations` (section 9).
-- That the triggers are still on the source tables after a start. When the source tables are replaced the
-  triggers go with them, and the service stays ready: `docs/08-not-built.md` 1.1.
+- That the release matches the source tables. The service checks at each start and every minute that the
+  triggers are there (`docs/03-board-db.md` 4.6 and section 6), not that a column a function reads still
+  exists.
 
 ## 11. The tests, and how to run them
 
@@ -320,8 +332,9 @@ More such queries are in `docs/09-operations.md`.
 
 - **The steps for changing a migration that a database has applied** (section 5). Known in outline, never
   done.
-- **Making the Board again after the source tables are replaced.** The triggers and the indexes on the
-  source tables are lost with the old tables. `OPEN_PRODUCTION_QUESTIONS.md` question 54.
+- **The rights of the service's database user on replaced source tables.** The restore after a replacement
+  is built (`docs/03-board-db.md` 4.6); whether that user may create triggers and indexes on the tables
+  that come in is not known. `OPEN_PRODUCTION_QUESTIONS.md` question 54.
 - **Two pods that start at the same moment** on a first install or a revert. Read from Knex's code and not
   tried: `docs/03-board-db.md` 4.3.
 - **A test that compares the flat table with a full rebuild after each kind of source write.** The board

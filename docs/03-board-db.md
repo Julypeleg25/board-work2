@@ -41,20 +41,29 @@ flowchart TD
   DBM -->|1. onModuleInit, one reality after another| MIG[BoardMigrations]
   MIG -->|one transaction, Knex| DB[(primary database of a reality)]
   DBM -->|2. onApplicationBootstrap| JOBS[BoardJobs, for each reality]
+  MIG -->|then, when triggers are missing or a rebuild is requested| RESTORE[restore on the source tables]
+  RESTORE --> DB
   JOBS --> DRAIN[queue drain, every second]
   JOBS --> CLEAN[change-log cleanup, every hour]
+  JOBS --> REBUILD[rebuild in the background, when requested]
+  DBM -->|2. onApplicationBootstrap| REPORT[SourceTablesReport, every minute]
   DRAIN --> DB
   CLEAN --> DB
+  REBUILD --> DB
+  REPORT --> DB
+  REPORT --> MET
   JOBS --> MET[metrics]
   MAIN -->|3. listen| HTTP[liveness, readiness, metrics]
   MET --> HTTP
 ```
 
-The service does two things for each reality, in this order: **migrate**, then **run the jobs**. Its only HTTP
+The service does two things for each reality, in this order: **migrate** (and restore the Board on replaced
+source tables, 4.6), then **run the jobs**. Its only HTTP
 paths are `/liveness`, `/readiness` and `/metrics`.
 
-**The service checks nothing.** It does not look at the installed triggers, the flat rows or the queue's
-content, and it reports no such state. What it reports is in section 6.
+**The service checks one thing while it runs:** every minute it counts the triggers and the source indexes
+that are missing, and reports them. It does not look at the flat rows or the queue's content. What it
+reports is in section 6.
 
 ## 3. The process and its start-up order
 
@@ -68,14 +77,16 @@ The code that migrates a database is not part of the service: it is the package 
 ### 3.1 The order
 
 1. **Read the configuration** (`loadBoardDbConfig`) and create one pool for each reality that has an address.
-2. **Migrate** (`BoardMigrations.onModuleInit`): every reality, one after another.
-3. **Start the jobs** (`BoardJobs.onApplicationBootstrap`). Nest calls it only after every
-   `onModuleInit` passed, so no job runs on a database that was not migrated.
+2. **Migrate** (`BoardMigrations.onModuleInit`): every reality, one after another. After the migrations of
+   a reality, restore the Board on its source tables if it needs it (4.6).
+3. **Start the jobs and the source tables report** (`BoardJobs` and `SourceTablesReport`, each in
+   `onApplicationBootstrap`). Nest calls it only after every `onModuleInit` passed, so neither runs on a
+   database that was not migrated.
 4. **Listen.** From here `/liveness` and `/readiness` answer `{"status":"ok"}`.
 
 ### 3.2 Failing at start ends the process
 
-An invalid configuration or a failed migration fails the start: the service logs `Service startup failed`,
+An invalid configuration, a failed migration or a failed restore fails the start: the service logs `Service startup failed`,
 closes what it opened and ends with exit code 1. The platform restarts the pod, and the restart tries again.
 
 A failure in one reality stops all of them, because it ends the process.
@@ -204,16 +215,85 @@ tests of this service cover the Board's SQL: its `up.sql` and `down.sql` files a
 **A second service that uses the package** gives its own location, with its own migrations state table. Two services
 that share one migrations state table would each see the other's migrations as missing files.
 
+### 4.6 Restoring the Board on the source tables
+
+**Code:** `BoardMigrations.restoreBoardOnSourceTables`; `board.restore_on_source_tables` in the migration
+`board_maintenance`.
+
+The source tables are replaced about once a month: dropped, and created again from a copy. The Board's
+triggers go with the old tables, and so can the indexes it created. **The rule is: after every replacement
+the database service is started again**, with the new release if the replacement changed the structure.
+
+After the migrations of a reality, in a second transaction of its own, the service calls
+`board.restore_on_source_tables(eaglesPerBuildChunk)`. The function does nothing and returns `false` unless:
+
+- a trigger of `board.expected_source_triggers()` is missing, or
+- a row of `board.rebuild_request` is open with `blocks_source_writes` true (a migration asks for it this
+  way: `12-changing-the-board-sql.md` section 5).
+
+Otherwise it does four things and returns `true`, and the service logs
+`Board is restored on the source tables`:
+
+1. Creates the source indexes that are missing (`board.create_missing_source_indexes`). A lookup that any
+   valid index already serves is left alone, whatever that index is called.
+2. Creates the triggers that are missing (`board.create_missing_source_triggers`).
+3. Runs `ANALYZE` on the 15 trigger tables and `gin_clean_pending_list` on the GIN indexes of the tables
+   the Board looks things up in. A table that was just created and filled has no statistics, and a GIN
+   index that existed while it was filled keeps its entries in a pending list that every lookup reads
+   through. Autovacuum corrects both, but the rebuild's lock keeps it out until the rebuild ends.
+4. Computes every flat row again (`board.rebuild_blocking_source_writes`), the same function the initial
+   build calls: it locks the 11 source tables against writes, writes only the rows that differ, removes the
+   rows of eagles that no longer exist, fails if the number of flat rows is not the number of eagles, and
+   closes the open requests. Unlike the initial build it writes a change-log row for each row it corrects
+   or removes, which is what refreshes the open boards, and the `entities:*` row that makes every client
+   check its watched eagles.
+
+Things to know:
+
+- **It is one transaction.** A failure leaves nothing changed: the triggers are still missing, the start
+  fails with `Board restore on the source tables failed for reality <reality>`, and the pod's restart tries
+  again.
+- **Source writes wait** from the first trigger created until the commit. The lock timeout of the migrations
+  applies (`HERD_BOARD_DB_MIGRATION_LOCK_TIMEOUT_MS`).
+- **It runs only when every migration is configured `up`.** While one is `down`, parts of the Board are
+  missing on purpose.
+- **A restore after a change of structure logs every row.** When every flat row differs, the change log
+  gets one row for each eagle in one commit, and every API pod reads them all. Not measured.
+- **A start with nothing to restore writes nothing.** It costs one read of the trigger catalog.
+- **Two pods that start together take turns** on an advisory lock, and the second finds nothing to do. When
+  the first needs longer than the lock timeout, the second fails its start instead, and its restart finds
+  nothing to do. Both were seen: two ready pods at 3,000 eagles, one failed start at 200,000.
+- **A release that does not match the tables fails the start.** With a source column the Board reads
+  renamed or gone, the rebuild fails and nothing changes. The release that knows the new structure must be
+  the one that starts after the replacement.
+- **Not known:** whether the user the service connects as may create triggers and indexes on the tables
+  that come in. The replacement does not copy grants (`OPEN_PRODUCTION_QUESTIONS.md` question 54).
+
+Tested through the built service on 2026-12-31, on a developer machine with generated data. The tables were
+replaced as the replacement's own functions do it: a new table `LIKE` the old one with its indexes, filled
+by one insert, the old one dropped.
+
+- **3,000 eagles:** all 15 trigger tables replaced with changed data, the service started, 57 triggers were
+  back, and a full `CALL board.rebuild()` afterwards found no row to correct.
+- **200,000 eagles:** the restore took 54 seconds when 50,000 flat rows had to be corrected and 40 seconds
+  when none had; the first install of the same data took 64 seconds. **Without step 3 the same restore ran
+  for more than six minutes and was stopped:** after the replacement 188,428 GIN entries were in pending
+  lists and no table had statistics. With `ANALYZE` alone it was still running after five minutes.
+
+The integration tests of `test/database/migrations` cover the restore on the fixture. Not measured: real
+volumes, and the API pods reading tens of thousands of change-log rows from one commit.
+
 ## 5. The jobs
 
 **Code:** `src/database/jobs/`.
 
-`BoardJobs` runs two jobs for each reality:
+`BoardJobs` runs three jobs for each reality:
 
 | Job (`name`) | Statement | Rows for each run (`maxRows`) | Interval |
 |---|---|---|---|
 | `sync queue drain` | `board.sync_queued_eagles` | 500 | 1 second |
 | `change-log cleanup` | `board.delete_expired_change_log_rows` | 10,000 | 1 hour |
+| `rebuild` | `board.rebuild_next_eagles` | 500 | 10 seconds |
 
 - **Each job runs once at start, then on its interval.** The interval is counted from the end of a run.
 - **A run that handled at least `maxRows` rows is repeated at once,** because more is waiting. The drain
@@ -224,6 +304,13 @@ that share one migrations state table would each see the other's migrations as m
 - **After every drain the state of the queue is read** and written to the metrics (section 6).
 - **A failed run is logged** with the job's name and the reality, counted, and tried again at the next
   interval.
+- **The rebuild job serves a request for a rebuild in the background**: a row of `board.rebuild_request`
+  with `blocks_source_writes` false. With no open request a run is one read. With one, each run computes
+  the next 500 eagles after the last one it did (`last_eagle_id` of the request), under the per-eagle locks
+  and with a change-log row for each row it corrects, and is repeated at once. After the last eagle it
+  removes the rows of eagles that no longer exist, writes the `entities:*` row that makes every client check
+  its watched eagles, and closes the request. Source writes are not held, and a stopped service continues where it was.
+  Flat rows are a mix of old and new until it ends.
 - **Each job and each reality runs by itself.** A slow or failing cleanup does not hold the drain, and one
   reality does not hold another.
 
@@ -235,14 +322,23 @@ that share one migrations state table would each see the other's migrations as m
 reality was migrated, so readiness means "migrated and listening". A slow or failing queue does not change
 it: that is for an alert on the metrics.
 
-`GET /metrics` serves the metrics of the Node process and four of the service, each with the label `reality`:
+`GET /metrics` serves the metrics of the Node process and six of the service, each with the label `reality`:
 
 | Metric | Meaning |
 |---|---|
 | `board_db_sync_queue_rows` | Rows in the queue after the last run of the drain. |
 | `board_db_sync_queue_failed_rows` | Rows whose sync failed at least once. |
 | `board_db_sync_queue_oldest_waiting_seconds` | Age of the oldest row that has not failed; 0 when none waits. |
-| `board_db_job_failures_total` | Failed runs of a job. The label `job` says which. |
+| `board_db_job_failures_total` | Failed runs of a job or of the source tables report. The label `job` says which. |
+| `board_db_missing_source_triggers` | Board triggers missing on the source tables, at the last run of the source tables report. |
+| `board_db_missing_source_indexes` | Lookups of the Board in the source tables that no index serves, at the last run of the report. |
+
+**The source tables report** (`src/database/source-tables/`, `SourceTablesReport`) runs once at start and
+then every minute for each reality. It counts with `board.missing_source_triggers()` and
+`board.missing_source_indexes()`, sets the two metrics, and logs the error
+`Board triggers or indexes are missing on the source tables` with the counts and the tables while either is
+above 0. **It repairs nothing, and readiness does not change:** the repair is a start of the service (4.6),
+and a pod that is not ready would block the rollout that brings it.
 
 The three queue metrics are written after each run of the drain that passed. While the drain fails they do
 not move; the failure counter covers that case. While a run waits for the lock of an eagle that another
@@ -259,8 +355,8 @@ and `prom-client`.
 There are three realities (`REALITIES`: `opr`, `drl`, `sim`), each with its own primary database. One pod
 handles all of them.
 
-- **One pool for each reality** (`createDatabasePool`), with at most two connections (`MAX_CONNECTIONS`): one
-  for each job.
+- **One pool for each reality** (`createDatabasePool`), with at most two connections (`MAX_CONNECTIONS`).
+  The three jobs and the report share them, so a run can wait for a connection.
 - **A reality with no address is not served.** `HERD_BOARD_DB_PRIMARY_URL_OPR`, `_DRL` and `_SIM` are each
   optional. At least one must be set.
 
@@ -290,9 +386,10 @@ An invalid value fails the start with the name of the variable.
 | `src/app` | The two modules. `DatabaseModule` creates the configuration, the pools, the migrations and the jobs, and closes the pools at shutdown. |
 | `src/config` | The variables, their checks, and the configuration made from them. |
 | `src/database` | The pool factory and its settings. |
-| `src/database/migrations` | `BoardMigrations`, which migrates each reality at start and names the reality in a failure, and `BOARD_MIGRATIONS_LOCATION`: the SQL folders, `sql/migrations.json` and the migrations state table. |
+| `src/database/migrations` | `BoardMigrations`, which migrates each reality at start, then restores the Board on its source tables (4.6), and names the reality in a failure; and `BOARD_MIGRATIONS_LOCATION`: the SQL folders, `sql/migrations.json` and the migrations state table. |
 | `packages/sql-migrations` | Not in this package. The reading of the configuration file, the migration source for Knex, and the reverts and applies in one transaction (4.5). |
-| `src/database/jobs` | `BoardJobs`: the two jobs, their runs for each reality, their errors and their metrics. |
+| `src/database/jobs` | `BoardJobs`: the three jobs, their runs for each reality, their errors and their metrics. |
+| `src/database/source-tables` | `SourceTablesReport`: the count of missing triggers and indexes, every minute. |
 | `src/api/http` | The health paths and the metrics path. |
 | `src/common` | The metrics and `getErrorInfo`. |
 | `sql` | The migrations and `migrations.json`. |
@@ -303,8 +400,9 @@ An invalid value fails the start with the name of the variable.
   log. Queued eagles stay stale on the boards until it is back. Changes that sync inside the writer's
   transaction are not affected.
 - **A failure at start in one reality stops all of them.**
-- **Nothing reports a broken install.** When the source tables are replaced and the triggers are gone, the
-  service keeps answering `ok` and its metrics show an empty queue. See `08-not-built.md`.
+- **A replacement of the source tables is repaired only by a start.** Until the service is started again
+  no change reaches the flat table. The running service reports it (section 6) and stays ready.
+- **The restore holds source writes** for a full pass over the eagles, like a first install.
 - **The drain calls the database every second for each reality,** also when the queue is empty.
 - **The drain waits for an eagle that another transaction is syncing,** for as long as that transaction is
   open. There is no timeout on purpose: a long write by the replicator must not fail the drain. A transaction
@@ -317,9 +415,8 @@ An invalid value fails the start with the name of the variable.
 
 - **A new job:** add a `BoardJob` to the list that `createBoardJobs` returns (`create-board-jobs.ts`). Its
   statement names `:maxRows`, with the value in the job's `parameters`, and returns a column named
-  `"handledRows"`. A third job
-  makes three runs for each reality against two connections (`MAX_CONNECTIONS`), so a run can then wait for a
-  connection.
+  `"handledRows"`. There are three jobs and a report for each reality against two connections (`MAX_CONNECTIONS`), so a run
+  can already wait for a connection.
 - **A new reality:** add it to `REALITIES`, add its variable to `boardDbEnvironmentSchema`, and add it to
   `urlByReality` in `loadBoardDbConfig`.
 - **A new migration, or any change to the SQL:** `docs/12-changing-the-board-sql.md`.

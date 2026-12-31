@@ -22,6 +22,20 @@ export const syncQueueOldestWaitingSecondsMetric = new Gauge({
   registers: [metricsRegistry],
 });
 
+export const missingSourceTriggersMetric = new Gauge({
+  name: 'board_db_missing_source_triggers',
+  help: 'Board triggers that are missing on the source tables at the last run of the source tables report, by reality.',
+  labelNames: ['reality'] as const,
+  registers: [metricsRegistry],
+});
+
+export const missingSourceIndexesMetric = new Gauge({
+  name: 'board_db_missing_source_indexes',
+  help: 'Lookups of the board in the source tables that no index serves, at the last run of the source tables report, by reality.',
+  labelNames: ['reality'] as const,
+  registers: [metricsRegistry],
+});
+
 export const jobFailureCountMetric = new Counter({
   name: 'board_db_job_failures_total',
   help: 'Number of failed runs of a job, by reality and job.',

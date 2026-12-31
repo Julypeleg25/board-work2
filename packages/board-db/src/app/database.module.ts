@@ -9,6 +9,7 @@ import { DATABASE_POOLS, MIGRATIONS_CONFIG } from '../database/database.tokens';
 import { BoardJobs } from '../database/jobs/board-jobs';
 import { BoardMigrations } from '../database/migrations/board-migrations';
 import { BOARD_MIGRATIONS_LOCATION } from '../database/migrations/board-migrations.constants';
+import { SourceTablesReport } from '../database/source-tables/source-tables-report';
 
 @Module({
   providers: [
@@ -22,6 +23,7 @@ import { BOARD_MIGRATIONS_LOCATION } from '../database/migrations/board-migratio
     { provide: MIGRATIONS_CONFIG, useFactory: () => loadMigrationsConfig(BOARD_MIGRATIONS_LOCATION) },
     BoardMigrations,
     BoardJobs,
+    SourceTablesReport,
   ],
 })
 export class DatabaseModule implements OnApplicationShutdown {

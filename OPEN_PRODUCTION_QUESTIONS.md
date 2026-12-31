@@ -2343,14 +2343,25 @@ tables. The flat table must be made again after that.
 Board created. From that moment no change to them reaches the flat table, and nothing reports it. The boards
 stay wrong without an error.
 
-**What exists today:**
+**What exists since 2026-12-31 (built and tested, `docs/03-board-db.md` 4.6):**
 
-- `CALL board.rebuild()` computes every flat row again, 500 eagles at a time with a commit after each. It
-  locks no source table. It writes only the rows that differ, removes the rows of eagles that no longer
-  exist, and writes one change-log line that tells the API service to fetch everything again. It must be
-  called outside a transaction. Nothing calls it.
-- Nothing puts the triggers or the source indexes back.
-- Nothing notices that triggers are missing (`docs/TO-ANSWER.md` B9).
+- **A start of the database service restores the Board.** When a trigger is missing it creates the missing
+  source indexes and triggers, analyzes the new tables, cleans their GIN indexes and computes every flat
+  row again, in one transaction with source writes waiting. The rule that goes with it: after every
+  replacement the database service is started again, with the new release if the structure changed.
+- **The running service reports missing triggers every minute** (a metric and an error in the log) and
+  repairs nothing.
+- Reverting every migration passes when the triggers are gone.
+- `CALL board.rebuild()` is still there for a repair by hand.
+
+Measured at 200,000 generated eagles on a developer machine: the restore took 40 to 54 seconds. The text
+below this point is the history of how the way was chosen.
+
+**What existed before:**
+
+- `CALL board.rebuild()`. Nothing called it.
+- Nothing put the triggers or the source indexes back.
+- Nothing noticed that triggers were missing.
 
 **Tested on the test database (2026-12-30):**
 
@@ -2363,8 +2374,47 @@ stay wrong without an error.
 4. Applying the migrations again changed nothing: `board_source_triggers` is recorded as applied, so the
    count stayed 54.
 
-So the way the kit's guide gives (`migrations-opencode/board-kit/repo-docs/06-problems.md`: revert
-`board_source_triggers`, apply it again, then rebuild) does not work today.
+So reverting `board_source_triggers`, applying it again and then rebuilding, which the guide of the removed
+board kit gave, does not work today.
+
+**How the replacement is done (owner pasted the code, 2026-12-31).** It is five PostgreSQL functions in the
+schema `replications`, called by a person.
+
+- `clone_and_backup_tables_with_sync_and_monitor_from_schemas` takes a list of tables and three schema
+  names: the side schema, the live schema and a backup schema. `clone_and_backup_tables_and_views` does the
+  same and also saves the creation scripts of the listed views, drops the views before, and creates them
+  again after.
+- For each name, `clone_and_backup_table_with_sync_and_monitor_from_schema` replaces three tables: the
+  table, `<table>_sync` and `<table>_monitor`.
+- For each of those, `clone_and_backup_table_from_schema` copies the live table into the backup schema,
+  **drops the live table**, and clones the side table into its place.
+- The clone (`clone_table_between_schemas`) is
+  `CREATE TABLE ... (LIKE ... INCLUDING CONSTRAINTS INCLUDING INDEXES INCLUDING DEFAULTS)` and then
+  `INSERT INTO ... SELECT *`.
+
+What follows from the code:
+
+- **It is a drop and a clone, not a rename.** Every trigger on a replaced table is gone. The 2026-12-30
+  test (point 1 above) showed the same on a table replaced by hand.
+- **The new table has the indexes of the side table,** under new generated names and without comments. An
+  index the Board created on the old live table is there only if the side table has an equal one. The
+  Board finds its own source indexes by name and comment, so it will not see an equal one as its own.
+- **Grants are not copied.** The new table has its owner's rights only. The API service reads the eagle
+  table for entity data. Not checked: which user reads it, and whether default rights cover it.
+- **One call is one transaction,** because a function cannot commit. All the tables of the call are
+  replaced together, and each dropped table stays locked until the end. This answers question 1 for the
+  tables of one call. Not known: whether one reality is one call.
+- **A table that is missing on the side is skipped with an error line,** and the others are still replaced.
+- **The functions already put back one kind of dependent object, the views.** Nothing does that for the
+  Board's triggers.
+
+**The way this makes possible (recommended by the assistant, 2026-12-31, not decided).** One Board function
+creates the missing source indexes and triggers from the two lists the Board already has
+(`board.required_source_indexes()`, `board.expected_source_triggers()`). The person who runs the
+replacement calls it as the last step of the same transaction, so no source write can happen while the
+triggers are missing. `CALL board.rebuild()` runs right after, as a call of its own, because it commits
+in chunks. Until it ends, the flat rows that differ are old. This needs one more call in the replacement's
+script, which belongs to the replicator's team.
 
 **What must happen after a replacement, in this order:** the source indexes are created again, the triggers
 are created again, and only then the flat table is made again. If the flat table is made first, a change
@@ -2398,6 +2448,19 @@ that arrives before the triggers exist is missed.
 3. Are the realities replaced together or each on its own?
 4. After a replacement, how long may the boards be stale?
 5. How long may the replicator's writes wait?
+6. **Which database user does the database service connect as, and may it create triggers and indexes,
+   run `ANALYZE` and clean a GIN index on the tables that come in?** The replacement does not copy grants,
+   and the new tables belong to whoever ran it. If it may not, the restore fails and the service does not
+   start. This is the risk that is least known.
+7. Can the restart of the database service be the last step of the replacement's procedure, inside the
+   minutes in which the clients are already down?
+8. How many pods of the database service run? With more than one, a second pod can fail its start while
+   the first restores, and start cleanly at its next try.
+9. In INT, right after a real replacement and before anything else runs: what do
+   `SELECT pending_tuples FROM pgstatginindex('<index>')` on the GIN indexes of the wolf, elephant and eagle
+   tables and `SELECT reltuples FROM pg_class` on the new tables show? On generated data the pending lists
+   held 188,428 entries and no table had statistics; the restore corrects both itself, and this would
+   confirm that the real replacement leaves the same state.
 
 ## 55. Is there a connection pooler between the API service and the database?
 

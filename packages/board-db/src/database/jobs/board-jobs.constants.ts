@@ -6,6 +6,10 @@ export const CHANGE_LOG_CLEANUP_INTERVAL_MS = 3_600_000;
 
 export const CHANGE_LOG_CLEANUP_MAX_ROWS = 10_000;
 
+export const REBUILD_INTERVAL_MS = 10_000;
+
+export const REBUILD_MAX_ROWS = 500;
+
 export const SYNC_QUEUE_STATE_STATEMENT = `
   SELECT count(*)::int AS "queuedRows",
          count(*) FILTER (WHERE failed_attempts > 0)::int AS "failedRows",

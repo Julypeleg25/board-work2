@@ -81,7 +81,8 @@ In the same file, add the column in **five** places of the function:
 The insert's column list and the select below it are matched by position. Add the column at the same place in
 both.
 
-`board.rebuild` and the initial build call this function, so they need no change.
+`board.rebuild`, `board.rebuild_blocking_source_writes` (the initial build and the restore) and
+`board.rebuild_next_eagles` call this function, so they need no change.
 
 ## Step 4. The trigger function of the source table
 

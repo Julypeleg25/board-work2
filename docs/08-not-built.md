@@ -11,28 +11,31 @@ and questions that only production can answer (the owner's file of open producti
 
 ## 1. Needed, and not built
 
-### 1.1 Putting the triggers back after the source tables are replaced
+### 1.1 Repairing a replacement of the source tables without a start of the database service
 
-The source tables are dropped and replaced about once a month. The Board's triggers go with them, and nothing
-installs them again.
+Built since 2026-12-31: at its start the database service puts the missing triggers and indexes back and
+computes every flat row again, and while it runs it reports missing triggers every minute
+(`docs/03-board-db.md` 4.6 and section 6).
 
-**Today:** nothing reports the missing triggers. The database service checks nothing after its start and stays
-ready. A person finds them with the query of `docs/09-operations.md` section 4, step 2. From the replacement
-until someone acts, no change reaches the flat table: boards show old data and no error appears on them. No
-way of putting the triggers back is written down or tried: `docs/TO-ANSWER.md` A11.
+**Not built:** a repair by the running service. From the replacement until the service is started again, no
+change reaches the flat table. This is on purpose: the repair holds source writes, and a replacement can
+come with a new structure that only a new release knows.
 
-**More:** `docs/01-overview.md` section 7, `docs/02-board-database.md` section 9, `docs/03-board-db.md`
-section 10. The skill `change-board-sql` stops at this case.
+**Not known:** whether the service's database user may create triggers and indexes on the tables that come
+in, and whether the restart is a step of the replacement's procedure (the owner's file of open production
+questions, question 54). Not measured: how long the restore holds source writes at real volumes (54
+seconds at 200,000 generated eagles on a developer machine).
 
-### 1.2 Filling the existing rows when a column is added to the flat row
+### 1.2 A migration that changes the flat row in a database that has applied the migrations
 
-A migration can add a column and teach the sync to compute it. Nothing then computes it for the rows that
-already exist: a row gets the new value only when its eagle next changes.
+Built since 2026-12-31: the two ways to give existing rows a new value. A migration adds a row to
+`board.rebuild_request`; with `blocks_source_writes` true the next start computes every row in one
+transaction, with it false the rebuild job does it in the background (`docs/03-board-db.md` 4.6 and
+section 5).
 
-**Today:** this cannot happen yet. No database outside the tests has applied the migrations, so a column is
-added in the migration that creates the table and the first build computes it for every row. The skill `add-flat-row-column` covers
-only that case, and stops when a database has applied them. A way through the sync queue was discussed (a
-queue reason of its own, real changes drained first, a separate measurement) and is not built or decided.
+**Not built:** such a migration itself. No database outside the tests has applied the migrations, so every
+change so far was made in the existing files, and the steps of `docs/12-changing-the-board-sql.md`
+section 5 were never done. The skill `add-flat-row-column` stops when a database has applied them.
 
 ### 1.3 A regular measurement of flat rows that are wrong
 

@@ -311,7 +311,10 @@ functions that call it, then the triggers, then the functions of the jobs, then 
   migrations add, drop or rename, and each function from the last migration that defines it.
 - **A flat row can be behind**: while its eagle is in the queue, and in the overlap case of 4.2.
 - **The triggers live on tables the Board does not own.** When those tables are dropped and replaced, the
-  triggers are gone. Nothing puts them back yet.
+  triggers are gone, and the Board follows nothing until the database service is started again
+  (`03-board-db.md` 4.6). The functions for it are `board.missing_source_triggers()`,
+  `board.create_missing_source_triggers()` and the same two for the source indexes, in the migrations
+  `board_source_triggers` and `board_source_indexes`.
 
 ## 10. Changing this code
 

@@ -1,14 +1,17 @@
 import { type MigrationConfig, setMigrationStates, type TransactionSettings } from '@herd/sql-migrations';
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import type { Knex } from 'knex';
 import { BOARD_DB_CONFIG } from '../../config/config.tokens';
 import type { BoardDbConfig } from '../../config/board-db-config.types';
 import type { RealityDatabasePool } from '../database-pool.types';
 import { DATABASE_POOLS, MIGRATIONS_CONFIG } from '../database.tokens';
 import {
   BOARD_MIGRATIONS_LOCATION,
+  BOARD_RESTORE_STATEMENT,
   EAGLES_PER_BUILD_CHUNK_SETTING,
   LOCK_TIMEOUT_SETTING,
 } from './board-migrations.constants';
+import type { BoardRestoreResult } from './board-migrations.types';
 
 @Injectable()
 export class BoardMigrations implements OnModuleInit {
@@ -43,6 +46,34 @@ export class BoardMigrations implements OnModuleInit {
         reality,
         ...changedMigrations,
       });
+
+      if (!this.migrationsConfig.every(({ state }) => state === 'up')) continue;
+
+      const isBoardRestored = await this.restoreBoardOnSourceTables(pool).catch((error: Error) => {
+        throw new Error(
+          `Board restore on the source tables failed for reality ${reality}: ${error.message}`,
+          {
+            cause: error,
+          },
+        );
+      });
+
+      if (isBoardRestored) this.logger.log({ message: 'Board is restored on the source tables', reality });
     }
+  }
+
+  private restoreBoardOnSourceTables(pool: Knex): Promise<boolean> {
+    return pool.transaction(async (transaction) => {
+      await transaction.raw('SELECT set_config(:name, :value, true)', {
+        name: LOCK_TIMEOUT_SETTING,
+        value: `${this.config.migrationLockTimeoutMs}ms`,
+      });
+
+      const result = await transaction.raw<{ rows: BoardRestoreResult[] }>(BOARD_RESTORE_STATEMENT, {
+        eaglesPerBuildChunk: this.config.eaglesPerBuildChunk,
+      });
+
+      return result.rows[0].isBoardRestored;
+    });
   }
 }

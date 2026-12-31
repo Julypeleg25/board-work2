@@ -30,8 +30,9 @@ Read first: `docs/12-changing-the-board-sql.md`. Background: `docs/02-board-data
   it. The change needs a new migration (`docs/12-changing-the-board-sql.md` section 5). The steps for that
   are not written as a skill, and the owner decides them.
 - **The change is a new column of `board.eagle_row`.** Use the skill `add-flat-row-column`.
-- **The change puts triggers or indexes back after the source tables were replaced.** **STOP.** That
-  operation is not designed yet (`OPEN_PRODUCTION_QUESTIONS.md`, question 54).
+- **The change is meant to put triggers or indexes back after the source tables were replaced.** **STOP.**
+  No SQL change is needed for that: a start of the database service does it
+  (`docs/03-board-db.md` 4.6). Say so and ask what is really wanted.
 
 ## Step 1. Find the migration
 
@@ -80,7 +81,9 @@ Change the statement where it is. Then:
 
   | Reader | What it expects |
   |---|---|
-  | `packages/board-db/src/database/jobs/create-board-jobs.ts` | `board.sync_queued_eagles(integer)` and `board.delete_expired_change_log_rows(integer, interval)`, each returning one number |
+  | `packages/board-db/src/database/jobs/create-board-jobs.ts` | `board.sync_queued_eagles(integer)`, `board.delete_expired_change_log_rows(integer, interval)` and `board.rebuild_next_eagles(integer)`, each returning one number |
+  | `packages/board-db/src/database/migrations/board-migrations.constants.ts` | `board.restore_on_source_tables(integer)`, returning a boolean |
+  | `packages/board-db/src/database/source-tables/source-tables-report.constants.ts` | `board.missing_source_triggers()` and `board.missing_source_indexes()`, with the columns `source_schema` and `source_table` |
   | `packages/service/src/database/change-log/` | The columns of `board.change_log`, the values of `kind` and the bits of `impact` |
   | `tools/sql/verify-board-query-metadata.mjs` | The text of `board.changed_fields`, `board.write_eagle_rows` and `board.on_eagle_change` |
 
@@ -104,11 +107,15 @@ Change the statement where it is. Then:
 
 The triggers are not written one by one. They are created from the rows of
 `board.expected_source_triggers()` in `board_source_triggers`: three triggers for each row (after insert,
-after update, after delete), all `ENABLE ALWAYS`. The `down.sql` reads the same list.
+after update, after delete), all `ENABLE ALWAYS`. `board.create_missing_source_triggers()` creates the
+ones that are not there, in the migration and again at a start of the service after the source tables were
+replaced. The `down.sql` reads the same list.
 
 - **Add:** one row: schema, table, name prefix, function name, argument. A second set on the same table
   needs another name prefix.
 - **Remove:** delete the row.
+- **A new table the flat row is computed from** also goes into the lock list of
+  `board.rebuild_blocking_source_writes` (`board_maintenance`).
 - **Then change the count.** Nineteen rows make 57 triggers today. The number is written in:
   - `packages/board-db/test/database/migrations/board-migrations.integration.spec.ts`
   - `docs/02-board-database.md`, `docs/08-not-built.md`, `docs/09-operations.md`,

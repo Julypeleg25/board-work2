@@ -26,27 +26,44 @@ LANGUAGE sql IMMUTABLE AS $$
     ('herd', 'boar',         'board_filter_option_change', 'on_filter_option_source_change', 'boar')
 $$;
 
--- Three statement triggers per row of the list: after insert, after update and after delete.
-DO $$
+-- The triggers the list above asks for that are not on their table: three statement triggers for each row of the
+-- list, after insert, after update and after delete. A table that does not exist misses all of its triggers.
+CREATE FUNCTION board.missing_source_triggers()
+RETURNS TABLE (source_schema text, source_table text, trigger_name text, function_name text, argument text,
+               trigger_event text, transition_tables text)
+LANGUAGE sql STABLE AS $$
+  SELECT expected.source_schema, expected.source_table, expected.name_prefix || '_' || events.suffix,
+         expected.function_name, expected.argument, events.trigger_event, events.transition_tables
+    FROM board.expected_source_triggers() expected
+   CROSS JOIN (VALUES
+           ('after_insert', 'AFTER INSERT', 'REFERENCING NEW TABLE AS new_rows'),
+           ('after_update', 'AFTER UPDATE', 'REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows'),
+           ('after_delete', 'AFTER DELETE', 'REFERENCING OLD TABLE AS old_rows')
+         ) AS events(suffix, trigger_event, transition_tables)
+   WHERE NOT EXISTS (
+           SELECT 1 FROM pg_trigger source_trigger
+            WHERE source_trigger.tgrelid = to_regclass(format('%I.%I', expected.source_schema, expected.source_table))
+              AND source_trigger.tgname = expected.name_prefix || '_' || events.suffix)
+   ORDER BY expected.source_schema, expected.source_table, 3
+$$;
+
+-- Creates each missing trigger and returns how many it created. It can run again at any time: with every trigger in
+-- place it does nothing. Source tables that were replaced come without the board's triggers; this puts them back.
+CREATE FUNCTION board.create_missing_source_triggers()
+RETURNS int LANGUAGE plpgsql AS $$
 DECLARE
-  expected      record;
-  trigger_event record;
-  trigger_name  text;
+  missing       record;
+  created_count int := 0;
 BEGIN
-  FOR expected IN SELECT * FROM board.expected_source_triggers() LOOP
-    FOR trigger_event IN SELECT * FROM (VALUES
-        ('after_insert', 'AFTER INSERT', 'REFERENCING NEW TABLE AS new_rows'),
-        ('after_update', 'AFTER UPDATE', 'REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows'),
-        ('after_delete', 'AFTER DELETE', 'REFERENCING OLD TABLE AS old_rows')
-      ) AS events(suffix, event, transition_tables)
-    LOOP
-      trigger_name := expected.name_prefix || '_' || trigger_event.suffix;
-      EXECUTE format('CREATE TRIGGER %I %s ON %I.%I %s FOR EACH STATEMENT EXECUTE FUNCTION board.%I(%s)',
-                     trigger_name, trigger_event.event, expected.source_schema, expected.source_table,
-                     trigger_event.transition_tables, expected.function_name,
-                     coalesce(quote_literal(expected.argument), ''));
-      EXECUTE format('ALTER TABLE %I.%I ENABLE ALWAYS TRIGGER %I',
-                     expected.source_schema, expected.source_table, trigger_name);
-    END LOOP;
+  FOR missing IN SELECT * FROM board.missing_source_triggers() LOOP
+    EXECUTE format('CREATE TRIGGER %I %s ON %I.%I %s FOR EACH STATEMENT EXECUTE FUNCTION board.%I(%s)',
+                   missing.trigger_name, missing.trigger_event, missing.source_schema, missing.source_table,
+                   missing.transition_tables, missing.function_name, coalesce(quote_literal(missing.argument), ''));
+    EXECUTE format('ALTER TABLE %I.%I ENABLE ALWAYS TRIGGER %I',
+                   missing.source_schema, missing.source_table, missing.trigger_name);
+    created_count := created_count + 1;
   END LOOP;
+  RETURN created_count;
 END $$;
+
+SELECT board.create_missing_source_triggers();
