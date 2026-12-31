@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Action, ActionReducer, MemoizedSelector } from '@ngrx/store';
 import { BehaviorSubject, distinctUntilChanged, firstValueFrom, map, Observable, Subscription } from 'rxjs';
-import { BoardQuery, BoardEvent } from '@herd/models';
+import { BoardQueryInput, BoardEvent } from '@herd/models';
 import { filter, timeout } from 'rxjs';
 import {
   boardEventActions,
@@ -101,7 +101,7 @@ const store = createStore();
 const selectBoards = boardsFeature.selectBoards;
 const selectRow = eagleViewsFeature.selectROW;
 
-const query: BoardQuery = {
+const query: BoardQueryInput = {
   selection: { wolfIds: ['701', '702'] },
   filters: {},
   groupBy: ['WOLF'],

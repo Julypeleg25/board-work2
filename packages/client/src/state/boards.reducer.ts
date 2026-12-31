@@ -1,5 +1,10 @@
 import { createFeature, createReducer, on } from '@ngrx/store';
-import { type BoardQuery, type BoardResult, type BoardResultEvent } from '@herd/models';
+import {
+  boardQuerySchema,
+  type BoardQueryInput,
+  type BoardResult,
+  type BoardResultEvent,
+} from '@herd/models';
 import { getBoardQueryKey, getBoardFilterOptionsQueryKey } from '@herd/utils';
 import { BoardsActions, MAX_OPEN_BOARDS } from './boards.actions';
 import { SavedBoardsActions } from './saved-boards.state';
@@ -7,7 +12,7 @@ import { SavedBoardsActions } from './saved-boards.state';
 export interface BoardEntry {
   boardId: string;
   rootLabel: string;
-  query: BoardQuery;
+  query: BoardQueryInput;
   queryKey: string;
   filterOptionsQueryKey: string;
   result?: BoardResult;
@@ -33,7 +38,7 @@ export const boardsFeature = createFeature({
             boardId,
             rootLabel,
             query,
-            queryKey: getBoardQueryKey(query),
+            queryKey: getBoardQueryKey(boardQuerySchema.parse(query)),
             filterOptionsQueryKey: getBoardFilterOptionsQueryKey(query),
             requestPending: true,
             expandedGroupIds: [],
@@ -41,7 +46,7 @@ export const boardsFeature = createFeature({
     ),
     on(BoardsActions.boardQueryChanged, (state, { boardId, query }) => {
       const board: BoardEntry | undefined = state.boards[boardId];
-      const queryKey = getBoardQueryKey(query);
+      const queryKey = getBoardQueryKey(boardQuerySchema.parse(query));
       if (!board || board.queryKey === queryKey) {
         return state;
       }

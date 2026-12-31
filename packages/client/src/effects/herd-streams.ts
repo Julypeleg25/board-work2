@@ -150,11 +150,12 @@ export const localSavedBoardsStorage = (
           return [];
         }
         return parsed.flatMap((entry) => {
-          const board = persistedBoardSchema.safeParse(withCharacterType(entry, characterType));
-          if (!board.success) {
+          const savedBoard = withCharacterType(entry, characterType);
+          if (!persistedBoardSchema.safeParse(savedBoard).success) {
             logClientFailure('storage_read_failed');
+            return [];
           }
-          return board.success ? [board.data] : [];
+          return [savedBoard as PersistedBoard];
         });
       } catch {
         logClientFailure('storage_read_failed');

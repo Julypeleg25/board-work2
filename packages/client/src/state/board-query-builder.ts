@@ -1,5 +1,5 @@
 import type {
-  BoardQuery,
+  BoardQueryInput,
   CharacterType,
   GroupOption,
   EagleSelection,
@@ -49,7 +49,7 @@ export const parseIds = (text: string): string[] => {
   ];
 };
 
-export const buildBoardQuery = (form: BoardForm, characterType: CharacterType): BoardQuery | null => {
+export const buildBoardQuery = (form: BoardForm, characterType: CharacterType): BoardQueryInput | null => {
   const ids = parseIds(form.ids);
   if (ids.length === 0) {
     return null;
@@ -74,7 +74,11 @@ export const boardLabel = (form: Pick<BoardForm, 'kind' | 'ids'>): string => {
   return `${SELECTION_LABELS[form.kind]}: ${shown}`;
 };
 
-export const withGroupBy = (query: BoardQuery, level: number, option: GroupOption | ''): BoardQuery => {
+export const withGroupBy = (
+  query: BoardQueryInput,
+  level: number,
+  option: GroupOption | '',
+): BoardQueryInput => {
   const target = Math.min(level, query.groupBy.length);
   const levels = [...query.groupBy];
   if (option === '') {

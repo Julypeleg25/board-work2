@@ -4,12 +4,12 @@ import {
   SortDirection,
   SortOption,
   type BoardGroup,
-  type BoardQuery,
+  type BoardQueryInput,
   type BoardResult,
   type EagleEntity,
 } from '@herd/models';
 
-export const createBoardQuery = (overrides: Partial<BoardQuery> = {}): BoardQuery => ({
+export const createBoardQuery = (overrides: Partial<BoardQueryInput> = {}): BoardQueryInput => ({
   characterType: CharacterType.OPERATIONAL,
   selection: { foxIds: ['fox-1'] },
   filters: {},

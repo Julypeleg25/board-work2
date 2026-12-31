@@ -3,4 +3,6 @@ import type { boardFiltersSchema, polygonPointSchema } from './board-filters.sch
 
 export type BoardFilters = z.output<typeof boardFiltersSchema>;
 
+export type BoardFiltersInput = z.input<typeof boardFiltersSchema>;
+
 export type PolygonPoint = z.output<typeof polygonPointSchema>;

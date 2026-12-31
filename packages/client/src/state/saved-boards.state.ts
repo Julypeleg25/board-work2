@@ -1,5 +1,10 @@
 import { createActionGroup, createFeature, createReducer, createSelector, on, props } from '@ngrx/store';
-import { type BoardCountEvent, type BoardCountQuery, type BoardQuery } from '@herd/models';
+import {
+  boardQuerySchema,
+  type BoardCountEvent,
+  type BoardCountQueryInput,
+  type BoardQueryInput,
+} from '@herd/models';
 import { getBoardCountQueryKey, getBoardQueryKey } from '@herd/utils';
 import { BoardsActions } from './boards.actions';
 import { MAX_OPEN_BOARDS } from './boards.actions';
@@ -8,7 +13,7 @@ import { createEqualSelector, selectorPerKey } from './memo';
 export interface SavedBoard {
   boardId: string;
   rootLabel: string;
-  query: BoardQuery;
+  query: BoardQueryInput;
   boardQueryKey: string;
   countQueryKey: string;
   open: boolean;
@@ -37,16 +42,20 @@ export const SavedBoardsActions = createActionGroup({
   },
 });
 
-export const toBoardCountQuery = (query: BoardQuery): BoardCountQuery => ({
+export const toBoardCountQuery = (query: BoardQueryInput): BoardCountQueryInput => ({
   characterType: query.characterType,
   selection: query.selection,
   filters: query.filters,
 });
 
-const queryKeysOf = (query: BoardQuery): Pick<SavedBoard, 'boardQueryKey' | 'countQueryKey'> => ({
-  boardQueryKey: getBoardQueryKey(query),
-  countQueryKey: getBoardCountQueryKey(toBoardCountQuery(query)),
-});
+const queryKeysOf = (query: BoardQueryInput): Pick<SavedBoard, 'boardQueryKey' | 'countQueryKey'> => {
+  const parsedQuery = boardQuerySchema.parse(query);
+
+  return {
+    boardQueryKey: getBoardQueryKey(parsedQuery),
+    countQueryKey: getBoardCountQueryKey(parsedQuery),
+  };
+};
 
 const openCount = (state: SavedBoardsState) =>
   Object.values(state.boards).filter((board) => board.open).length;
@@ -193,7 +202,7 @@ export function hasBadge(board: SavedBoard | undefined): boolean {
 export interface CountSubscriptionRequest {
   key: string;
   boardId: string;
-  query: BoardCountQuery;
+  query: BoardCountQueryInput;
   queryKey: string;
 }
 

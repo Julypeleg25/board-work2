@@ -1,5 +1,5 @@
 import { createSelector } from '@ngrx/store';
-import { BoardQuery, BoardResult } from '@herd/models';
+import { BoardQueryInput, BoardResult } from '@herd/models';
 import { BoardEntry, boardsFeature } from './boards.reducer';
 import { BoardRow, flattenBoardRows } from './board-rows';
 import { createEqualSelector, EMPTY, selectorPerKey } from './memo';
@@ -29,7 +29,7 @@ export const selectBoardRows = selectorPerKey((boardId: string) =>
 export interface BoardSubscriptionRequest {
   key: string;
   boardId: string;
-  query: BoardQuery;
+  query: BoardQueryInput;
   queryKey: string;
 }
 

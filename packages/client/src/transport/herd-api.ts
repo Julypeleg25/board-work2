@@ -3,8 +3,8 @@ import type { EagleEntitiesFetch } from './herd-api.types';
 import { defer, distinctUntilChanged, finalize, map, Observable, Subscription } from 'rxjs';
 import type {
   BoardCountEvent,
-  BoardCountQuery,
-  BoardQuery,
+  BoardCountQueryInput,
+  BoardQueryInput,
   BoardResultEvent,
   CharacterType,
   EagleEntity,
@@ -104,11 +104,11 @@ export class HerdApi {
     return this.socket.state$;
   }
 
-  boardEvents(boardId: string, query: BoardQuery): Observable<BoardResultEvent> {
+  boardEvents(boardId: string, query: BoardQueryInput): Observable<BoardResultEvent> {
     return this.subscribeUntilDisposed<BoardResultEvent>(BOARD_SUBSCRIPTION, { boardId, query }, 'board');
   }
 
-  boardCount(boardId: string, query: BoardCountQuery): Observable<BoardCountEvent> {
+  boardCount(boardId: string, query: BoardCountQueryInput): Observable<BoardCountEvent> {
     return this.subscribeUntilDisposed<BoardCountEvent>(
       BOARD_COUNT_SUBSCRIPTION,
       { boardId, query },
