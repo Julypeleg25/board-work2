@@ -21,14 +21,14 @@ export const setMigrationStates = (
       await transaction.raw('SELECT set_config(:name, :value, true)', { name, value });
     }
 
-    const [alreadyAppliedMigrations]: [Migration[]] = await transaction.migrate.list(knexMigratorConfig);
-    const alreadyAppliedNames = new Set(alreadyAppliedMigrations.map(({ name }) => name));
+    const [appliedMigrations]: [Migration[]] = await transaction.migrate.list(knexMigratorConfig);
+    const appliedMigrationNames = new Set(appliedMigrations.map(({ name }) => name));
     const migrationsToRevert = migrationsConfig
-      .filter(({ name, state }) => state === 'down' && alreadyAppliedNames.has(name))
+      .filter(({ name, state }) => state === 'down' && appliedMigrationNames.has(name))
       .map(({ name }) => name)
       .reverse();
     const migrationsToApply = migrationsConfig
-      .filter(({ name, state }) => state === 'up' && !alreadyAppliedNames.has(name))
+      .filter(({ name, state }) => state === 'up' && !appliedMigrationNames.has(name))
       .map(({ name }) => name);
 
     for (const name of migrationsToRevert) await transaction.migrate.down({ ...knexMigratorConfig, name });

@@ -74,6 +74,8 @@ export const loadHerdFixture = async (db: Knex): Promise<void> => {
     await client.query(
       'DROP SCHEMA IF EXISTS board CASCADE; DROP SCHEMA IF EXISTS herd CASCADE; DROP SCHEMA IF EXISTS zoo CASCADE; DROP SCHEMA IF EXISTS upstream CASCADE',
     );
+    // The database service sets this for its migration transaction; the initial build fails without it.
+    await client.query("SET board.eagles_per_build_chunk = '500'");
     for (const file of [...SOURCE_FILES, ...BOARD_FILES]) await client.query(readSchemaFile(file));
     await client.query(SEED);
     await client.query('CALL board.rebuild()');

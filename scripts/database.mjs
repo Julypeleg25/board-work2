@@ -71,10 +71,15 @@ export function runFile(file) {
 }
 
 // The board is the migrations of the board-db package that its configuration file marks "up". Each one runs
-// in its own transaction here; the service applies them all in one.
+// in its own transaction here; the service applies them all in one. The service also sets the build chunk size
+// for its transaction, and the initial build fails without it.
 export function migrateBoard() {
   for (const file of boardFiles) {
-    sql('BEGIN;\n' + readFileSync(root + file, 'utf8') + '\nCOMMIT;');
+    sql(
+      "BEGIN;\nSET LOCAL board.eagles_per_build_chunk = '500';\n" +
+        readFileSync(root + file, 'utf8') +
+        '\nCOMMIT;',
+    );
     console.log('Installed ' + file);
   }
 }
