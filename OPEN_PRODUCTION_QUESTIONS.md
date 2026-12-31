@@ -865,7 +865,7 @@ its documents) was removed from this repository the same day.
 **Removed again (owner, 2026-12-31: "the kit was temp, we will use only the new service and library from now on").**
 The whole folder `migrations-opencode` is deleted: the kit, its Word files and zip, the timer document and the
 kit test. The board SQL is now written only in `packages/board-db/sql/migrations`
-(`docs/12-changing-the-board-sql.md`). The small tool that writes Word files was kept as
+(`packages/board-db/docs/10-board-sql-migration-procedures.md`). The small tool that writes Word files was kept as
 `tools/docx/docx-writer.mjs`. Everything else is in the git history before this date. Later entries that name
 the kit describe the state before the removal. Open after it: a Word file that tells the agent in the actual
 repo how to use the service and the library, and how the SQL gets the actual names without the kit's render.
@@ -1670,7 +1670,7 @@ margin. This is not confirmed.
 or on the database, `SELECT rolname, rolconfig FROM pg_roles WHERE rolname = '<the replicator role>'` and
 `SELECT datname, setconfig FROM pg_db_role_setting JOIN pg_database ON oid = setdatabase`.
 
-**What the answer changes:** only the wording of the reason in `docs/02-board-database.md` section 5.3. The
+**What the answer changes:** only the wording of the reason in `docs/02-flat-table-sync-and-triggers.md` section 5.3. The
 writer's recommendation is to keep the triggers `ENABLE ALWAYS` either way; the owner has not ruled on it.
 
 ## 42. Can a wolf have no name?
@@ -2332,8 +2332,8 @@ Asked 2026-12-30. Corrected the same day: the first text said that nothing fills
 time. That was wrong, `board.rebuild()` exists. Who can answer: the owner, with the team that runs the
 replicator.
 
-**Where:** the migrations `board_source_indexes`, `board_source_triggers`, `board_maintenance` and
-`board_initial_build` in `packages/board-db/sql/migrations`, and `docs/decisions/002-...`.
+**Where:** the migrations `board_source_indexes`, `board_source_triggers` and `board_maintenance`
+in `packages/board-db/sql/migrations`, and `docs/decisions/001-...`.
 
 **The fact, from the owner (2026-12-30):** on a rollback and on a change of the source tables, the source
 tables are replicated on the side under a different name. When that is finished, they replace the live
@@ -2343,7 +2343,7 @@ tables. The flat table must be made again after that.
 Board created. From that moment no change to them reaches the flat table, and nothing reports it. The boards
 stay wrong without an error.
 
-**What exists since 2026-12-31 (built and tested, `docs/03-board-db.md` 4.6):**
+**What exists since 2026-12-31 (built and tested, `docs/03-board-db-migrations-and-jobs.md` 4.6):**
 
 - **A release restores the Board (owner, 2026-12-31: "more by migrations, less in general comparisons").**
   After every replacement a release raises `timesApplied` of the migrations `board_source_indexes` and
@@ -2455,7 +2455,7 @@ that arrives before the triggers exist is missed.
    run `ANALYZE` and clean a GIN index on the tables that come in?** The replacement does not copy grants,
    and the new tables belong to whoever ran it. If it may not, the restore fails and the service does not
    start. This is the risk that is least known.
-7. Can the restart of the database service be the last step of the replacement's procedure, inside the
+7. Can the deployment of the release that raises `timesApplied` be the last step of the replacement's procedure, inside the
    minutes in which the clients are already down?
 8. How many pods of the database service run? With more than one, a second pod can fail its start while
    the first restores, and start cleanly at its next try.

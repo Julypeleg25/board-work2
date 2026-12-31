@@ -104,7 +104,7 @@ input FiltersInput {
   isTimeCritical: Boolean
   "['true']: has a value; ['false']: has none; [from, to]: between"
   latestEventAt: [String!]
-  "Contains the text. % and _ are ordinary characters. An empty text is no filter."
+  "The whole remark equals one of the texts."
   remark: [String!]
   clan: [String!]
   policy: Boolean

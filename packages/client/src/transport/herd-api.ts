@@ -1,5 +1,5 @@
 import { toEagleViewData } from '../eagle-views/eagle-view-data.utils';
-import type { EagleEntitiesFetch } from './herd-api.types';
+import type { EagleCodeSearch, EagleEntitiesFetch } from './herd-api.types';
 import { defer, distinctUntilChanged, finalize, map, Observable, Subscription } from 'rxjs';
 import type {
   BoardCountEvent,
@@ -34,6 +34,10 @@ export const BOARD_COUNT_SUBSCRIPTION = `subscription BoardCount($boardId: ID!, 
 
 export const BOARD_FILTER_OPTIONS_SUBSCRIPTION = `subscription BoardFilterOptions($query: FilterOptionsQueryInput!) {
   boardFilterOptions(query: $query)
+}`;
+
+export const SEARCH_EAGLE_IDS_SUBSCRIPTION = `subscription SearchEagleIds($input: EagleCodeSearchInput!) {
+  searchEagleIds(input: $input)
 }`;
 
 export const ENTITY_VERSION_CHANGES_SUBSCRIPTION = `subscription EntityVersionChanges($characterType: CharacterType!) {
@@ -121,6 +125,14 @@ export class HerdApi {
       BOARD_FILTER_OPTIONS_SUBSCRIPTION,
       { query: { characterType: query.characterType, selection: query.selection } },
       'boardFilterOptions',
+    );
+  }
+
+  searchEagleIds({ eagleIds, text }: EagleCodeSearch): Observable<string[]> {
+    return this.subscribeUntilDisposed<string[]>(
+      SEARCH_EAGLE_IDS_SUBSCRIPTION,
+      { input: { characterType: this.characterType, eagleIds, text } },
+      'searchEagleIds',
     );
   }
 

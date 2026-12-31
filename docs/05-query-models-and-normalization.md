@@ -1,11 +1,8 @@
-# The shared packages
+# Query models and normalization: what the service and the client share
 
 This document explains the design of the two packages that the service and the client both use,
-`packages/models` and `packages/utils`, and says in short what `packages/client` and `packages/web` are.
-Read `01-overview.md` first.
-
-> **Names.** Every name in `backticks` is a name in the code and is translated when the document moves to the
-> actual repository.
+`packages/models` and `packages/utils`.
+Read `01-architecture-overview.md` first.
 
 ## 1. Why two shared packages exist
 
@@ -14,7 +11,7 @@ The client builds a query and the service runs it. Both must agree on three thin
 - **What a query looks like**: its fields and their allowed values.
 - **What a result looks like.**
 - **When two queries are the same query.** The service shares one running query between clients that asked
-  the same question. The stand-in client uses the same test to tell whether a board's query really changed.
+  the same question. The client uses the same test to tell whether a board's query really changed.
   Both need the same answer to "the same".
 
 The first two are `packages/models`. The third is `packages/utils`.
@@ -49,7 +46,7 @@ Each folder uses up to three kinds of file: `.constants.ts` for fixed values, `.
 
 ### 2.2 Inputs are schemas, results are plain types
 
-**What a client sends is defined as a zod schema, and its type is derived from the schema:**
+**A query a client sends is defined as a zod schema, and its type is derived from the schema:**
 
 ```ts
 export const eagleSelectionSchema = z.object({ ... });
@@ -57,9 +54,20 @@ export type EagleSelection = z.output<typeof eagleSelectionSchema>;
 ```
 
 There is one definition. The check that runs on a request and the type the compiler uses cannot drift apart.
-The service validates every board, count, filter-options and search request with these schemas; a bank
-request is checked by GraphQL only
-(`04-board-api-service.md`, section 7.5).
+The service validates every board, count and filter-options request with these schemas. The search has a schema of
+its own in the service, `eagleCodeSearchInputSchema`. The other operations (`bankEagleIds`, `eaglesByIds`,
+`eaglePlanningNames` and the two of the entity stream) have no zod schema: GraphQL alone checks them
+(`04-api-service-shared-live-queries.md`, section 7.5).
+
+**A schema gives two types,** because it can change the value (2.3):
+
+| Type | What it is |
+|---|---|
+| `BoardQuery`, `BoardCountQuery`, `BoardFilters` | The schema's output: what the code works with. |
+| `BoardQueryInput`, `BoardCountQueryInput`, `BoardFiltersInput` | The schema's input: what a client sends. |
+
+The service has its own `BoardQueryInput` and `BoardCountQueryInput` in `graphql-input.types.ts`. In those
+`filters` and `sort` may be missing, because the API fills them in; in the types of `models` they are required.
 
 **What the service sends back is a plain TypeScript interface**, such as `BoardResult` or `EagleEntity`. The
 service builds these itself, so nothing validates them at run time.
@@ -71,13 +79,17 @@ uses is the schema's **output**, so the code below the API never sees the raw fo
 
 | Field | The client sends | The code gets |
 |---|---|---|
-| `latestEventAt` | `[]`, `['true']`, `['false']`, or two texts (the client sends ISO times; the schema does not check their form) | nothing, `{ isPresent }`, or `{ from, to }` |
+| `latestEventAt` | `[]`, `['true']`, `['false']`, or two ISO times | nothing, `{ isPresent }`, or `{ from, to }` |
 | `mooseCodes` | a list of texts | the list without its empty texts |
-| `hasPartner`, `isAlternativeOptions`, `isGrazingOptions` | a list of booleans, as the original API takes it | `true` or `false` for `[true]` or `[false]`; nothing for both values or an empty list |
+| `hasPartner`, `isAlternativeOptions`, `isGrazingOptions` | a list of booleans | `true` or `false` for `[true]` or `[false]`; nothing for both values or an empty list |
+
+**`null` is refused.** `schema.graphql` allows `null` for every optional field, and zod does not: `fang: null` is
+answered with `BAD_USER_INPUT`. A client must leave the field out. The API accepts `null` only for `filters` and
+`sort`, and for `eagleIds` and `text` of the search. A `null` inside a list is a different thing: for the
+approvals, `method`, `coordinationStatus` and `huntStatus` it means "no value".
 
 The schemas check shape and allowed values only. They hold no rule on values the client produces itself:
-a repeated `groupBy` option, a polygon with fewer than three corners, or a point outside the map is accepted
-(commit `777fd1d`).
+a repeated `groupBy` option or a point outside the map is accepted.
 
 ### 2.4 Fixed values are objects, not TypeScript enums
 
@@ -102,16 +114,23 @@ The values must match the enums in the service's `schema.graphql`. `npm run type
 
 - `groups`: every group by its id, each with its `parentId`, `depth`, `childIds` and `eagleIds`. Only the
   groups of the last grouping level hold eagles. A group's id is the path of group values that leads to it.
+  The `parentId` of a top-level group is an empty text (`TOP_LEVEL_GROUP_PARENT_ID`). A group of eagles without a
+  value has the `key` `null`.
 - `rootGroupIds`: the top-level groups, in order.
 - `eagleIds`: the eagles in order, for a board with no grouping. Empty when the board is grouped.
 - `total` and `limitedCount`: how many eagles match, and how many the result holds after the result limit.
 
 A group has two counts: `eagleCount`, the eagles of the group that are in this result, and `fullEagleCount`,
-the eagles of the group before the result limit.
+the eagles of the group before the result limit. A group whose eagles are all past the limit is not in the
+result.
 
-**Why this shape.** It matches the original service, which the client is built against. The client is the
-only thing that depends on it (owner, 2026-12-29). It was not chosen anew here, and it may be changed together
-with the client if another shape proves better.
+**An eagle is in one group only.** An eagle with the wolves A and B, on a board grouped by wolf, is in a group
+with the key `A, B`, not in a group A and a group B. Hawks, hornets and elephants work the same way. When the
+selection names wolves or hawks, only the names of those count.
+
+**What depends on this shape.** The service builds it (`buildBoardTree`) and reads `limitedCount` for a metric.
+Only the client reads the rest, so the shape can change, but only together with the client. GraphQL sends the
+result as the scalar `JSON`, so neither it nor `schema.graphql` shows a mismatch between the two.
 
 ### 2.6 `BoardCountQuery` is a part of `BoardQuery`
 
@@ -137,6 +156,10 @@ twice. So before a query gets its key it is brought to one normal form.
 
 `groupBy` and `sort` are kept as they are: their order is part of the question.
 
+Two values are also kept as they were sent, although they can mean the same: `polygons`, with their corners, and
+the two texts of `latestEventAt`. The same shape begun at another corner, or the same moment written in another
+time zone, is a different query. Both results are correct; the only cost is that the SQL runs twice.
+
 The normal form is also what the service runs. `SharedQueryRegistry` normalizes first and passes the normal
 form to the SQL builders, so the key and the SQL are always computed from the same value.
 
@@ -144,19 +167,22 @@ Both normalizers end with `satisfies Record<keyof ..., unknown>`. A new field in
 `EagleSelection` does not compile until the normalizer handles it. Without that, a new field would be dropped
 from the normal form, and two queries that differ only in it would share one result.
 
+**The query itself has no such guard.** `normalizeBoardCountQuery`, `normalizeBoardQuery` and
+`normalizeEagleSelectionQuery` list the fields beside `filters` and `selection` by hand. A new required field
+there does not compile until it is listed. A new **optional** one compiles and is dropped without a word.
+
 ### 3.2 The time-critical rule lives here
 
 The `isTimeCritical` filter takes effect only together with at least one of a fixed list of other filters
 (`isTimeCriticalFilterActive`). Alone, it is ignored.
 
 That rule is applied in one place, the normal form (here): an inactive `isTimeCritical` is removed there. The
-SQL condition and the query's dependencies, both in the service, read the normalised filters and hold no copy
-of the rule, so they must never be given filters that were not normalised. The rule is in `utils` and not in
+SQL condition and the query's dependencies, both in the service, read the normalized filters and hold no copy
+of the rule, so they must never be given filters that were not normalized. The rule is in `utils` and not in
 the service because the client's key must follow it too.
 
-**Why the filter depends on the others.** The behaviour matches the original service, which applies this
-filter only behind the same gate. It was not chosen anew here. The list of activating filters is therefore the
-original's list: a filter is added to it only if the original has it there.
+**The list of activating filters is fixed.** A new filter is not added to it because it looks like the ones
+there. Adding one changes, for every client, which boards `isTimeCritical` takes effect on.
 
 ### 3.3 Sorted JSON
 
@@ -172,7 +198,7 @@ A query key is the sorted JSON of the normal form.
 
 | Function | Used by | Key |
 |---|---|---|
-| `getBoardQueryKey`, `getBoardCountQueryKey`, `getBoardFilterOptionsQueryKey` | the stand-in client, to tell whether a board's query changed | the sorted JSON text itself |
+| `getBoardQueryKey`, `getBoardCountQueryKey`, `getBoardFilterOptionsQueryKey` | the client, to tell whether a board's query changed | the sorted JSON text itself |
 | `getQueryKey` in the service (`shared-query-registry.utils.ts`) | `SharedQueryRegistry` | a sha256 of the same text |
 
 The two are never compared with each other: a key does not travel between the client and the service. What
@@ -180,31 +206,21 @@ they share is the normal form and the sorted JSON, so "the same query" means the
 
 `characterType` is part of the normal form, so it is part of every key.
 
-## 4. `packages/client`
+**Parse a query before computing its key.** `getBoardQueryKey` and `getBoardCountQueryKey` take a `BoardQuery` and a
+`BoardCountQuery`, the schema's output. The client holds the input form, so it calls `boardQuerySchema.parse`
+first. `getBoardFilterOptionsQueryKey` needs no parsing: no schema changes a value of the selection.
 
-**To fill in the actual repo:** this package is a stand-in for the real client, which is a different code
-base. It exists so the service can be run and tested from a browser. Describe the real client here instead.
+## 4. Changing this code
 
-| Folder | Holds |
+| Change | Where to go |
 |---|---|
-| `transport` | The WebSocket connection and the GraphQL calls. |
-| `subscriptions` | Keeping a set of subscriptions open, and the retry policy. |
-| `connection` | The connection state. |
-| `state` | The boards store: actions, reducer, selectors, saved boards, board rows. |
-| `eagle-views` | The cache of eagle data, the visible range, and the entity version subscriptions. |
-| `filter-options` | The filter options state. |
-| `effects` | The streams that connect the store to the transport. |
-| `angular` | The provider that installs all of this in an Angular app. |
-| `diagnostics`, `models` | Client diagnostics; the client's own view types. |
+| A new filter | The skill `add-board-filter`. |
+| A new group or sort option | The skill `add-group-or-sort-option`. |
+| A new field in the eagle details (`EagleEntity`) | The skill `add-eagle-detail-field`. |
+| A new operation, with its input and result types | The skill `add-graphql-operation`. |
+| A new field on the query itself | Add it to the normalizer by hand (3.1), or two different queries share one result. |
+| Another shape of `BoardResult` | `buildBoardTree` and the client, together (2.5). |
 
-## 5. `packages/web`
-
-**To fill in the actual repo:** this is a stand-in Angular app that shows boards on top of `packages/client`.
-Describe the real application here instead, or remove this section.
-
-| Folder | Holds |
-|---|---|
-| `launcher` | The start screen and its example boards. |
-| `board` | The board component, its layout and scrolling. |
-| `card` | One eagle's card. |
-| `map` | The map view of a board's eagles. |
+The service and the client read `models` and `utils` from their built output (`dist`), not from the source. After a
+change, build before running tests: `npm run typecheck` and `npm run build:service` both do it. Until then the two,
+and their unit tests, use the old version (`06-local-build-run-and-test.md`). The web app reads the source.

@@ -5,7 +5,7 @@
 // the load under which the time is measured.
 //
 //   source_write_ms       the writer's UPDATE statement, with the board's trigger inside it   (stage B1)
-//   change_to_client_ms   from that statement's end until the new result arrived              (stages B2 to B9)
+//   change_to_client_ms   from that statement's end until the new result arrived              (stages B3 to B9)
 //
 // Both use durations and one clock (k6's), never two clocks. PROBES must be at most 24.
 import exec from 'k6/execution';

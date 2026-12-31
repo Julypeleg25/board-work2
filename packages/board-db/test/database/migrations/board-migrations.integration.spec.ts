@@ -8,11 +8,11 @@ import { createTestPool, loadSeededSource } from '../../fixtures/source-database
 
 const MIGRATIONS = loadMigrationsConfig(BOARD_MIGRATIONS_LOCATION).map(({ name }) => name);
 
-const FINISH_BUILD = '1796256000012_board_finish_build';
+const FINISH_BUILD = '1796256000013_board_finish_build';
 const TABLES = '1796256000001_board_tables';
-const ENTITY_TRIGGER_FUNCTIONS = '1796256000007_board_entity_trigger_functions';
-const SOURCE_INDEXES = '1796256000003_board_source_indexes';
-const SOURCE_TRIGGERS = '1796256000011_board_source_triggers';
+const ENTITY_TRIGGER_FUNCTIONS = '1796256000008_board_entity_trigger_functions';
+const SOURCE_INDEXES = '1796256000004_board_source_indexes';
+const SOURCE_TRIGGERS = '1796256000012_board_source_triggers';
 
 const configWith = (states: Record<string, MigrationState> = {}, timesApplied = 1): MigrationConfig[] =>
   MIGRATIONS.map((name) => ({
@@ -67,10 +67,10 @@ describe('BoardMigrations', () => {
 
   beforeEach(() => loadSeededSource(pool));
 
-  it('applies the 13 migrations in order to a database that holds only the source tables', async () => {
+  it('applies the 14 migrations in order to a database that holds only the source tables', async () => {
     await migrate();
 
-    expect(MIGRATIONS).toHaveLength(13);
+    expect(MIGRATIONS).toHaveLength(14);
     expect(
       await fetchValue(`SELECT array_agg(name ORDER BY id) AS value FROM public.board_db_migrations`),
     ).toEqual(MIGRATIONS);
@@ -100,7 +100,7 @@ describe('BoardMigrations', () => {
     await migrate();
     await migrate();
 
-    expect(await fetchValue('SELECT count(*)::int AS value FROM public.board_db_migrations')).toBe(13);
+    expect(await fetchValue('SELECT count(*)::int AS value FROM public.board_db_migrations')).toBe(14);
   });
 
   it('fails with the reality and the database error when a migration fails, and applies nothing', async () => {
@@ -212,25 +212,31 @@ describe('BoardMigrations', () => {
     expect(await countFetchAgainRows()).toBe(fetchAgainRows);
   });
 
-  it('drops a trigger that the list no longer has when the trigger migration is applied again', async () => {
+  it('keeps a trigger that a later migration added to the list when the source tables are replaced', async () => {
     await migrate();
-    // The database as an older release left it: its list had one more row, with its three triggers.
+    // What a later migration does to add a trigger: it replaces the list and creates what is missing.
     await pool.raw(
-      `CREATE OR REPLACE FUNCTION board.expected_source_triggers()
+      `ALTER FUNCTION board.expected_source_triggers() RENAME TO first_source_triggers;
+       CREATE FUNCTION board.expected_source_triggers()
        RETURNS TABLE (source_schema text, source_table text, name_prefix text, function_name text, argument text)
        LANGUAGE sql IMMUTABLE AS $$
-         VALUES ('herd', 'fox', 'board_removed', 'on_fox_change', NULL)
+         SELECT * FROM board.first_source_triggers()
+         UNION ALL VALUES ('herd', 'fox', 'board_added_later', 'on_fox_change', NULL)
        $$;
        SELECT board.create_missing_source_triggers()`,
     );
     expect(await countBoardTriggers()).toBe(60);
+    await replaceFoxTable();
 
     await migrate(configAfterReplacement());
 
-    expect(await countBoardTriggers()).toBe(57);
+    expect(await countBoardTriggers()).toBe(60);
     expect(
-      await fetchValue(`SELECT count(*)::int AS value FROM pg_trigger WHERE tgname LIKE 'board_removed%'`),
-    ).toBe(0);
+      await fetchValue(
+        `SELECT count(*)::int AS value FROM pg_trigger
+          WHERE tgname LIKE 'board_added_later%' AND tgrelid = 'herd.fox'::regclass`,
+      ),
+    ).toBe(3);
   });
 
   it('fails with the reality and the migration when the rebuild fails, and applies nothing of that start', async () => {
@@ -239,7 +245,7 @@ describe('BoardMigrations', () => {
     await pool.raw('ALTER TABLE herd.fox RENAME COLUMN name TO title');
 
     await expect(migrate(configAfterReplacement())).rejects.toThrow(
-      /Board migrations failed for reality opr: Migration 1796256000011_board_source_triggers failed \(up\.sql\): /,
+      /Board migrations failed for reality opr: Migration 1796256000012_board_source_triggers failed \(up\.sql\): /,
     );
     expect(await countBoardTriggers()).toBe(54);
   });

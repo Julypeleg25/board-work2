@@ -19,4 +19,3 @@ END $$;
 
 DROP FUNCTION board.create_missing_source_indexes();
 DROP FUNCTION board.missing_source_indexes();
-DROP FUNCTION board.required_source_indexes();

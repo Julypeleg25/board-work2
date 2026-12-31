@@ -16,4 +16,3 @@ END $$;
 
 DROP FUNCTION board.create_missing_source_triggers();
 DROP FUNCTION board.missing_source_triggers();
-DROP FUNCTION board.expected_source_triggers();

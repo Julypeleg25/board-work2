@@ -2,7 +2,11 @@ import knex, { type Knex } from 'knex';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { MigrationConfig, MigrationState } from '../src/migrations-config.types';
 import { setMigrationStates } from '../src/set-migration-states';
-import { TEST_DATABASE_URL, TEST_MIGRATIONS_LOCATION } from './fixtures/test-migrations';
+import {
+  assertDisposableDatabase,
+  TEST_DATABASE_URL,
+  TEST_MIGRATIONS_LOCATION,
+} from './fixtures/test-migrations';
 
 const configWith = (
   first: MigrationState,
@@ -30,8 +34,9 @@ const fetchIsTableInstalled = (table: string): Promise<boolean> =>
   fetchValue(`SELECT to_regclass('${table}') IS NOT NULL AS value`);
 
 describe('setMigrationStates', () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     database = knex({ client: 'pg', connection: TEST_DATABASE_URL });
+    await assertDisposableDatabase(database);
   });
 
   afterAll(() => database.destroy());

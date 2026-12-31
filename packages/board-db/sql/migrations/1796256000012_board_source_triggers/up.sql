@@ -1,34 +1,8 @@
 -- Puts the board's triggers on the source tables. From here on every source write keeps the flat rows current.
 
--- The one list of source triggers the board needs: installed below, and read by the rollback.
-CREATE FUNCTION board.expected_source_triggers()
-RETURNS TABLE (source_schema text, source_table text, name_prefix text, function_name text, argument text)
-LANGUAGE sql IMMUTABLE AS $$
-  VALUES
-    ('herd', 'eagle',        'board', 'on_eagle_change',                 NULL),
-    ('herd', 'moose',        'board', 'on_moose_change',                 NULL),
-    ('herd', 'otter',        'board', 'on_otter_change',                 NULL),
-    ('herd', 'badger',       'board', 'on_badger_change',                NULL),
-    ('herd', 'fox',          'board', 'on_fox_change',                   NULL),
-    ('herd', 'owl',          'board', 'on_owl_or_boar_change',           'owlId'),
-    ('herd', 'boar',         'board', 'on_owl_or_boar_change',           'boarId'),
-    ('herd', 'wolf',         'board', 'on_wolf_change',                  NULL),
-    ('herd', 'hawk',         'board', 'on_hawk_change',                  NULL),
-    ('herd', 'elephant',     'board', 'on_elephant_change',              NULL),
-    ('zoo',  'hornet_main',  'board', 'on_hornet_change',                NULL),
-    ('herd', 'eaglePolicy',  'board', 'on_eagle_policy_change',          NULL),
-    ('herd', 'eagleScore',   'board', 'on_eagle_score_change',           NULL),
-    ('herd', 'mooseEssence', 'board', 'on_moose_essence_change',         NULL),
-    ('herd', 'preset',       'board', 'on_preset_change',                NULL),
-    ('herd', 'wolf',         'board_name_change',          'on_wolf_or_hawk_name_change',    'wolf'),
-    ('herd', 'hawk',         'board_name_change',          'on_wolf_or_hawk_name_change',    'hawk'),
-    ('herd', 'wolf',         'board_filter_option_change', 'on_filter_option_source_change', 'wolf'),
-    ('herd', 'boar',         'board_filter_option_change', 'on_filter_option_source_change', 'boar')
-$$;
-
--- The triggers the list above asks for that are not on their table, or are there but do not fire always: three
--- statement triggers for each row of the list, after insert, after update and after delete. A table that does not
--- exist misses all of its triggers.
+-- The triggers board.expected_source_triggers() asks for that are not on their table, or are there but do not fire
+-- always: three statement triggers for each row of the list, after insert, after update and after delete. A table
+-- that does not exist misses all of its triggers.
 CREATE FUNCTION board.missing_source_triggers()
 RETURNS TABLE (source_schema text, source_table text, trigger_name text, function_name text, argument text,
                trigger_event text, transition_tables text)
@@ -75,8 +49,8 @@ SELECT board.create_missing_source_triggers();
 
 -- A table that was just created and filled has no statistics, and a GIN index that existed while it was filled
 -- holds its entries in a pending list that every lookup reads through. Autovacuum corrects both, but not before
--- the rebuild, whose lock on the source tables keeps it out. Measured at 200,000 eagles: without these two steps
--- the rebuild ran for more than six minutes and was stopped.
+-- the rebuild, whose lock on the source tables keeps it out. Without these two steps the
+-- rebuild runs many times longer.
 DO $$
 DECLARE
   source       record;

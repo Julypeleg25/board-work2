@@ -56,7 +56,7 @@ On shutdown the jobs stop, then the pools close.
 ### The SQL
 
 `sql/migrations/` holds one folder per migration, each with `up.sql` and `down.sql`. The folders are the
-only place the board SQL is written (`docs/12-changing-the-board-sql.md`).
+only place the board SQL is written (`packages/board-db/docs/10-board-sql-migration-procedures.md`).
 
 Knex runs them through a custom migration source (`knex-migrator-config.ts` of `packages/sql-migrations`), which reads the two files of a
 folder. Knex keeps its history in `public.board_db_migrations` and its lock in

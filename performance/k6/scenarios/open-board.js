@@ -4,7 +4,7 @@
 // another board. DISTINCT_BOARDS=1 measures the shared path (the result is already held); a large value measures
 // the path through the database.
 //
-// Map: stages A1 to A3, then B6, B7 and B9 of docs/11-where-the-time-goes.md.
+// Map: stages A1 to A3, then B6, B7 and B9 of docs/09-latency-stages-and-measurement.md.
 import { clearTimeout, setTimeout } from 'k6/timers';
 import { boardQuery } from '../lib/boards.js';
 import { CORRECTNESS_THRESHOLDS, openSocket, subscribeToBoard } from '../lib/client.js';

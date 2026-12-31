@@ -11,8 +11,8 @@ const SORTS = [
   { field: 'LATEST_EVENT_AT', direction: 'DESC' },
 ];
 // One entry for each kind of condition the board SQL has: none, a list of values with a missing value, a
-// both-values list, a text search, a range of times, an area, the time-critical gate, a condition on the moose,
-// and conditions on tables beside the flat row. The generated data repeats in fixed steps, so a filter keeps
+// both-values list, a text search, a range of times, an area, the time-critical gate, conditions on the moose,
+// a policy with an approval, and a list of hornets. The generated data repeats in fixed steps, so a filter keeps
 // many eagles of one selection and none of another.
 const FILTERS = [
   {},

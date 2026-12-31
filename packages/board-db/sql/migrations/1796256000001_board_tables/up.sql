@@ -1,4 +1,4 @@
--- The four tables of the board. All of them hold derived data: the source tables stay the truth.
+-- The three tables of the board. All of them hold derived data: the source tables stay the truth.
 
 -- The flat table: one row per eagle, with every join resolved. A board reads only this table.
 CREATE TABLE board.eagle_row (

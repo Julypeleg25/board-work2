@@ -56,7 +56,7 @@ export const sharedQueryResultItemCountMetric = new Histogram({
 
 export const subscriptionUpdateSentCountMetric = new Counter({
   name: 'eagles_bff_subscription_updates_sent_total',
-  help: 'Number of updates handed to a client connection for sending, by kind: board, count, filter_options or entity_versions.',
+  help: 'Number of updates handed to a client connection for sending, by kind: board, count, filter_options, eagle_search or entity_versions.',
   labelNames: ['kind'] as const,
   registers: [metricsRegistry],
 });

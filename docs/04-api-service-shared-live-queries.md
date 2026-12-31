@@ -1,13 +1,10 @@
 # The Board API service: how live queries are designed
 
 This document explains the design of `packages/service`: how it keeps every open board current, and how the
-code is divided to do that. Read `01-overview.md` first.
+code is divided to do that. Read `01-architecture-overview.md` first.
 
 Sections 3 to 5 cover the board, count, filter-options and search subscriptions. Section 6 covers the entity
 stream (`entityVersionChanges`), and section 7 the GraphQL layer in front of both.
-
-> **Names.** Every name in `backticks`, and every class name in a diagram, is a name in the code and is
-> translated when the document moves to the actual repository.
 
 ## 1. The problem
 
@@ -120,19 +117,24 @@ fetches only if it was already out of date or one of the missed rows affects it.
 polling is down is not retried on a timer: it waits for polling to return.
 
 **When polling stays down, the clients are sent away.** A short failure is bridged as above. Once 10 seconds
-have passed since the last successful poll (`POLLING_OUTAGE_DELAY_MS`; since the start, if no poll has
-succeeded yet), each failed poll closes every open socket (`onPollingOutage`, `WebSocketConnections.closeAll`) with close code 1013, "try
-again later" (`TRY_AGAIN_LATER_CLOSE_CODE`). The reasons:
+have passed since the last successful poll (`POLLING_OUTAGE_DELAY_MS`), each failed poll closes every open
+socket with close code 1013, "try again later". If no poll has succeeded yet, the 10 seconds count from the
+start. The code is `onPollingOutage`, `WebSocketConnections.closeAll` and `TRY_AGAIN_LATER_CLOSE_CODE`.
+
+The reasons:
 
 - Until then the clients of this pod sat on results that no longer changed, with nothing telling them. A
   closed socket is something a client can act on: the `graphql-ws` client reconnects after this code.
 - `/readiness` is already 503 (7.9), so a reconnecting client is given another pod, where there is one.
-- On each such poll the service also drops its change-log cursor, marks every shared query out of date
-  (`invalidateAllQueries`) and requests the version of every watched eagle again
-  (`requestAllEntityVersions`). When polling returns, the next poll starts at the current end of the log and
-  everything that is still open is fetched again. So an outage longer than those 10 seconds cannot leave a
-  missed change behind, whatever the cleanup deleted meanwhile, and whether or not a socket had finished
-  closing. Only a gap shorter than that relies on the change log (`docs/10-change-impact.md` 2.1).
+- On each such poll the service also forgets what it knew. It drops its change-log cursor, marks every
+  shared query out of date (`invalidateAllQueries`) and requests the version of every watched eagle again
+  (`requestAllEntityVersions`). When polling returns, the next poll starts at the oldest transaction that is
+  open at that moment, so it may also read some rows written before it. That is harmless: everything that is
+  still open is fetched again anyway.
+
+So an outage longer than those 10 seconds cannot leave a missed change behind, whatever the cleanup deleted
+meanwhile, and whether or not a socket had finished closing. Only a shorter gap relies on the change log
+(`docs/08-change-impact-reference.md` 2.1).
 
 The sockets are closed again at every failed poll, once a second, so a client that connects to the pod
 during the outage is sent away too. When every pod has lost the replica, clients reconnect and are closed in
@@ -169,15 +171,25 @@ changed eagle is never looked at.
 This works because a selection is never empty: a query with no selected ids matches no eagle
 (`hasSelectedIds`).
 
+Two parts of a query are not covered by the keys above:
+
+- **Filter options have one more key, `options:*`.** Every filter-options query with a selection depends on
+  it (`getFilterOptionsDependencyKeys`). The database writes it when an otter is added or removed,
+  or its name changes.
+- **`campaignId` has no key.** It is part of the selection, but it only narrows the eagles the other ids
+  select. A selection that holds nothing but a `campaignId` matches no eagle.
+
 ### 4.2 Step two: fields
 
-A candidate query is then checked with `isQueryImpactedByChange`:
+A candidate query is then checked with `isQueryImpactedByChange`. First, a change must be meant for the query:
+a change without the `BOARD` bit in `queryImpact` is ignored. The one exception is the last point below, a
+filter-options change for a filter-options query. Then:
 
 - **An eagle change** affects the query only if one of the changed columns is a column the query uses. An
   insert or a delete, which has no list of changed columns, always affects it.
 - **A preset change** always affects it.
 - **A source-row change** affects it only if one of the change's keys is a key the query depends on for its
-  labels: the query groups by wolf or by hawk and selected that wolf or hawk. Today the database marks only
+  labels: the query groups by wolf or by hawk and selected that wolf or hawk. The database marks only
   wolf and hawk name changes for board queries; every other source-row change reaches the board through the
   flat row, as an eagle change.
 - **A filter-options change** affects every filter-options query that depends on its key.
@@ -186,6 +198,17 @@ The columns a query uses are computed from its normal form into `QueryDependenci
 (`getBoardQueryDependencies`): the columns of its selection, of each **active** filter, of its sort, and of
 its grouping. A board sorted by `MOOSE_CODE` with no filter on `remark` does not fetch again when a remark
 changes.
+
+The other kinds use fewer columns:
+
+| Kind | Columns it depends on |
+|---|---|
+| Count and search (`getCountQueryDependencies`) | Its selection and its active filters. |
+| Filter options (`getFilterOptionsQueryDependencies`) | Its selection, and the columns of the lists read from the flat row: `OTTER_ID`, `FANG`, `TANGLE` and `TANGLE_REASON`. Never the filters. |
+
+**Grouping by wolf, hawk or boar depends on the selection too** (`getGroupFields`). With selected wolves, a
+board grouped by wolf uses the column of wolf ids; without them, the column of wolf names. Hawk works the same
+way. Grouping by boar uses the boar's name, and with selected boars its other columns in `GROUP_FIELDS` too.
 
 The mapping from each filter, sort and group option to its columns is in
 `query-dependencies.constants.ts`. The types make it complete: `FILTER_FIELDS` is a record over every key of
@@ -218,7 +241,8 @@ search. A subscription does this:
 
 1. Bring the query to its normal form (`normalizeBoardQuery` and its siblings, in `packages/utils`), so that
    two queries that mean the same thing are equal.
-2. Compute the key: a sha256 of the normal form.
+2. Compute the key: a sha256 of the normal form. `characterType` is part of it, although no SQL reads it: two
+   boards that are equal except for their character type do not share a query.
 3. Use the `SharedQuery` under that key, or create it.
 4. Add the caller as a listener. The call returns a function that removes the listener.
 
@@ -232,15 +256,18 @@ rules:
 | Rule | Why |
 |---|---|
 | It fetches when it has no result, or is out of date. | Nothing else triggers SQL. |
-| One fetch at a time. | A change that arrives during a fetch only sets the out-of-date flag. When the fetch ends, the query fetches once more. A hundred changes during one fetch cause one more fetch, not a hundred. |
+| One fetch at a time. | A change that arrives during a fetch only sets the out-of-date flag, and the query fetches once more when the fetch ends. A hundred changes during one fetch cause one more fetch. |
 | The flag is cleared when a fetch **starts**. | So a change that arrives during the fetch is not lost: it sets the flag again. |
 | A new result is compared with the last one (`deepEqual`). An equal result is not sent. | Many changes that pass the match in section 4 still do not change the result. |
-| A failed fetch is retried after one second and keeps the query out of date. | The listeners keep the last good result meanwhile. The one second is the same constant as the poll's retry and the version fetcher's (`FAILED_FETCH_RETRY_DELAY_MS`). |
-| A fetch reads in one read-only, repeatable-read transaction. | The result is one moment of the database. A change committed after the fetch began may be missing from it, which is why a query marked out of date during a fetch fetches once more. |
+| A failed fetch is retried after one second (`FAILED_FETCH_RETRY_DELAY_MS`) and keeps the query out of date. | The listeners keep the last good result meanwhile. |
+| A fetch reads in one read-only, repeatable-read transaction. | The result is one moment of the database. A change committed after the fetch began may be missing from it; the rule "one fetch at a time" covers that. |
 | No fetch while change polling is down. | See 3.4. |
-| When the last listener leaves, the query disposes itself: it cancels a running fetch, unregisters from the notifier, and removes itself from the registry. The cancelled fetch is neither logged as a failure nor retried. | A query nobody watches costs nothing. |
+| When the last listener leaves, the query disposes itself. | A query nobody watches costs nothing. |
 
-**Why a running fetch is not cancelled when a change arrives** (owner, 2026-12-29). Cancelling would have two
+**Disposing** cancels a running fetch, unregisters the query from the notifier and removes it from the
+registry. The cancelled fetch is neither logged as a failure nor retried.
+
+**Why a running fetch is not cancelled when a change arrives.** Cancelling would have two
 gains: the client would not be sent a result that may already miss the change, so it would build the board
 once and not twice, and the database would not finish a query whose result is about to be replaced. The
 service still does not cancel, for two reasons:
@@ -258,10 +285,7 @@ notifier's maps for it.
 
 ### 5.3 The whole result is sent, not a difference
 
-Every message to a client is the complete result. Sending only what changed between two results was judged
-too complex and too large a piece of work for now. It is a possible later change, not a rejected one.
-
-What the complete result gives meanwhile: the client replaces what it shows and needs no logic to apply
+Every message to a client is the complete result. The client replaces what it shows and needs no logic to apply
 changes, and a client that missed a message is correct again at the next one (5.4 relies on this).
 
 ### 5.4 A slow client gets the newest result only
@@ -294,7 +318,11 @@ The version is an md5 of the eagle's data as JSON, computed in the database. `ea
 fetch are built from the same SQL (`EAGLE_ENTITY_DATA_SQL`), so the version changes exactly when what
 `eaglesByIds` returns for that eagle changes. A missing eagle has the version `null`.
 
-**Why versions.** One eagle's data is large, and a client watches many eagles but shows few at a time. With
+The service learns from the change log that a watched eagle may have a new version (6.5). A write that changes
+nothing but `updatedAt` is not reported there. That, and why the whole `pelt` is compared, is in
+[decision 011](decisions/011-eagle-details-stay-in-the-source-tables.md).
+
+**Why versions.** One eagle's data is large, and a client can watch more eagles than it shows. With
 versions, the client fetches data only for an eagle whose version changed and that it still shows. A change
 the user does see therefore takes two steps: the version message, then the fetch.
 
@@ -317,11 +345,10 @@ arrives on a socket with no open stream is refused with the error code `ENTITY_V
 One call applies both lists. It first unwatches, then watches, so an id in both lists ends up watched. It
 returns how many eagles the socket watches after the call.
 
-The original service takes the id list when the subscription is opened and has no such mutation. This service
-differs on purpose, by an owner decision. What a client watches changes all the time, as the user scrolls or
-opens and closes boards. With the mutation, each change is one small message on the open socket, and the
-service adds and removes a few ids. With ids at subscribe time, each change would close and reopen the stream
-and rebuild the socket's whole watch list. The real client must be written for this form.
+The ids are sent by a mutation, and not when the stream is opened, on purpose. What a client watches changes
+all the time, as the user scrolls or opens and closes boards. With the mutation, each change is one small
+message on the open socket, and the service adds and removes a few ids. With ids at subscribe time, each
+change would close and reopen the stream and rebuild the socket's whole watch list.
 
 The service assumes one stream for each socket. When a second stream opens on the same socket,
 `addVersionStream` closes the first, which releases its watch list, and the second starts with an empty one.
@@ -410,12 +437,14 @@ three hooks, built by `createGraphQLWebSocketOptions` in `graphql-websocket.opti
 
 ### 7.3 What the service keeps for a socket
 
-The service keeps one thing of its own for a socket: `WebSocketConnections` holds the set of open sockets, only
-so that all of them can be closed when polling stays down (3.4). `getGraphQLContext` builds the GraphQL context for both
-transports: over the WebSocket it takes the socket from what `graphql-ws` passes along, and over HTTP the
-socket is `undefined`. Resolvers read it with `@Context('webSocket')`. Only the entity stream uses it, as the
-key in 6.2. This is why `updateEntityVersionSubscriptions` must be sent over the WebSocket: sent
-over HTTP it has no socket and is refused.
+The service keeps one thing of its own for a socket: `WebSocketConnections` holds the set of open sockets,
+only so that all of them can be closed when polling stays down (3.4).
+
+`getGraphQLContext` builds the GraphQL context for both transports. Over the WebSocket it takes the socket
+from what `graphql-ws` passes along; over HTTP the socket is `undefined`. Resolvers read it with
+`@Context('webSocket')`. Only the entity stream uses it, as the key in 6.2. This is why
+`updateEntityVersionSubscriptions` must be sent over the WebSocket: sent over HTTP it has no socket and is
+refused.
 
 Board subscriptions keep no state by socket. Each subscription is one stream with one listener on a shared
 query.
@@ -425,8 +454,11 @@ query.
 | Limit | Value | Where |
 |---|---|---|
 | Size of one HTTP request body | 16 MiB | `MAX_REQUEST_SIZE_BYTES`, as Fastify's `bodyLimit` in `main.ts` |
-| Size of one WebSocket message | not set by the service, on purpose (owner, 2026-12-29) | The default of the `ws` library applies. |
-| Eagles in one board result | `HERD_BOARD_RESULT_LIMIT`, default 10,000 | `BoardQueryFetcher` |
+| Size of one WebSocket message | not set by the service, on purpose | The default of the `ws` library applies. |
+| Eagles in one result of `board` | `HERD_BOARD_RESULT_LIMIT`, default 10,000 | `BoardQueryFetcher` |
+
+The result limit is for `board` only. `searchEagleIds` and the lists of `boardFilterOptions` have no limit, and
+`boardCount` counts every eagle that matches.
 
 There is no limit on the number of subscriptions on a socket, on the number of watched eagles, or on the
 number of ids in one `eaglesByIds` call, other than the size of the request.
@@ -437,15 +469,16 @@ number of ids in one `eaglesByIds` call, other than the size of the request.
 2. **Zod checks and converts the value.** A resolver calls `parseGraphQLInput` with a schema. A failure is a
    GraphQL error with the code `BAD_USER_INPUT` and a message that names the path of each problem.
 
-The zod schemas are in `packages/models` (see `05-packages.md`). `graphql-input.schemas.ts` builds the API's
+The zod schemas are in `packages/models` (see `05-query-models-and-normalization.md`). `graphql-input.schemas.ts` builds the API's
 input schemas from them and adds what only the API needs:
 
 - A missing `filters` becomes an empty object, and a missing `sort` becomes `EAGLE_ID` ascending
   (`DEFAULT_SORT`). After parsing, a `BoardQuery` always has both.
 - `eagleCodeSearchInputSchema` turns a search input into a board count query (see 7.8).
 
-So a resolver's input type is the schema's **input** type and what it passes on is the schema's **output**
-type (`graphql-input.types.ts`). Nothing below the resolver sees an unvalidated value.
+So a resolver's input type is the schema's **input** type (`graphql-input.types.ts`), and what it passes on is
+the schema's **output** type, such as `BoardQuery` of `packages/models`. Nothing below these resolvers sees a
+value that zod did not check. The operations without a zod schema are the exception:
 
 `bankEagleIds`, `eaglesByIds`, `eaglePlanningNames`, `entityVersionChanges` and
 `updateEntityVersionSubscriptions` have no zod schema. Their arguments are checked by GraphQL only: the
@@ -475,7 +508,8 @@ and equal queries share one shared query.
 
 An error that reaches a client is one of two kinds:
 
-- **A `GraphQLError` the service threw on purpose**, such as `BAD_USER_INPUT`. It is sent as it is.
+- **A `GraphQLError`.** It is sent as it is. The service throws some on purpose, such as `BAD_USER_INPUT`, and
+  GraphQL itself makes the others, for example for an unknown field or a missing required argument.
 - **Anything else**: a database error, a bug. Its message is replaced by `Request failed` with the code
   `INTERNAL_SERVER_ERROR`, so no internal detail leaves the service.
 
@@ -502,8 +536,8 @@ schema turns `{ eagleIds, text }` into a count query with `selection.eagleIds` a
 `SharedQueryRegistry.subscribeToEagleSearch` then runs it as a shared query of its own kind. It therefore gets
 the board's SQL conditions, sharing and live updates with no code of its own beyond its SQL statement.
 
-**To fill in the actual repo:** the text passes through `convertToHebrewKeyboard` before matching. In the
-stand-in repository that function returns the text unchanged.
+The text passes through `convertToHebrewKeyboard` before matching. In this repository that function returns the
+text unchanged.
 
 ### 7.9 Health endpoints
 
@@ -512,13 +546,15 @@ stand-in repository that function returns the text unchanged.
 | `GET /liveness` | Always 200. |
 | `GET /readiness` | 200 while change polling works: the last poll succeeded and the service is not shutting down. Otherwise 503. |
 
-While polling is down no shared query fetches (3.4), so a subscription to a query that is not running yet
-would get no result. A subscriber that joins a query which already has a result still gets that result at
-once (5.1); it is the last one fetched before polling failed. After 10 seconds of failed polls the sockets
-are closed and no such query is left (3.4). Between start and the first successful poll the
-answer is 503. A database with no `board` schema fails every poll, so the answer stays 503. The answer is
-the same state the metric `eagles_bff_database_change_polling_available` shows
+The answer is the same state the metric `eagles_bff_database_change_polling_available` shows
 (`getIsChangePollingAvailable`). It turns 503 on the first failed poll and 200 again on the next success.
+
+- **Between start and the first successful poll** the answer is 503.
+- **A database with no `board` schema** fails every poll, so the answer stays 503.
+- **While polling is down** no shared query fetches (3.4), so a subscription to a query that is not running
+  yet gets no result. A subscriber that joins a query which already has a result still gets it at once
+  (5.1); it is the last one fetched before polling failed.
+- **After 10 seconds of failed polls** the sockets are closed and no such query is left (3.4).
 
 ### 7.10 Shutdown
 
@@ -526,16 +562,16 @@ Shutdown runs in two NestJS phases:
 
 1. **Module destroy.** `EaglesLifecycle.onModuleDestroy` fires the shutdown signal: running database reads
    are cancelled (5.5) and the polling loop ends. In the same phase the GraphQL module stops its server,
-   which ends the WebSocket connections. Which of the two runs first is NestJS's order between modules and
-   was not established.
-2. **Application shutdown.** `EaglesLifecycle.onApplicationShutdown` waits for the polling loop and the version fetcher to finish, closes every open entity stream, and
-   `DatabaseModule` closes the two pools.
+   which ends the WebSocket connections. The order of the two is NestJS's order between modules.
+2. **Application shutdown.** `EaglesLifecycle.onApplicationShutdown` waits for the polling loop and the
+   version fetcher to finish and closes every open entity stream. Then `DatabaseModule` closes the two
+   pools.
 
 ## 8. How the code is divided
 
 | Folder | Responsibility | Depends on |
 |---|---|---|
-| `src/api/graphql` | The GraphQL schema, resolvers, input validation, and the streams that feed subscriptions. Resolvers hold no logic: they validate, then subscribe to the registry, or for the three queries answered once, run one read through `DatabaseQueryFetcher`. | `board/shared-queries`, `board/query`, `eagles`, `eagle-selection`, `database`, `common` |
+| `src/api/graphql` | The GraphQL schema, resolvers, input validation, and the streams that feed subscriptions. Resolvers hold no logic (7.6 and 7.8). | `board/shared-queries`, `board/query`, `eagles`, `eagle-selection`, `database`, `common` |
 | `src/api/http` | Liveness, readiness and metrics endpoints. | `database/change-log`, `common` |
 | `src/board/shared-queries` | Running queries, their sharing, and matching changes to them. | `board/query`, `board/query-dependencies`, `database/change-log`, `eagle-selection`, `common` |
 | `src/board/query-dependencies` | Which columns and keys a query depends on, and whether a change affects it. Pure functions. | `eagle-board-row`, `eagle-selection`, `database/change-log` |
@@ -558,7 +594,7 @@ Three rules shape this division:
 - **The main direction is** `api` → `board/shared-queries` → `board/query` → `board/sql` → `database`. The
   board code knows nothing about GraphQL.
 
-Where the code does not follow that direction today:
+Two exceptions to that direction:
 
 - `board/sql` and `board/query` import from each other.
 - `eagles/entities/entity-version-subscriptions.ts` throws a `GraphQLError`, so the entity stream is not free
@@ -580,11 +616,17 @@ Where the code does not follow that direction today:
   filter without one would filter nothing. `npm run typecheck` catches it: `check:api-lists` fails when a
   filter is missing from any place it must be listed, its SQL condition included. The skill
   `add-board-filter` gives the places in order.
-- **A new group or sort option:** the compiler requires its columns in `GROUP_FIELDS` or `SORT_FIELDS`.
-- **A new kind of shared query:** add it to `BOARD_QUERY_KIND`; the compiler then requires its map in
-  `SharedQueryRegistry`. Give it a `subscribeTo…` method that states its dependencies, its dependency keys and
-  its fetch.
-- **A new column in the flat row:** add it to `EAGLE_BOARD_ROW_COLUMN` here, and to `board.changed_fields` in
-  the database, or a change to it is never reported as a changed field.
+- **A new group or sort option:** the compiler requires its columns in `GROUP_FIELDS` or `SORT_FIELDS`. It does
+  not require the value in the enum of `schema.graphql`, without which the API refuses the option;
+  `check:api-lists` finds that. The web app needs a label for it. The skill `add-group-or-sort-option` gives
+  every step.
+- **A new operation, live or not:** the skill `add-graphql-operation`. For a new kind of shared query, add it to
+  `BOARD_QUERY_KIND`; the compiler then requires its map in `SharedQueryRegistry`. Give it a `subscribeTo…`
+  method that states its dependencies, its dependency keys and its fetch.
+- **A new value in the eagle details:** the skill `add-eagle-detail-field`.
+- **A new column in the flat row:** the skill `add-flat-row-column`. Five places must agree: the table,
+  `board.changed_fields`, `board.write_eagle_rows`, the trigger function of the source table, and
+  `EAGLE_BOARD_ROW_COLUMN` here. Without `board.changed_fields`, a change to the column is never written or
+  reported.
 - **Do not make a change carry data to a client.** The design depends on a change only marking a query out of
   date.

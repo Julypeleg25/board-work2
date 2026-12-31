@@ -9,7 +9,7 @@ A board filter is one field of `filters` in a board query. It narrows the eagles
 `board.eagle_row`. A filter must be listed in seven places. The compiler forces two of them. The check script
 at the end finds the others.
 
-Background, if you need it: `docs/04-board-api-service.md` sections 4.2 and 7.5, and `docs/05-packages.md`
+Background, if you need it: `docs/04-api-service-shared-live-queries.md` sections 4.2 and 7.5, and `docs/05-query-models-and-normalization.md`
 section 3.1.
 
 ## Rules for this skill
@@ -24,8 +24,8 @@ section 3.1.
 ## Step 0. Know these five things before editing
 
 **Where a new entry goes:** in every list of this skill, add the filter **at the end**, after the last
-existing one. Do not place it beside filters of its kind: in the SQL the order of the blocks is the order of
-the placeholders, and moving it changes existing statements.
+existing one. Do not place it beside filters of its kind. The change is then added lines only, and no
+existing line moves.
 
 1. **The filter's name** in the API (camelCase, as the client sends it).
 2. **The flat-row column it reads.** It must already be a key of `EAGLE_BOARD_ROW_COLUMN` in
@@ -34,11 +34,11 @@ the placeholders, and moving it changes existing statements.
 3. **What the client sends, and what each value means.** One of the shapes in the table of step 1.
    **STOP** if the request does not say what an empty list, `false`, or `null` means for this filter.
 4. **Whether it activates the time-critical filter.** `isTimeCritical` takes effect only next to certain other
-   filters (`isTimeCriticalFilterActive`). That list copies the original service: a filter belongs in it only
-   if the original service has it behind the same gate. **STOP** and ask which it is; do not decide this
-   yourself, and do not add a filter to the list because it looks similar to the ones there.
-5. **The name the real client sends**, if this repository is not the one the real client is built against.
-   Report a mismatch; do not rename anything to make it fit.
+   filters (`isTimeCriticalFilterActive`). That list is fixed: a filter joins it only when the request says
+   so. **STOP** and ask which it is; do not decide this yourself, and do not add a filter to the list because
+   it looks similar to the ones there.
+5. **The name the client sends.** If it differs from the name in the request, report the mismatch; do not
+   rename anything to make it fit.
 
 ## Step 1. The schema: `packages/models/src/board-filters/board-filters.schemas.ts`
 
@@ -47,14 +47,19 @@ accepts `null` as its whole value: a client leaves a filter out, and a `null` is
 
 | Kind | Client sends | Schema | Copy from |
 |---|---|---|---|
-| Any of several values | a list | `z.array(z.string()).optional()` (or `z.number().int()`) | `fang`, `reserveRank`, `remark` |
+| Any of several values | a list | `z.array(z.string()).optional()` (or `z.number().int()`) | `fang`, `reserveRank` |
 | Any of several values, where "no value" is also a choice | a list that may hold `null` | `z.array(z.string().nullable()).optional()` | `approvalA` |
 | Yes or no, both meaningful, sent as a list | a list of booleans | `singleBooleanOptionSchema`: `[true]` or `[false]` becomes that value; both values, or an empty list, become no filter | `hasPartner`, `isAlternativeOptions`, `isGrazingOptions` |
 | Yes or no, both meaningful, sent as one value | a boolean | `z.boolean().optional()` | `policy` |
 | Only "yes" filters | a boolean | `z.boolean().optional()` | `onlyExistingSites` |
 | Contains any of several texts | a list of texts | `searchTextListSchema` | `mooseCodes` |
+| Any of several values of an enum that exists | a list of enum values | `z.array(z.enum(TheEnum)).optional()` | `isPrevented` |
 
 The type `BoardFilters` is derived from the schema. Do not write a type for the field.
+
+**A new enum: STOP and ask.** An enum is also a constant object in the models and an `enum` in
+`schema.graphql`, which a check compares (`check-api-enums.mjs` of the skill `add-group-or-sort-option`),
+and its SQL is a condition for each value. That is more than this skill's steps.
 
 ## Step 2. The normal form: `packages/utils/src/board-filters/board-filters.utils.ts`
 
@@ -62,14 +67,15 @@ Add the field to the object `normalizeBoardFilters` returns. The compiler requir
 
 | Kind | Line to add |
 |---|---|
-| A list | `name: toSortedUniqueList(filters.name),` |
+| A list of values (of an enum too, and a list that may hold `null`) | `name: toSortedUniqueList(filters.name),` |
+| Yes or no, sent as a list | `name: filters.name,` The schema of step 1 already made the list one boolean, so this is the line of a boolean, not of a list. |
 | A boolean, both meaningful | `name: filters.name,` |
 | A boolean where only "yes" filters | `name: filters.name \|\| undefined,` |
-| A text | `name: filters.name,` |
 | A list of texts | as `mooseCodes` has |
 
 If the answer to step 0.4 was yes, add the field to `isTimeCriticalFilterActive` in the same file, in the
-form the other fields of its kind use.
+form the other fields of its kind use: `filters.name?.length` for a list, `filters.name !== undefined` for a
+boolean and for a yes-or-no filter sent as a list.
 
 ## Step 3. The columns it depends on: `packages/service/src/board/query-dependencies/query-dependencies.constants.ts`
 
@@ -90,20 +96,30 @@ check of step 8 finds it.
 | Any of several values, plain column | one row in `VALUE_FILTER_COLUMNS`: `['name', EAGLE_BOARD_ROW_COLUMN.X, 'text']` (`'int'`, `'boolean'`) |
 | Any of several values with "no value" | one row in `NULLABLE_FILTER_COLUMNS` |
 | Any of several ids against an id-array column | an `if` block like `wolfFilter` (`&&` against a bound `text[]`) |
-| A boolean, a text, or anything else | a new `if` block at the end of `buildFilterConditions`, before its `return`, copied from the block of the filter you copied in step 1 |
+| Yes or no, sent as a list or as one value | a new `if (filters.name !== undefined)` block at the end of `buildFilterConditions`, before its `return`, that compares the column with the bound value, as `hasPartner` has. The value is one boolean here, whichever way the client sent it. |
+| A list of enum values | a condition for each value of the enum, in a constant like `BLOCKED_STATE_CONDITIONS`, and an `if` block that joins the chosen ones with `OR`, as `isPrevented` has |
+| Anything else | a new `if` block at the end of `buildFilterConditions`, before its `return`, copied from the block of the filter you copied in step 1 |
 
 Every value goes through `parameters.bind(...)`. Never put a value into the SQL text. A text match uses
-`toContainsPattern`, so `%` and `_` stay ordinary characters. The existing text filters match with `LIKE`:
-upper and lower case differ, and an eagle with no value in the column is left out. Say both in the report,
-so the person who asked can object.
+`toContainsPattern`, so `%` and `_` stay ordinary characters. One filter matches a text, `mooseCodes`,
+and it uses `LIKE`: upper and lower case differ, and an eagle with no value in the column is left out. Say
+both in the report, so the person who asked can object. Every other filter on a text column, `remark`
+included, matches the whole value.
 
 ## Step 5. The API schema: `packages/service/src/api/graphql/schema.graphql`
 
 Add the field to `input FiltersInput`, with the GraphQL type that matches step 1 (`[String!]`, `[String]` when
-`null` is allowed inside, `[ID!]` for a list of ids, `Boolean`, `[Boolean!]`, `[Boolean]` for the list form of a yes-or-no filter, `String`, `[Int!]`, or a list of
-an enum such as `[BlockedState!]`). Copy the type of the existing filter you copied in step 1. Add a one-line description in quotes above it only
+`null` is allowed inside, `[ID!]` for a list of ids, `Boolean`, `[Int!]`, or a list of
+an enum such as `[BlockedState!]`). For every kind but one, copy the type of the existing filter you copied in step 1.
+
+**The list form of a yes-or-no filter is `[Boolean!]`,** as `isGrazingOptions` has. Do not copy the type of
+`isAlternativeOptions` or `hasPartner`: they are `[Boolean]`, which lets a `null` inside the list pass
+GraphQL, and the schema of step 1 then refuses it. `[Boolean!]` refuses it at once.
+
+Add a one-line description in quotes above the field only
 when the meaning of its values is not obvious, as `latestEventAt` has. A filter of a kind that already exists
-gets a description only if the filter you copied has one.
+gets a description only if the filter you copied has one, and only if it is true of the new filter: write
+what the code of steps 1 and 4 does, not what the copied line says.
 
 ## Step 6. The metadata check: `tools/sql/verify-board-query-metadata.mjs`
 
@@ -113,12 +129,26 @@ only the columns declared in step 3.
 
 ## Step 7. Tests
 
+**A filter has two forms, and each file takes one.** The form the client sends is what goes into the schema
+of step 1. The parsed form is what comes out of it, the type `BoardFilters`. They differ only for a filter
+whose schema changes the value: a yes-or-no filter sent as a list is `[true]` as sent and `true` when
+parsed; `latestEventAt` is `['true']` as sent and `{ isPresent: true }` when parsed. The type check refuses
+the wrong form in a test.
+
+| File | The form it takes |
+|---|---|
+| `packages/models/test/board-filters/board-filters.schemas.spec.ts` | As the client sends it. |
+| `tools/sql/verify-board-query-metadata.mjs` (step 6) | As the client sends it. The check parses it itself. |
+| `packages/utils/test/board-filters/board-filters.utils.spec.ts` | Parsed. |
+| `packages/service/test/board/sql/board-filters.sql.spec.ts` | Parsed. |
+| `packages/service/test/standalone-schema.integration.spec.ts` | Parsed. |
+
 | File | What to add |
 |---|---|
 | `packages/models/test/board-filters/board-filters.schemas.spec.ts` | Only if you wrote a new transform or rule in step 1. A shared schema you reused (`searchTextListSchema`, `singleBooleanOptionSchema`) is already tested: add nothing. |
 | `packages/utils/test/board-filters/board-filters.utils.spec.ts` | The filter in the test that fits its kind (sorted lists, kept booleans). If it activates the time-critical filter: in the list `activatingFilters` only. If it does not: in the list `otherFilters`. |
-| `packages/service/test/board/sql/board-filters.sql.spec.ts` | A test of its condition and bindings, in a new `it`. Do not add to an existing `it` whose name lists its filters: that would need a rename. **And** the filter in the test `produces exactly one binding per placeholder when every filter is set`, and the number in its `toHaveLength(...)` raised by one. |
-| `packages/service/test/standalone-schema.integration.spec.ts` | A case for the filter in the list that runs every filter against a real database. Its data is in `db/seed/herd-fixture.sql`; read it to know which eagles the case must return. An integration test: add the case, say in the report that it was not run, and run it only if asked. |
+| `packages/service/test/board/sql/board-filters.sql.spec.ts` | A test of its condition and bindings, in a new `it`. Do not add to an existing `it` whose name lists its filters: that would need a rename. **And** the filter in the test `produces exactly one binding per placeholder when every filter is set`, with a value that produces a condition (not an empty list, and not `false` for a filter where only "yes" filters), and the number in its `toHaveLength(...)` raised by one. |
+| `packages/service/test/standalone-schema.integration.spec.ts` | A case for the filter in the list that runs every filter against a real database. Its data is in `db/seed/herd-fixture.sql`; read it to know which eagles the case must return. An integration test: run it only if asked. |
 | `packages/service/test/board/query-dependencies/query-dependencies.utils.spec.ts` | Nothing for a filter. Its columns come from `FILTER_FIELDS`, which the compiler checks. |
 
 Write test names as the existing ones: a sentence that says what the code does.
@@ -149,16 +179,17 @@ Report, in this form:
 
 ## What this skill does not cover
 
-- **The client.** `packages/client` and `packages/web` are stand-ins. Do not add the filter there unless
-  asked. The real client must send the new field; say so in the report.
+- **The client.** `packages/client` takes its filter types from `packages/models`, so it carries the new
+  filter with no change. Nothing there sets the filter: a control for it in `packages/web` is a separate
+  request. Say in the report that the real client must send the new field.
+- **Changing or removing a filter.** A client may hold the old field in a saved board. **STOP** and ask.
 - **A new column of the flat row.** A different operation.
 - **A new filter option list** (what the filter panel offers). That is `boardFilterOptions`, a different
   query.
 
 ## Code rules
 
-The full rules, with examples, are in `docs/06-conventions.md`. Read it before writing code. The ones broken
-most often:
+The rules broken most often:
 
 - No inline types: an object shape or a union of literals gets a named type in the neighbouring `.types.ts`
   file.

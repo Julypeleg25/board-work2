@@ -22,9 +22,8 @@ to the source tables is written in a migration and asked for in `sql/migrations.
 the service from what it finds; and a replacement can come with a new structure that only a new release
 knows.
 
-**Not built either:** the replacement itself. The replicator's functions that do it today copy every row
-twice under a lock and lose grants; a new one that moves the tables was designed in a conversation with the
-owner on 2026-12-31 and is not written.
+**The replacement itself** is not part of this repository's code. The new function, its test and its open
+questions are in the folder `replicator-table-replacement/`.
 
 ### 2. A migration that changes the flat row in a database that has applied the migrations
 
@@ -33,7 +32,7 @@ Built: the way to give existing rows a new value. A migration that needs every f
 writes, was built and removed on 2026-12-31 (owner: too complex); it is in git history, commit `4575d88`.
 
 **Not built:** such a migration itself. No database outside the tests has applied the migrations, so every
-change is made in the existing files (`docs/10-board-sql-migration-procedures.md` section 4). The skill `add-flat-row-column` stops when a database has applied them.
+change is made in the existing files (`packages/board-db/docs/10-board-sql-migration-procedures.md` section 4). The skill `add-flat-row-column` stops when a database has applied them.
 
 ### 3. A regular measurement of flat rows that are wrong
 
@@ -94,10 +93,29 @@ exist in production.
 
 **Today:** the case is possible, and nothing counts how often it happens (Not built, 3).
 
-**More:** `docs/02-flat-table-sync-and-triggers.md` section 4.2.
+**Not in the documents for developers** (owner, 2026-12-31). `CALL board.rebuild()` corrects such a row.
 
 ### 2. From the review of the database service
 
 - Shutdown does not wait for a job that is running.
 - Two pods that start at the same moment were not tried again since the migrations and the rebuild became
   one transaction.
+
+### 3. The metadata check and a geometry column of `herd.eagle`
+
+`tools/sql/verify-board-query-metadata.mjs` does not recognise a comparison written through
+`public.ST_AsEWKB(...)` in `board.on_eagle_change`, and would report the column as not watched. There is no such
+column today. Whoever adds one must teach the check that form first.
+
+### 4. A polygon with fewer than three points
+
+`boardFiltersSchema` accepts a polygon with any number of points. With none, building the SQL throws. With one
+or two, PostGIS is expected to refuse the shape (not run). The service retries every second, and the client
+gets no result and no error while the board is open.
+
+The fix is `.min(3)` on the inner list of `polygons`, with tests for 0, 2 and 3 points and a line in document 05.
+The client then gets `BAD_USER_INPUT`. Left for later by the owner on 2026-12-31.
+
+**The same failure with `latestEventAt`.** The schema accepts any two texts, such as `['x', 'y']`. PostgreSQL is
+expected to refuse them as times (not run), and the board waits in the same way. The fix is to check in the
+schema that both texts are ISO times with an offset, as its error message already says.

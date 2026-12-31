@@ -144,7 +144,7 @@ export async function main(args = process.argv.slice(2)) {
     case 'reset':
       if (!flags.includes('--reset-local')) throw new Error('Reset requires --reset-local');
       sql(
-        'DROP SCHEMA IF EXISTS board CASCADE; DROP SCHEMA IF EXISTS herd CASCADE; DROP SCHEMA IF EXISTS zoo CASCADE; DROP SCHEMA IF EXISTS upstream CASCADE;',
+        'DROP SCHEMA IF EXISTS board CASCADE; DROP SCHEMA IF EXISTS herd CASCADE; DROP SCHEMA IF EXISTS zoo CASCADE; DROP SCHEMA IF EXISTS upstream CASCADE; DROP TABLE IF EXISTS public.board_db_migrations, public.board_db_migrations_lock;',
       );
       break;
     default:

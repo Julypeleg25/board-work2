@@ -18,7 +18,7 @@
 //
 // Clients with the same fox change the same eagle, so use at most 200 USERS when the probe is on.
 //
-// Map: stage B1, then B2 to B9 of docs/09-latency-stages-and-measurement.md, for one eagle instead of a board.
+// Map: stages B1 and B2, then B3 to B9 of docs/09-latency-stages-and-measurement.md, for one eagle instead of a board.
 import http from 'k6/http';
 import { Counter, Trend } from 'k6/metrics';
 import { clearInterval, setInterval, setTimeout } from 'k6/timers';

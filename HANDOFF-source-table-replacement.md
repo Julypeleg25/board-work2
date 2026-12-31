@@ -11,8 +11,16 @@ The owner chose way B. It is in the working tree, not committed:
 - The table `board.rebuild_request`, the function `board.rebuild_if_requested`, the background rebuild job
   with `board.rebuild_next_eagles`, the service's second step after the migrations, and the migration
   `board_initial_build` are removed.
-- The migrations are reordered and are 13: `1796256000010_board_maintenance`,
-  `1796256000011_board_source_triggers`, `1796256000012_board_finish_build`.
+- The migrations were reordered so that the rebuild function exists before the trigger migration calls it.
+- After that, still on 2026-12-31, the two lists (`board.required_source_indexes()`,
+  `board.expected_source_triggers()`) were moved into a migration of their own,
+  `1796256000003_board_source_index_and_trigger_lists`, and every later folder got a number one higher. The
+  migrations are 14, ending with `1796256000011_board_maintenance`,
+  `1796256000012_board_source_triggers`, `1796256000013_board_finish_build`. Reason: a later migration that
+  adds a trigger replaces the list, and the trigger migration, applied again after a replacement, must then
+  create the triggers of that list and not put an old list back. Adding or removing a trigger or an index
+  is a new migration and never a raised `timesApplied`
+  (`packages/board-db/docs/10-board-sql-migration-procedures.md` 5.3 to 5.5).
 - `board_source_triggers/up.sql` now does everything: it creates the triggers, runs `ANALYZE` and cleans
   the GIN indexes, and computes every flat row. This is the first build of a new database, and the rebuild
   when the migration is applied again by a raised `timesApplied`.

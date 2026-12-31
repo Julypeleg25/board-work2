@@ -1,31 +1,7 @@
--- Every lookup the board makes in a source table, and the index that serves it. Without one of them a trigger or
--- the build scans a whole table for every row it handles.
+-- Creates the indexes the board needs on the source tables: one for each lookup of board.required_source_indexes()
+-- that no index serves yet.
 
-CREATE FUNCTION board.required_source_indexes()
-RETURNS TABLE (source_schema text, source_table text, source_column text, index_method text, operator_class text)
-LANGUAGE sql IMMUTABLE AS $$
-  VALUES
-    -- Columns the triggers look up to find the eagles a changed source row belongs to.
-    ('herd', 'eagle',        'featherCode',   'btree', NULL),
-    ('herd', 'eagle',        'mooseId',       'btree', NULL),
-    ('herd', 'eagle',        'foxId',         'btree', NULL),
-    ('herd', 'eagle',        'otterId',       'btree', NULL),
-    ('herd', 'eagle',        'hornetIds',     'gin',   'jsonb_ops'),
-    ('herd', 'eagle',        'elephantIds',   'gin',   'jsonb_ops'),
-    ('herd', 'eagle',        'attackableIds', 'gin',   NULL),
-    ('herd', 'wolf',         'preyIds',       'gin',   NULL),
-    ('herd', 'wolf',         'hawkIds',       'gin',   NULL),
-    ('herd', 'elephant',     'eagleIds',      'gin',   NULL),
-    ('herd', 'fox',          'denId',         'btree', NULL),
-    ('herd', 'fox',          'owlId',         'btree', NULL),
-    ('herd', 'fox',          'boarId',        'btree', NULL),
-    ('herd', 'moose',        'essenceId',     'btree', NULL),
-    ('herd', 'badger',       'ref',           'btree', NULL),
-    ('herd', 'eaglePolicy',  'eagleId',       'btree', NULL),
-    ('herd', 'eagleScore',   'eagleId',       'btree', NULL)
-$$;
-
--- The lookups of the list above that no index serves. A lookup is served by any valid, unconditional index that leads
+-- The lookups of the list that no index serves. A lookup is served by any valid, unconditional index that leads
 -- with the column, whatever its name and owner. A lookup whose table or column does not exist is listed too.
 CREATE FUNCTION board.missing_source_indexes()
 RETURNS TABLE (source_schema text, source_table text, source_column text, index_method text)

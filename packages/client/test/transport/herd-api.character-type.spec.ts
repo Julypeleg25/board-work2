@@ -11,6 +11,7 @@ import {
   EAGLES_QUERY,
   ENTITY_VERSION_CHANGES_SUBSCRIPTION,
   HerdApi,
+  SEARCH_EAGLE_IDS_SUBSCRIPTION,
   UPDATE_ENTITY_VERSION_SUBSCRIPTIONS_MUTATION,
 } from '../../src/transport/herd-api';
 import type { HerdSocket } from '../../src/transport/herd-socket';
@@ -42,6 +43,7 @@ describe('the character type in the documents the client sends', () => {
       BOARD_SUBSCRIPTION,
       BOARD_COUNT_SUBSCRIPTION,
       BOARD_FILTER_OPTIONS_SUBSCRIPTION,
+      SEARCH_EAGLE_IDS_SUBSCRIPTION,
       ENTITY_VERSION_CHANGES_SUBSCRIPTION,
       EAGLES_QUERY,
       UPDATE_ENTITY_VERSION_SUBSCRIPTIONS_MUTATION,
@@ -85,6 +87,11 @@ describe('the character type in the documents the client sends', () => {
           }) { boardId }
         }`),
       ).toEqual([]);
+      expect(
+        getValidationMessages(
+          `subscription { searchEagleIds(input: { characterType: ${characterType}, eagleIds: ["1"], text: "ab" }) }`,
+        ),
+      ).toEqual([]);
     }
   });
 
@@ -96,6 +103,7 @@ describe('the character type in the documents the client sends', () => {
       `subscription { board(boardId: "b", query: { selection: {}, groupBy: [] }) { boardId } }`,
       `subscription { boardCount(boardId: "b", query: { selection: {} }) { total } }`,
       `subscription { boardFilterOptions(query: { selection: {} }) }`,
+      `subscription { searchEagleIds(input: { eagleIds: ["1"], text: "ab" }) }`,
       `subscription { board(boardId: "b", query: { selection: { eagleIds: ["1"] }, filters: { mooseCodes: ["ab"] }, groupBy: [] }) { boardId } }`,
     ]) {
       expect(getValidationMessages(document)).toHaveLength(1);
@@ -127,6 +135,11 @@ describe('the character type in the documents the client sends', () => {
           `subscription { boardFilterOptions(query: { characterType: ${characterType}, selection: {} }) }`,
         ),
       ).toHaveLength(1);
+      expect(
+        getValidationMessages(
+          `subscription { searchEagleIds(input: { characterType: ${characterType}, eagleIds: ["1"] }) }`,
+        ),
+      ).toHaveLength(1);
     }
     expect(
       getValidationMessages(`query { bankEagleIds(input: { herdMode: OPERATIONAL, foxIds: ["f"] }) }`).length,
@@ -152,6 +165,18 @@ describe('the character type in the requests of HerdApi', () => {
       { boardId: 'b1', query },
       { query: { characterType: CharacterType.TRAINING, selection: query.selection } },
     ]);
+  });
+
+  it('searches eagle ids with the configured character type', () => {
+    const { socket, api } = createApi(CharacterType.FLYING_DRILL);
+
+    api.searchEagleIds({ eagleIds: ['101', '102'], text: 'ab' }).subscribe();
+
+    expect(socket.subscribe).toHaveBeenCalledExactlyOnceWith(
+      SEARCH_EAGLE_IDS_SUBSCRIPTION,
+      { input: { characterType: CharacterType.FLYING_DRILL, eagleIds: ['101', '102'], text: 'ab' } },
+      'searchEagleIds',
+    );
   });
 
   it('opens the entity version stream and fetches entities with the configured character type', async () => {
