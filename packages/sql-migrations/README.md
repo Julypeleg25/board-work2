@@ -56,15 +56,19 @@ const { revertedMigrations, appliedMigrations } = await setMigrationStates(
   database,
   location,
   migrationsConfig,
+  transactionSettings,
 );
 ```
 
-`database` is the caller's Knex instance. `knex` is a peer dependency: the caller installs it, with `pg`.
+`database` is the caller's Knex instance. `transactionSettings` holds database settings by name, for example
+`{ lock_timeout: '30000ms' }`; pass `{}` for none.
 
-| Function                                                   | What it does                                                                                                                                                                             |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `loadMigrationsConfig(location)`                           | Reads the configuration file. Fails, with the name of the file, when it is not valid or does not list every migration folder once, in order.                                             |
-| `setMigrationStates(database, location, migrationsConfig)` | Reverts the applied migrations whose state is `down`, the last one first. Then applies the migrations whose state is `up` and that are not applied, in order. Returns the names of both. |
+`knex` is a peer dependency: the caller installs it, with `pg`.
+
+| Function                                                                        | What it does                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loadMigrationsConfig(location)`                                                | Reads the configuration file. Fails, with the name of the file, when it is not valid or does not list every migration folder once, in order.                                                                                                    |
+| `setMigrationStates(database, location, migrationsConfig, transactionSettings)` | Sets each of the settings for the transaction. Then reverts the applied migrations whose state is `down`, the last one first. Then it applies the migrations whose state is `up` and that are not applied, in order. Returns the names of both. |
 
 ## What it promises
 

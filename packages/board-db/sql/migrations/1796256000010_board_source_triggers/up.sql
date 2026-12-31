@@ -1,5 +1,4 @@
 -- Puts the board's triggers on the source tables. From here on every source write keeps the flat rows current.
-SET LOCAL lock_timeout = '30s';
 
 -- The one list of source triggers the board needs: installed below, and read by the rollback.
 CREATE FUNCTION board.expected_source_triggers()

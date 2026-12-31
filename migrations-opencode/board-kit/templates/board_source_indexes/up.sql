@@ -1,6 +1,5 @@
 -- Every lookup the board makes in a source table, and the index that serves it. Without one of them a trigger or
 -- the build scans a whole table for every row it handles.
-SET LOCAL lock_timeout = '30s';
 
 CREATE FUNCTION board.required_source_indexes()
 RETURNS TABLE (source_schema text, source_table text, source_column text, index_method text, operator_class text)

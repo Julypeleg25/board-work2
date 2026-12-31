@@ -2259,6 +2259,65 @@ Asked 2026-12-30. Who can answer: the team that owns the INT client.
 
 **If 3 is yes:** return an error, or nothing, for an unknown eagle. A few lines in the query.
 
+## 53. Can the lookups "which wolves and elephants is this eagle in" get slow in production?
+
+Asked 2026-12-30. Who can answer: the owner, with whoever administers the database.
+
+**This is not a defect that was found. It is a state that a test produced, and that production may or may not
+reach.** The initial build measured on INT took 88 seconds for 213,609 eagles, and the SQL has not changed
+since.
+
+**Where:** `board.write_eagle_rows` in the migration `board_row_sync`: the joins
+`wolf."preyIds" @> ARRAY[featherCode]` and `elephant."eagleIds" @> ARRAY[id]`, each served by a GIN index.
+
+**The mechanism.** A GIN index does not add newly written rows at once. It keeps them aside (`fastupdate`, on
+by default) and adds them at the next vacuum or autoanalyze, or when they pass 4 MB. Until then every search
+reads all the rows kept aside. The sync makes these two searches once for every eagle, so the cost is paid
+once for every eagle of a statement.
+
+**What happened in the test.** The performance suite created the tables with their indexes, loaded all the
+data in bulk, ran `ANALYZE` without `VACUUM`, and started the build seconds later. Every wolf and elephant
+was still kept aside, and the build locks the tables, so no background cleanup could run.
+
+| Initial build | Time |
+|---|---|
+| INT, 213,609 eagles (measured by the owner in December) | 88 s |
+| Generated data, 200,000 eagles, vacuum after the load, through the board-db service | 88 s |
+| Generated data, 200,000 eagles, no vacuum after the load, migrations applied by hand | 2,434 s |
+| Generated data, 20,000 eagles, vacuum after the load, through the board-db service | 38 s |
+| Generated data, 20,000 eagles, no vacuum after the load, through the board-db service | 70 s |
+
+Left idle afterwards, the database had added the rows by itself: autovacuum does it. The generator now ends
+with `VACUUM ANALYZE`.
+
+**Where the state could still occur in production:** when a sync runs after many wolves or elephants were
+written and before autovacuum reached the table. Measured with autovacuum turned off for the two tables, on
+200,000 eagles and 4,000 wolves, with a tenth of the wolves and elephants written: a statement of 200 eagles
+took 3.5 s against 0.2 s, and renaming one wolf 1.2 s against 0.06 s. Autoanalyze starts at about a tenth of
+a table's rows, so this is near the most that is kept aside between two cleanups. With few writes to wolves
+and elephants the state is never reached.
+
+**The questions:**
+
+1. How often are wolves and elephants written, and how many at once?
+2. How many wolves and elephants are there, and how many eagles does one list? The generated data assumed 50
+   and 5.
+3. Has a statement of the replicator ever been slow right after it wrote wolves or elephants?
+4. With the `pgstattuple` extension: what does `SELECT pending_pages FROM pgstatginindex('<index>')` show
+   for the two indexes at a normal moment and right after the periodic replacement?
+
+**If the state is reached:** `ALTER INDEX <index> SET (fastupdate = off)` on the two indexes makes it
+impossible; a write of one wolf then costs about 2 ms against 0.2. It was written into the index migration,
+tested, and removed again on 2026-12-30 by the owner's decision: nothing shows that production needs it. Only
+the owner of an index may set it. A table of the Board's own with one row for each wolf and eagle pair would
+replace the list search; the owner decided on 2026-12-30 not to build it for now.
+
+**Also measured, and needing nothing:** the other GIN indexes (eagles by hornet, by elephant, by badger;
+wolves by hawk; flat rows by wolf, hawk and elephant) are searched once for a query. After 20,000 changed
+eagles their searches took 0.3 to 16 ms against 0.04 to 5 ms. With 400 wolves the planner reads the whole
+wolf table for each eagle and a chunk of 500 takes 0.8 s against 0.03 s with the index; with 4,000 wolves it
+uses the index. A rewrite of the lookup to one search for a whole chunk gave equal results and no gain.
+
 ## 54. How is the board built again after the source tables are replaced?
 
 Asked 2026-12-30. Corrected the same day: the first text said that nothing fills the flat table a second
@@ -2355,6 +2414,3 @@ the client connection does not end the server connection behind it.
 **If the answer is a pooler:** the three settings must be set another way (on the database role, or with
 `SET` after connecting), and cancelling a running query needs another design. Both are changes to the pool
 factory and to `withReadOnlyTransaction`.
-
-**Decided by the owner on 2026-12-30:** a table of the Board's own with one row for each wolf and eagle pair,
-which would replace the list search, is not to be built for now.

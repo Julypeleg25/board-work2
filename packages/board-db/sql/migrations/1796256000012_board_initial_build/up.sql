@@ -1,11 +1,10 @@
 -- Fills board.eagle_row from the source tables in ONE transaction, and fails as a whole if the result is not
 -- complete: nothing is left half-built. Source writes wait until it ends.
 -- Migration board_finish_build then creates the indexes on the filled table.
-SET LOCAL lock_timeout = '30s';
 
 -- Every table the flat row is computed from. SHARE lets reads through and makes writers wait, so no source change can
--- commit while the rows are computed and none needs a per-eagle lock. The lock timeout applies: the build waits up
--- to 30 seconds for a busy table, then fails.
+-- commit while the rows are computed and none needs a per-eagle lock. The build waits for a busy table as long as
+-- the lock timeout the database service sets for the migration transaction, then fails.
 LOCK TABLE herd.eagle IN SHARE MODE;
 LOCK TABLE herd.moose IN SHARE MODE;
 LOCK TABLE herd.otter IN SHARE MODE;
@@ -26,7 +25,8 @@ DECLARE
   last_id          text;
   source_eagles    bigint;
   flat_rows        bigint;
-  eagles_per_chunk CONSTANT int := 500;
+  -- Set by the database service for the migration transaction, from its setting for the build chunk.
+  eagles_per_chunk CONSTANT int := current_setting('board.eagles_per_build_chunk')::int;
 BEGIN
   LOOP
     EXECUTE 'SELECT array_agg(source_page.id::text), max(source_page.id)

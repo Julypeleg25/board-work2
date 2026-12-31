@@ -32,6 +32,7 @@ These come before everything else in this file.
 | `docs/07-development.md` | How to build, run and test. It has three lines to fill, on the databases and the load test. |
 | `docs/08-not-built.md` | What the Board does not do. Check each item: something listed as not built may exist in the actual repo. |
 | `docs/09-operations.md` | What to watch and where to look when a board is wrong. Its section 7 is a list of things only the actual repo knows. |
+| `performance/` (not under `docs/`) | The performance suite: a data generator, a writer, five k6 scenarios and a runner. Its `README.md` is a document like the others: translate and verify it. Then section 6a. |
 | `docs/11-where-the-time-goes.md` | The stages of opening a board and of a change reaching it, with the limit and the measurement of each. Check every constant, setting and metric name; in production the metric names may be mapped. Its section 5 lists what cannot be measured yet: leave it, and report what the actual repo can already measure. |
 | `docs/10-change-impact.md` | What happens when a thing is changed. Every row names a constant, a file or a function: check each one, and check each stated effect against the actual code. Its section 6 names metrics and endpoints that differ in the actual repo. |
 | `docs/decisions/002-...`, `003-...` | Two decision records. |
@@ -173,6 +174,27 @@ verification of section 4.
   the report.
 - Entries you could not close stay in the file, each with what you tried. When the file is empty, delete it
   and the lines that point to it.
+
+## 6a. The performance suite: `performance/`
+
+It was written and run here against the stand-in schema. In the actual repo:
+
+1. **Translate** every name in its SQL, its writer, its board catalog (`k6/lib/boards.js`) and its operations
+   (`k6/lib/documents.js`) with the names file. A name with no entry: **STOP** and ask.
+2. **Make the operations equal to what the real client sends.** Find them in the real client's code. A
+   scenario that asks for other fields measures another workload.
+3. **Do not run the generator or the writer until the owner has named the database for it.** Both write to
+   source tables. The writer refuses a database without the marker comment; never add that comment to a
+   database yourself.
+4. **Ask the owner for the real shape of the data** (`performance/README.md` section 8) before generating:
+   the generator's proportions are guesses, and the results depend on them.
+5. **Run every scenario once** in the environment the owner names, and report each result file. Save no
+   baseline unless the owner says the run is good enough to be one.
+6. **Fill section 8 of its README** with what you found, and remove section 7's figures: they are from
+   another machine and another schema.
+
+The folder `loadtest/` holds an older harness that cannot run without a lab that no longer exists. Do not
+port it.
 
 ## 6. The skills
 

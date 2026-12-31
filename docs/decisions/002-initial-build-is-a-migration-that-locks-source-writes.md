@@ -41,7 +41,9 @@ This happens once for each database, at the first install. Later migrations do n
 
 ## Details that are easy to break
 
-- **The locks are taken with a 30 second timeout** (raised from 5 seconds by the owner, 2026-12-30). The
+- **The locks are taken with a 30 second timeout** (raised from 5 seconds by the owner, 2026-12-30), unless
+  `HERD_BOARD_DB_MIGRATION_LOCK_TIMEOUT_MS` says otherwise. The service sets it on the migration
+  transaction; the SQL files do not. The
   migration waits that long for a source transaction that holds the table. While it waits, every new write
   to that table waits behind it. After 30 seconds the migration fails, the process ends, and the pod's
   restart is the retry.

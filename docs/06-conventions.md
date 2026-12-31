@@ -198,8 +198,11 @@ A class is used where NestJS injects it, or where an object holds state over tim
 - **Every name inside a function is written with its schema,** and a `SECURITY DEFINER` function sets
   `search_path = pg_catalog, pg_temp`.
 - **A function is defined whole in one migration.**
-- **A file that touches a source table sets a lock timeout** (`SET LOCAL lock_timeout = '30s'`), so it fails
-  after 30 seconds on a busy table instead of waiting without end behind writers.
+- **No file sets a lock timeout.** The database service sets `lock_timeout` on the migration transaction, from
+  `HERD_BOARD_DB_MIGRATION_LOCK_TIMEOUT_MS`, so every migration fails on a busy table instead of waiting
+  without end behind writers. A file run by hand, outside the service, waits without a limit.
+- **A value the service decides reaches the SQL as a setting of the migration transaction.** The file reads it
+  with `current_setting`, and has no value of its own: `board.eagles_per_build_chunk` in `board_initial_build`.
 
 ## 6. Tests
 

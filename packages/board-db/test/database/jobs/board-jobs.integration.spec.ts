@@ -7,6 +7,7 @@ import { BoardJobs } from '../../../src/database/jobs/board-jobs';
 import { SYNC_QUEUE_DRAIN_INTERVAL_MS } from '../../../src/database/jobs/board-jobs.constants';
 import { BoardMigrations } from '../../../src/database/migrations/board-migrations';
 import { BOARD_MIGRATIONS_LOCATION } from '../../../src/database/migrations/board-migrations.constants';
+import { TEST_BOARD_DB_CONFIG } from '../../fixtures/board-db-config';
 import { createTestPool, loadSeededSource } from '../../fixtures/source-database';
 
 let pool: Knex;
@@ -39,13 +40,10 @@ describe('BoardJobs', () => {
     await new BoardMigrations(
       [{ reality: 'opr', pool }],
       loadMigrationsConfig(BOARD_MIGRATIONS_LOCATION),
+      TEST_BOARD_DB_CONFIG,
     ).onModuleInit();
     metricsRegistry.resetMetrics();
-    boardJobs = new BoardJobs([{ reality: 'opr', pool }], {
-      port: 3001,
-      realityDatabases: [],
-      changeLogRetentionMs: 10_800_000,
-    });
+    boardJobs = new BoardJobs([{ reality: 'opr', pool }], TEST_BOARD_DB_CONFIG);
   });
 
   afterEach(() => boardJobs.onApplicationShutdown());

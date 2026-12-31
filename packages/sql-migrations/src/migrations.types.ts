@@ -5,6 +5,8 @@ export interface MigrationsLocation {
   readonly migrationsStateSchema: string;
 }
 
+export type TransactionSettings = Readonly<Record<string, string>>;
+
 export interface Migration {
   readonly name: string;
 }

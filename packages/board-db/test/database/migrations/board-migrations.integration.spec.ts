@@ -3,6 +3,7 @@ import type { Knex } from 'knex';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { BoardMigrations } from '../../../src/database/migrations/board-migrations';
 import { BOARD_MIGRATIONS_LOCATION } from '../../../src/database/migrations/board-migrations.constants';
+import { TEST_BOARD_DB_CONFIG } from '../../fixtures/board-db-config';
 import { createTestPool, loadSeededSource } from '../../fixtures/source-database';
 
 const MIGRATIONS = loadMigrationsConfig(BOARD_MIGRATIONS_LOCATION).map(({ name }) => name);
@@ -22,7 +23,7 @@ const fetchValue = async <TValue>(sql: string): Promise<TValue> =>
   (await pool.raw<{ rows: { value: TValue }[] }>(sql)).rows[0].value;
 
 const migrate = (migrationsConfig = configWith()): Promise<void> =>
-  new BoardMigrations([{ reality: 'opr', pool }], migrationsConfig).onModuleInit();
+  new BoardMigrations([{ reality: 'opr', pool }], migrationsConfig, TEST_BOARD_DB_CONFIG).onModuleInit();
 
 const fetchAppliedMigrations = (): Promise<string[]> =>
   fetchValue(`SELECT coalesce(array_agg(name ORDER BY name), '{}') AS value FROM public.board_db_migrations`);
