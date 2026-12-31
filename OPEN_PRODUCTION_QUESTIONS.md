@@ -851,8 +851,8 @@ database URL, `HERD_PG_URL`.
   where `db/board/10-board-tables.sql` and the gauge query have `created_at`, so the three gauges are NaN
   locally until the Board is reinstalled. Not a difference in production as far as known. **To check in the
   actual repo:** the column name in the installed table.
-- Update 2026-12-29: nothing passes `HERD_PG_PRIMARY_URL` to the service any more. Its only remaining use is
-  `loadtest/tools/injector.mjs`, which writes test data to the primary.
+- Update 2026-12-29: nothing passes `HERD_PG_PRIMARY_URL` to the service any more. Its last use was the
+  old load test, removed on 2026-12-31.
 
 **Decided (owner, 2026-12-29): `board-db` replaces the replicator timer.** The new service
 `packages/board-db` owns the board migrations, the queue drain and the change-log cleanup. It runs as one

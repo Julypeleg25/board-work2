@@ -110,7 +110,7 @@ without it the initial build takes many times longer (section 7).
 Then the service, built from the committed code, and the writer:
 
 ```
-git archive HEAD | docker build -f loadtest/deploy/Dockerfile -t herd-board-service:performance -
+git archive HEAD | docker build -f performance/Dockerfile -t herd-board-service:performance -
 docker run -d --name herd-performance-api -p 127.0.0.1:8090:3000 \
   -e HERD_PG_URL=postgres://postgres@host.docker.internal:55440/postgres herd-board-service:performance
 

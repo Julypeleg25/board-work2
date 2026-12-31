@@ -243,7 +243,7 @@ output.
 ## What this skill does not cover
 
 - **The client.** `packages/client` and `packages/web` are stand-ins. The real client must call the new
-  operation; say so in the report. The load test (`loadtest/k6/lib`) holds its own copies of the operations
+  operation; say so in the report. The load test (`performance/k6/lib`) holds its own copies of the operations
   and does not exercise a new one until someone adds it there; say that too.
 - **Limits.** The service has no limit on the number of subscriptions or on the size of an id list. Do not add
   one for the new operation alone.
