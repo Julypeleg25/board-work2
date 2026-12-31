@@ -97,7 +97,7 @@ These are choices, not gaps. Each is listed so that a proposal to add it starts 
 | Notifications from the database instead of polling. | Not possible on a read replica. | `docs/04-board-api-service.md` 3.1 |
 | The initial build as a background job without locks. | Decided against. | `docs/decisions/002-...` |
 | Several pods of the database service with a leader. | Decided against; it runs as one pod. | `docs/03-board-db.md` section 7 |
-| Waking the queue drain by a notification. | Not chosen. The drain runs on its interval. | `docs/03-board-db.md` section 5 |
+| Waking the queue drain by a notification. | Not chosen. The drain runs on its interval. | The interval: `docs/03-board-db.md` section 5 |
 | An index for each sort option. | None exists. A sort orders the matching rows in memory. | `1796256000013_board_finish_build` |
 
 ## 4. Present, and doing nothing
@@ -121,8 +121,11 @@ These are choices, not gaps. Each is listed so that a proposal to add it starts 
 These are statements the documents rely on that were not tested when the documents were written
 (2026-12-29).
 
-- **The integration tests were not run** during the writing of these documents and skills. The SQL examples
-  in the skills were checked as text, not executed.
+- **The integration tests were run once, on 2026-12-31,** on a disposable database, after the restore was
+  built: 13 files with 69 tests passed. The file of the stand-in client
+  (`packages/client/test/client-service.integration.spec.ts`) did not load, before any database call. The
+  documents written before that day were not checked against a test run sentence by sentence. The SQL
+  examples in the skills were checked as text, not executed.
 - **No skill was followed from start to finish by an agent.** Their check scripts were tested against planted
   mistakes; the steps were followed by hand for one made-up column only.
 - **Whether the replicator writes in replica mode** is not confirmed. It does not change the design

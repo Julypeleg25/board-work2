@@ -37,7 +37,9 @@ the Board needs, and `board_source_triggers` for the others.
 - A writer whose statement or lock timeout is shorter than that fails during the install.
 - The time on production volumes has not been measured.
 
-This happens once for each database, at the first install. Later migrations do not rebuild.
+This happens at the first install of each database. It happens again, with the same lock, at a start of
+the database service after the source tables were replaced, and when a later migration asks for it with a
+row in `board.rebuild_request` (see below).
 
 ## Details that are easy to break
 
@@ -83,8 +85,8 @@ This happens once for each database, at the first install. Later migrations do n
     same cost to source writes (`docs/03-board-db.md` 4.6).
   - A row in `board.rebuild_request`: served at the next start under the lock, or in the background by the
     rebuild job, 500 eagles a step with no lock on the source tables.
-  - `CALL board.rebuild()` by hand, outside a transaction: the background way in one call. Nothing calls
-    it.
+  - `CALL board.rebuild()` by hand, outside a transaction: the background way in one call. No service
+    code calls it.
   Do not revert only `board_initial_build` on a live reality: that empties the flat table and tells the API
   service nothing.
 - **Before the first install on a database with real volumes:** measure the build time there, and compare it

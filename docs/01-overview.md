@@ -22,7 +22,7 @@ complete result again each time the result changes.
 |---|---|---|
 | Source tables | schemas `herd` and `zoo` | The data itself. Only the replicator writes them. The Board never writes them. |
 | Board schema | schema `board`, installed from `packages/board-db/sql` | One flat row for each eagle, a log of changes, a queue of eagles still to sync, and the triggers and functions that keep them current. |
-| Database service | `packages/board-db` | Installs and upgrades the board schema, and runs its two recurring jobs. Connects to the primary database. |
+| Database service | `packages/board-db` | Installs and upgrades the board schema, puts it back on replaced source tables, and runs its three recurring jobs. Connects to the primary database. |
 | SQL migrations | `packages/sql-migrations` | Brings a database to the state that a folder of SQL migrations and its configuration file describe. Used by the database service; knows nothing about the Board. |
 | Board API service | `packages/service` | Serves the GraphQL API. Reads only, from a read replica. |
 | Shared models | `packages/models` | The request and result shapes, with their validation, used by the service and the client. |
@@ -98,7 +98,7 @@ The flat table is `board.eagle_row`: one row for each eagle with every join alre
 
 | Operation | Kind | Reads |
 |---|---|---|
-| `board` | subscription | `board.eagle_row` |
+| `board` | subscription | `board.eagle_row`; also `herd.wolf` or `herd.hawk` for the group names, when it is grouped by one of them and some are selected |
 | `boardCount` | subscription | `board.eagle_row` |
 | `boardFilterOptions` | subscription | `board.eagle_row`, `herd.otter`, `herd.wolf`, `herd.hawk`, `herd.boar` |
 | `searchEagleIds` | subscription | `board.eagle_row` (it is a board query underneath) |

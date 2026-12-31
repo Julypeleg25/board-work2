@@ -48,15 +48,15 @@ from memory.
 | Migration | What it holds |
 |---|---|
 | `board_schema` | The schema |
-| `board_tables` | `board.eagle_row`, `board.change_log`, `board.eagle_sync_queue`, and the comments on their columns |
+| `board_tables` | `board.eagle_row`, `board.change_log`, `board.eagle_sync_queue`, `board.rebuild_request`, and the comments on their columns |
 | `board_indexes` | The indexes of the change log and the sync queue |
-| `board_source_indexes` | `board.required_source_indexes()` and the indexes on the source tables |
+| `board_source_indexes` | `board.required_source_indexes()`, `board.missing_source_indexes()`, `board.create_missing_source_indexes()` and the indexes on the source tables |
 | `board_row_sync` | `board.selection_keys`, `board.changed_fields`, `board.write_eagle_rows`, `board.sync_eagle_rows` |
 | `board_sync_queue` | `board.sync_or_queue_eagles`, `board.sync_queued_eagles` and the functions they call |
 | `board_source_lookups` | The functions that find the eagles of a changed source row |
 | `board_entity_trigger_functions`, `board_membership_trigger_functions`, `board_notification_trigger_functions` | The trigger functions |
-| `board_source_triggers` | `board.expected_source_triggers()` and the triggers |
-| `board_maintenance` | `board.rebuild`, `board.delete_expired_change_log_rows` |
+| `board_source_triggers` | `board.expected_source_triggers()`, `board.missing_source_triggers()`, `board.create_missing_source_triggers()` and the triggers |
+| `board_maintenance` | `board.rebuild`, `board.rebuild_blocking_source_writes`, `board.rebuild_next_eagles`, `board.restore_on_source_tables`, `board.delete_expired_change_log_rows` |
 | `board_initial_build` | The first fill of `board.eagle_row` |
 | `board_finish_build` | The indexes of `board.eagle_row` |
 
@@ -85,7 +85,8 @@ Change the statement where it is. Then:
   | `packages/board-db/src/database/migrations/board-migrations.constants.ts` | `board.restore_on_source_tables(integer)`, returning a boolean |
   | `packages/board-db/src/database/source-tables/source-tables-report.constants.ts` | `board.missing_source_triggers()` and `board.missing_source_indexes()`, with the columns `source_schema` and `source_table` |
   | `packages/service/src/database/change-log/` | The columns of `board.change_log`, the values of `kind` and the bits of `impact` |
-  | `tools/sql/verify-board-query-metadata.mjs` | The text of `board.changed_fields`, `board.write_eagle_rows` and `board.on_eagle_change` |
+  | `packages/board-db/src/database/jobs/board-jobs.constants.ts` | The columns `failed_attempts` and `created_at` of `board.eagle_sync_queue`, read after every drain |
+  | `tools/sql/verify-board-query-metadata.mjs` | The text of `CREATE TABLE board.eagle_row`, `board.changed_fields`, `board.write_eagle_rows` and `board.on_eagle_change` |
 
   The full list is in `docs/10-change-impact.md` section 1. Change every caller in the same piece of work.
   **STOP** if a caller is outside this repository.
@@ -117,9 +118,11 @@ replaced. The `down.sql` reads the same list.
 - **A new table the flat row is computed from** also goes into the lock list of
   `board.rebuild_blocking_source_writes` (`board_maintenance`).
 - **Then change the count.** Nineteen rows make 57 triggers today. The number is written in:
-  - `packages/board-db/test/database/migrations/board-migrations.integration.spec.ts`
-  - `docs/02-board-database.md`, `docs/08-not-built.md`, `docs/09-operations.md`,
-    `docs/10-change-impact.md` and `docs/12-changing-the-board-sql.md`
+  - `packages/board-db/test/database/migrations/board-migrations.integration.spec.ts`, which also holds 54:
+    the count after the fox table, with its three triggers, was replaced
+  - `docs/02-board-database.md`, `docs/03-board-db.md`, `docs/08-not-built.md`, `docs/09-operations.md`,
+    `docs/10-change-impact.md`, `docs/12-changing-the-board-sql.md` and
+    `docs/AGENT-bring-docs-into-the-actual-repo.md`
 
 ### An index
 

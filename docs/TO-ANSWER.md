@@ -34,7 +34,8 @@ not yet confirmed.
 
 ### A1. Can one single eagle be recomputed by hand?
 
-- **Today:** the only repair the documents give is `CALL board.rebuild()`, a full pass.
+- **Today:** every repair the documents give is a full pass over all eagles (`09-operations.md` section 5),
+  and that section says there is no documented way for one eagle.
 - **Missing:** whether calling the sync for one eagle (`board.sync_eagle_rows` with one id) from a session is
   safe and complete: the isolation level it needs, whether its change-log row reaches open boards, what a
   caller without the right role gets.
@@ -50,7 +51,7 @@ not yet confirmed.
   inside the caught block leaves the transaction usable.
 - **How:** test: one write under `REPEATABLE READ`, then check the statement, the queue row and the flat row
   after a drain.
-- **Goes to:** `02-board-database.md` 4.1, and remove "No test covers this path".
+- **Goes to:** `02-board-database.md` 4.1, and remove "No test of this repository covers this path."
 
 ### A4. A function the database service calls gets a new parameter with a default. Does the old call still work?
 
@@ -58,13 +59,15 @@ not yet confirmed.
 - **Missing:** whether the old one-argument call resolves, fails as ambiguous, or silently calls the old
   function when both exist; and what a pod of the old version does during the rollout.
 - **How:** test, on a disposable database.
-- **Goes to:** `10-change-impact.md` section 1, and the skill `change-board-sql` step 3.
+- **Goes to:** `10-change-impact.md` section 1, and the skill `change-board-sql`, step 2, "A function or procedure".
 
 ### A5. After a failed first install, what is left in the database?
 
-- **Today:** `03-board-db.md` 4.4 says a run is one transaction, so a failure leaves no migration applied.
-- **Missing:** whether the schema and the history tables created by the bootstrap survive the failure, and
-  what the next start does with them.
+- **Today:** `03-board-db.md` 4.3 says a start is one transaction, so a failure leaves no migration applied.
+  A test covers a part: after a failed first install neither `public.board_db_migrations` nor
+  `board.eagle_row` exists (`board-migrations.integration.spec.ts`).
+- **Missing:** whether `public.board_db_migrations_lock` and the schema `board` are left, and what the next
+  start does.
 - **How:** test: make the initial build fail (hold a lock on a source table), then inspect the database and
   start again.
 - **Goes to:** `03-board-db.md` section 4.
@@ -84,7 +87,8 @@ not yet confirmed.
   marked out of date.
 - **Missing:** what that means for a statement of 10,000 eagles drained in twenty chunks: how many fetches
   one watched board runs, and for how long.
-- **How:** test, with the load test or an integration test that counts fetches.
+- **How:** test, with the scenario `large-statement` of the performance suite (`performance/`) run with the
+  database service draining, or an integration test that counts fetches.
 - **Goes to:** `04-board-api-service.md` section 9.
 
 ### A8. How large does a poll get while one transaction stays open?
@@ -104,14 +108,6 @@ not yet confirmed.
 - **Missing:** a run of each, with the integration tests.
 - **How:** test: follow each skill on a made-up change, on a disposable database.
 - **Goes to:** the skills themselves, wherever the run shows a wrong or missing step.
-
-### A10. Were the integration tests ever run against this code?
-
-- **Today:** every statement in these documents about what the database does was taken from reading the SQL.
-  No integration test was run while they were written.
-- **How:** test: run them once on the disposable database. Each failure is either a defect or a wrong
-  sentence in a document.
-- **Goes to:** wherever a failure points.
 
 ## B. Only the owner can answer
 
@@ -137,10 +133,10 @@ not yet confirmed.
 
 ### B4. How is a new source table brought into the board, end to end?
 
-- **Today:** there is no recipe. `add-flat-row-column` stops when the table has no trigger, and
-  `change-board-sql` covers only the trigger.
-- **Missing:** the owner's decision on the steps and their order, including the join in the sync, the
-  initial build's locks, and how existing rows get the value.
+- **Today:** there is no recipe from start to end. The parts are listed in `02-board-database.md` section 10
+  and `10-change-impact.md` section 4. `add-flat-row-column` stops when the table has no trigger, and
+  `change-board-sql` covers the trigger function, the installation, the count and the lock list.
+- **Missing:** the owner's decision on the steps and their order, including the join in the sync.
 - **How:** ask the owner; then write the skill, then test it (A9).
 - **Goes to:** a new skill, and `10-change-impact.md` section 4.
 - **Since 2026-12-31:** how existing rows get the value is built (a row in `board.rebuild_request`,
@@ -148,8 +144,9 @@ not yet confirmed.
 
 ### B5. How is a flat-row column renamed or dropped?
 
-- **Today:** `10-change-impact.md` section 4 lists the places and what happens when one is missed. There is
-  no procedure and no order of deployment between the two services.
+- **Today:** `10-change-impact.md` section 4 lists the places and what happens when one is missed, and its
+  section 1 gives the general order of deployment (the side that stops reading first). There is no
+  procedure for this change, and the general order was not confirmed for it.
 - **How:** ask the owner; then write it into the skill `add-flat-row-column` or a new one.
 - **Since 2026-12-31:** nothing built for this. A renamed or dropped column needs no rebuild of the rows; the
   open part is the order of deployment between the two services.
@@ -163,13 +160,7 @@ mark.
 | Where | The choice whose reason is not confirmed |
 |---|---|
 | `02-board-database.md` section 7 | The drain logs a detail-data change for every eagle it syncs. |
-| `03-board-db.md` section 4 | The realities are migrated one after another. |
-| `03-board-db.md` section 5 | The verify reports and never repairs. |
-| `03-board-db.md` section 5 | The verify runs every minute. |
-| `03-board-db.md` section 6 | The cleanup runs every hour. |
-| `03-board-db.md` section 7 | One pod, not several with a leader. |
 | `decisions/002-...` | The initial build as a locked migration, not a background job. |
-| `06-conventions.md` 3.5 | Whether the no-comments rule applies to the database service, where seven files hold comments. |
 
 ### B8. "It matches the original": what was the original protecting?
 

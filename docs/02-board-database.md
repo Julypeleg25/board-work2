@@ -46,14 +46,14 @@ Three tables carry the design:
 | Table | What it holds | Who writes it |
 |---|---|---|
 | `board.eagle_row` | One row for each eagle, with everything a board query needs already joined. | `board.write_eagle_rows`, and nothing else. |
-| `board.change_log` | One row for each change the API service must hear about. | `board.write_eagle_rows`, the triggers, the queue drain and `board.rebuild`. The cleanup deletes from it. |
+| `board.change_log` | One row for each change the API service must hear about. | `board.write_eagle_rows`, the triggers, the queue drain and the three rebuilds (`board.rebuild`, `board.rebuild_next_eagles`, `board.rebuild_blocking_source_writes`). The cleanup deletes from it. |
 | `board.eagle_sync_queue` | Eagles whose flat row is still to be recomputed. | The triggers, through `board.sync_or_queue_eagles`, when they do not sync at once. |
 
 ## 3. The flat row
 
 **Code:** `1796256000001_board_tables`.
 
-`board.eagle_row` has one row for each eagle. A board query reads this one table and joins nothing.
+`board.eagle_row` has one row for each eagle. A board query reads this one table and joins nothing. One exception: a board grouped by wolf or by hawk, with wolves or hawks selected, also reads their names from `herd.wolf` or `herd.hawk`.
 
 Its columns fall into four groups:
 
@@ -114,7 +114,7 @@ ends:
 
 | Caller | How it takes the locks |
 |---|---|
-| `board.sync_eagle_rows`, called by the queue drain and by `board.rebuild` | In sorted order, waiting. A second sync of the same eagle waits for the first to commit. |
+| `board.sync_eagle_rows`, called by the queue drain, by `board.rebuild` and by `board.rebuild_next_eagles` | In sorted order, waiting. A second sync of the same eagle waits for the first to commit. |
 | `board.sync_or_queue_eagles`, called by the triggers | Without waiting (`pg_try_advisory_xact_lock`). If another transaction holds the lock of one of the eagles, nothing is synced and the ids go to the queue (5.4). A source write never waits for a Board lock. |
 
 `board.write_eagle_rows` also refuses to run under any isolation level other than `READ COMMITTED`. The lock
@@ -128,8 +128,9 @@ writer under a stricter level is not failed. The sync refuses to run (error `250
 `board.sync_or_queue_eagles` catches that, and the eagles go to the queue with the reason `sync_failed`. The drain, which runs under
 `READ COMMITTED`, syncs them about a second later. No test of this repository covers this path.
 
-The initial build is the one caller that takes no lock for each eagle: it locks the source tables against
-writes for its whole transaction (`1796256000012_board_initial_build`); see
+`board.rebuild_blocking_source_writes` is the one caller that takes no lock for each eagle: it locks the
+source tables against writes for its whole transaction (`1796256000011_board_maintenance`). The initial
+build and the restore after a replacement of the source tables call it; see
 [decision 002](decisions/002-initial-build-is-a-migration-that-locks-source-writes.md).
 
 ### 4.2 What the lock does not cover
@@ -147,9 +148,10 @@ such a row, as it corrects any other (`09-operations.md` section 5).
 
 ### 5.1 The trigger functions
 
-The functions are named `board.on_<table>_change`. Most source tables have their own. One pair shares one:
-`herd.owl` with `herd.boar` (`board.on_owl_or_boar_change`). `herd.wolf`, `herd.hawk` and `herd.boar` carry
-more than one function each (5.5). That makes 16 functions on 15 tables in 19 installations.
+The functions are named `board.on_<table>_change`. Most source tables have their own. Three functions serve two tables each:
+`board.on_owl_or_boar_change` (`herd.owl`, `herd.boar`), `board.on_wolf_or_hawk_name_change`
+(`herd.wolf`, `herd.hawk`) and `board.on_filter_option_source_change` (`herd.wolf`, `herd.boar`). So
+`herd.wolf`, `herd.hawk` and `herd.boar` carry more than one function each (5.5). That makes 16 functions on 15 tables in 19 installations.
 
 Those that keep the flat row current have
 the same three steps (two of them, for `herd.badger` and `herd."mooseEssence"`, only log a detail-data change;
@@ -276,7 +278,7 @@ SQL gives none: no queue reason stands for an entity-data change that was not lo
 | Folder | Holds |
 |---|---|
 | `1796256000000_board_schema` | The schema `board`. |
-| `1796256000001_board_tables` | The three tables. |
+| `1796256000001_board_tables` | The four tables: the flat row, the change log, the sync queue and the rebuild requests. |
 | `1796256000002_board_indexes` | The two indexes of the change log, and the index of the queue on `eagle_id`. |
 | `1796256000003_board_source_indexes` | `board.required_source_indexes()`, the list of the lookups the Board makes in source tables, and an index for each lookup that no index serves yet. |
 | `1796256000004_board_row_sync` | `board.write_eagle_rows`, `board.sync_eagle_rows` and their helpers (`board.selection_keys`, `board.changed_fields`, `board.eagle_lock_key`). |
@@ -286,8 +288,8 @@ SQL gives none: no queue reason stands for an entity-data change that was not lo
 | `1796256000008_board_membership_trigger_functions` | The trigger functions of wolf, hawk, elephant, hornet, eagle policy and eagle score. |
 | `1796256000009_board_notification_trigger_functions` | The trigger functions that only write to the change log: `board.on_preset_change`, `board.on_wolf_or_hawk_name_change`, `board.on_filter_option_source_change`. |
 | `1796256000010_board_source_triggers` | `board.expected_source_triggers()`, the list of installations, and the triggers. |
-| `1796256000011_board_maintenance` | `board.rebuild` and the change-log cleanup. |
-| `1796256000012_board_initial_build` | Fills the flat table for the first time. |
+| `1796256000011_board_maintenance` | The three rebuilds (`board.rebuild`, `board.rebuild_blocking_source_writes`, `board.rebuild_next_eagles`), `board.restore_on_source_tables` and the change-log cleanup. |
+| `1796256000012_board_initial_build` | Fills the flat table for the first time, by one call of `board.rebuild_blocking_source_writes`. |
 | `1796256000013_board_finish_build` | The indexes of the flat table. |
 
 Each folder holds `up.sql` and `down.sql`. `down.sql` removes what `up.sql` creates. `sql/migrations.json`
@@ -331,8 +333,8 @@ again by itself.
 - **A new source table** needs a trigger function with the three steps of 5.1, a row in
   `board.expected_source_triggers()`, a row in `board.required_source_indexes()` for each lookup it makes in a
   source table, and the new trigger count in `board-migrations.integration.spec.ts`. A table the flat row
-  is computed from is also added to the tables the initial build locks: that list is written out in
-  `1796256000012_board_initial_build`.
+  is computed from is also added to the tables the initial build and the restore lock: that list is written
+  out in `board.rebuild_blocking_source_writes` (`1796256000011_board_maintenance`).
 - **A new kind of message to the service** is a new value of `kind` or a new bit of `impact`. Both are read by
   constants in the API service (`CHANGE_KIND`, `QUERY_IMPACT`), which must change with it.
 - **Do not write `board.eagle_row` from anywhere but `board.write_eagle_rows`.** Everything in section 4

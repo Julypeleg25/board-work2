@@ -1,7 +1,7 @@
 # The database service: how `board-db` is designed
 
 This document explains the design of `packages/board-db`: the service that installs the board schema and
-runs its two recurring jobs. Read `01-overview.md` first.
+runs its three recurring jobs. Read `01-overview.md` first.
 
 The SQL it installs (the flat row, the sync function, the triggers) is described in `02-board-database.md`.
 The initial build is in
@@ -124,8 +124,8 @@ steps of the first case are the skills `change-board-sql` and `add-flat-row-colu
 
 **To fill in the actual repo:** the steps of the second case. They are not written and were never done. What
 is known: a new migration that changes a function holds the whole function again, and its `down.sql` holds
-the whole old one; a new column of the flat row also needs a way to give the rows that exist their value,
-either through the sync queue or under a lock on the source tables.
+the whole old one; a new column of the flat row also needs a row in `board.rebuild_request`, which gives the rows
+that exist their value at the next start or in the background (4.6 and section 5).
 
 ### 4.2 The file that says which state each migration must have
 
@@ -253,7 +253,7 @@ Things to know:
 - **It is one transaction.** A failure leaves nothing changed: the triggers are still missing, the start
   fails with `Board restore on the source tables failed for reality <reality>`, and the pod's restart tries
   again.
-- **Source writes wait** from the first trigger created until the commit. The lock timeout of the migrations
+- **Source writes wait** from the first index or trigger created until the commit. The lock timeout of the migrations
   applies (`HERD_BOARD_DB_MIGRATION_LOCK_TIMEOUT_MS`).
 - **It runs only when every migration is configured `up`.** While one is `down`, parts of the Board are
   missing on purpose.
@@ -336,16 +336,17 @@ it: that is for an alert on the metrics.
 **The source tables report** (`src/database/source-tables/`, `SourceTablesReport`) runs once at start and
 then every minute for each reality. It counts with `board.missing_source_triggers()` and
 `board.missing_source_indexes()`, sets the two metrics, and logs the error
-`Board triggers or indexes are missing on the source tables` with the counts and the tables while either is
-above 0. **It repairs nothing, and readiness does not change:** the repair is a start of the service (4.6),
+`Board triggers or indexes are missing on the source tables` with the two counts and the tables that miss a trigger, while either count
+is above 0. **It repairs nothing, and readiness does not change:** the repair is a start of the service (4.6),
 and a pod that is not ready would block the rollout that brings it.
 
 The three queue metrics are written after each run of the drain that passed. While the drain fails they do
 not move; the failure counter covers that case. While a run waits for the lock of an eagle that another
 transaction holds, they do not move either and nothing is counted (section 10).
 
-The log lines are: the migrations reverted and applied for each reality, the start and the stop of the jobs,
-each failed run, and the start of the service or its failure.
+The log lines are: the migrations reverted and applied for each reality, a restore on the source tables, the
+start and the stop of the jobs, each failed run, missing triggers or indexes, and the start of the service
+or its failure.
 
 **To fill in the actual repo:** the logging library and the metrics service that replace the Nest `Logger`
 and `prom-client`.
@@ -361,7 +362,7 @@ handles all of them.
   optional. At least one must be set.
 
 **No leader election.** The service runs as one pod, so there is one drain for each reality and nothing has to
-choose a leader. During a rollout the old and the new pod overlap, and that is safe for the jobs: both SQL
+choose a leader. During a rollout the old and the new pod overlap, and that is safe for the jobs: the three SQL
 functions take their rows with `FOR UPDATE SKIP LOCKED`. For the migrations see 4.3.
 
 ## 8. Configuration
@@ -374,7 +375,7 @@ functions take their rows with `FOR UPDATE SKIP LOCKED`. For the migrations see 
 | `HERD_BOARD_DB_PORT` | The port of the three HTTP paths. | 3001 |
 | `HERD_BOARD_DB_CHANGE_LOG_RETENTION_MS` | Milliseconds a change-log row is kept before the cleanup deletes it. At least 3600000, one hour. | 10800000, three hours |
 | `HERD_BOARD_DB_MIGRATION_LOCK_TIMEOUT_MS` | Milliseconds a migration waits for a lock on a table that is in use, before it fails. The service sets it as `lock_timeout` on the migration transaction. | 30000, 30 seconds |
-| `HERD_BOARD_DB_EAGLES_PER_BUILD_CHUNK` | Eagles the initial build computes in one statement. The service sets it as `board.eagles_per_build_chunk` on the migration transaction, where `board_initial_build` reads it. | 500 |
+| `HERD_BOARD_DB_EAGLES_PER_BUILD_CHUNK` | Eagles the initial build computes in one statement. The service sets it as `board.eagles_per_build_chunk` on the migration transaction, where `board_initial_build` reads it, and passes it to the restore (4.6). | 500 |
 
 An invalid value fails the start with the name of the variable.
 

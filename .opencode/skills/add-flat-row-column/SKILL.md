@@ -49,8 +49,8 @@ the same group:
   <name> <type>,
 ```
 
-Follow the existing columns: arrays are `text[] NOT NULL DEFAULT '{}'`; most other values are nullable; a
-flag that is always known is `boolean NOT NULL`. The `down.sql` drops the whole table and needs no change.
+Follow the existing columns: arrays are `NOT NULL DEFAULT '{}'` (`text[]`, and `int[]` for `campaign_ids`);
+most other values are nullable; a flag that is always known is `boolean NOT NULL`, some with `DEFAULT false`. The `down.sql` drops the whole table and needs no change.
 
 ## Step 2. `board.changed_fields`
 

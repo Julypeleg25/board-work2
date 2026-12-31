@@ -18,10 +18,13 @@ These come before everything else in this file.
 3. **Nothing silent.** Everything you changed, skipped, could not check or were unsure about goes into the
    report of section 8. "I assumed" is a report line, not a decision.
 4. **You change documents and skills only.** Not source code, not tests, not migrations, not configuration.
-   The one exception is the constants at the top of the skills' check scripts (section 6.2).
+   The exceptions are named where they apply and there are no others: the constants at the top of the
+   skills' check scripts and one line of `package.json` (section 6.2), the files of the performance suite
+   (section 6a), and a test that an entry of `docs/TO-ANSWER.md` asks for (section 5a).
 5. **Do not commit or push** unless the owner asks.
-6. **Do not connect to any database, and do not run integration tests,** unless the owner asks. Everything
-   in this file can be done by reading files and running the unit-level commands it names.
+6. **Do not connect to any database, and do not run integration tests,** unless the owner asks. Sections 3
+   to 6 can be done by reading files and running the unit-level commands they name. Sections 5a and 6a need
+   a database, and each says to wait for the owner to name it.
 
 ## 2. What you received
 
@@ -35,12 +38,14 @@ These come before everything else in this file.
 | `performance/` (not under `docs/`) | The performance suite: a data generator, a writer, five k6 scenarios and a runner. Its `README.md` is a document like the others: translate and verify it. Then section 6a. |
 | `docs/11-where-the-time-goes.md` | The stages of opening a board and of a change reaching it, with the limit and the measurement of each. Check every constant, setting and metric name; in production the metric names may be mapped. Its section 5 lists what cannot be measured yet: leave it, and report what the actual repo can already measure. |
 | `docs/10-change-impact.md` | What happens when a thing is changed. Every row names a constant, a file or a function: check each one, and check each stated effect against the actual code. Its section 6 names metrics and endpoints that differ in the actual repo. |
+| `docs/12-changing-the-board-sql.md` | Every way the Board's SQL is changed, with what was tried. Check each migration name, count, error message and command. |
+| `packages/sql-migrations/README.md` (not under `docs/`) | How another service uses the migrations package. Translate and verify it like the others. |
 | `docs/decisions/002-...`, `003-...` | Two decision records. |
 | `.opencode/skills/add-board-filter` | Skill, with `scripts/check-board-filters.mjs`. |
 | `.opencode/skills/add-flat-row-column` | Skill. |
 | `.opencode/skills/add-group-or-sort-option` | Skill, with `scripts/check-api-enums.mjs`. |
 | `.opencode/skills/add-graphql-operation` | Skill, with `scripts/check-graphql-operations.mjs`. |
-| `.opencode/skills/change-board-sql` | Skill, with three scripts. |
+| `.opencode/skills/change-board-sql` | Skill. |
 
 **Before you start, you need two things from the owner. STOP if either is missing.**
 
@@ -87,8 +92,8 @@ skill from the first line to the last. For **every statement of fact**, find it 
 | Kind | Example | How to check |
 |---|---|---|
 | A thing exists | a file, a function, a class, a table, a column, a constant | Open it. |
-| A number | 57 triggers, 250 ms, a limit of 200, 500 at a time, 3 connections, 3 hours | Find the constant or the SQL that holds it. For a count, count. |
-| A list | the filters, the group and sort options, the operations, the source tables, the checks of the verify | Compare item by item, both ways. |
+| A number | 57 triggers, 250 ms, a limit of 200, 500 at a time, 2 connections, 3 hours | Find the constant or the SQL that holds it. For a count, count. |
+| A list | the filters, the group and sort options, the operations, the source tables, the jobs of the database service | Compare item by item, both ways. |
 | An order | the start order of the database service, the steps of the migration runner, the three steps of a trigger | Read the code in that order. |
 | A dependency | "this folder does not import that one", "only this function writes the table" | Search for a counter-example. |
 | What a command does | `npm run typecheck` also runs the metadata check | Read `package.json`. |
@@ -122,10 +127,11 @@ These could not be checked in the stand-in repo. Each one is required.
 5. **The metadata check.** `tools/sql/verify-board-query-metadata.mjs` must be the version that reads every
    migration file in order, not the files `0001` to `0003` by name. The skill `add-flat-row-column` depends
    on it. If the actual repo has the older version, **STOP** and report.
-6. **The trigger count.** Count the trigger installations in the migrations of the actual repo, three
-   triggers each, and compare with `EXPECTED_TRIGGER_COUNT`, with the number in the integration tests, and
-   with the number in `docs/01-overview.md`, `docs/02-board-database.md`, `docs/03-board-db.md` and
-   `docs/09-operations.md`, and with the list in `db/checks/board-expected-triggers.sql`.
+6. **The trigger count.** Count the rows of `board.expected_source_triggers()` in the migration
+   `board_source_triggers` of the actual repo, three triggers each, and compare with the number in the test
+   `board-migrations.integration.spec.ts`, and with the number in `docs/02-board-database.md`,
+   `docs/03-board-db.md`, `docs/08-not-built.md`, `docs/09-operations.md`, `docs/10-change-impact.md`,
+   `docs/12-changing-the-board-sql.md` and the skill `change-board-sql`. No code reads the count.
 
 ## 5. The marked lines
 
@@ -148,11 +154,13 @@ leave the mark and report it.
 | `docs/01-overview.md`, the table of parts | The real client, in place of the stand-in client and web app. |
 | `docs/01-overview.md` and `docs/04-board-api-service.md`, `searchEagleIds` | The real `convertToHebrewKeyboard`. In the stand-in it returns the text unchanged. Say what it does here. |
 | `docs/03-board-db.md`, the logger and metrics | The services that replace them, and where the replacement is made. |
+| `docs/03-board-db.md` 4.1, the second case | The steps of a change to a migration that a database has applied. **STOP** and ask the owner: they were never done. |
+| `docs/11-where-the-time-goes.md`, the client's stage | The real client's own measurements, if it has any. |
 | `docs/05-packages.md`, the client section | The real client. **STOP** and ask the owner whether to describe it or to remove the section: it is a different code base. |
 | `docs/05-packages.md`, the web section | The same question, the same STOP. |
 | `docs/07-development.md`, running the API service | Which database a developer points the service at. |
 | `docs/07-development.md`, integration tests | How a developer gets a disposable database, and whether the tests run in the build pipeline. **These tests drop whole schemas; do not run them to find out.** |
-| `docs/07-development.md`, the load test | Where it runs, how it is started, what counts as a pass. |
+| `docs/07-development.md`, the load test | That section describes the folder `loadtest/`, the older harness that section 6a says not to port. If the actual repo does not have it, replace the section by a pointer to `performance/README.md`. If it has it: where it runs, how it is started, what counts as a pass. |
 | `docs/08-not-built.md`, `convertToHebrewKeyboard` | The real function. |
 | `docs/decisions/003-...`, the last line | The enum values and where the field sits on each operation, from the real schema. |
 | `docs/09-operations.md`, the marked lines and all of section 7 | Pods, logs, dashboards, alerts, who may run the repair actions. **STOP** and ask the owner for these; do not infer them from configuration files. |
@@ -213,42 +221,39 @@ Each script has, at its top, the paths and names it looks for. These are the one
 
 1. Translate the constants: file paths, and the names the script searches for (schema names, function names,
    section markers such as `export const boardFiltersSchema = z.object({`).
-   Three of the scripts are also run by `npm run typecheck`, through the script `check:api-lists` in
+   The three scripts of the skills are also run by `npm run typecheck`, through the script `check:api-lists` in
    `package.json`. If you move or rename a skill folder, that script's paths must follow; this is the one
    edit to `package.json` you may make.
 2. **Run each script on the actual repo. It must pass.** A failure is either a constant you translated wrongly
    or a real difference in the repo. Find out which. A real difference is a finding: report it, do not edit
    the script to hide it.
 3. **Prove each script can fail.** Copy the files it reads into a scratch folder outside the repository, plant
-   each mistake below, and confirm the script names it. `check-migrations.mjs` compares with git, so for it
-   the scratch folder must be a copy of the repository with its `.git` folder (or a `git worktree`); never
-   plant a mistake in the working copy itself. A check that cannot fail proves nothing.
+   each mistake below, and confirm the script names it. Do not plant a mistake in the working copy itself;
+   the one exception is the last script, as said below the table. A check that cannot fail proves nothing.
 
 | Script | Plant | It must report |
 |---|---|---|
 | `check-board-filters.mjs` | A filter in the schema only | Missing in each of the six other places |
 | | A filter's SQL condition removed | No SQL condition reads it |
-| `check-migrations.mjs` | One line added to an existing migration | The file was changed |
-| | A new file that skips a number; one with a bad name | The number; the name |
-| | A function defined again with another argument list, no `DROP` | Both would exist |
-| | A new trigger installation, count not changed | The count differs |
-| | An existing migration deleted | It was removed |
 | `check-api-enums.mjs` | A value in the models only; a value in the API schema only | Each, with its side |
 | `check-graphql-operations.mjs` | A schema field with no resolver; a resolver renamed; a resolver class taken out of the module | Each |
 | `tools/sql/verify-board-query-metadata.mjs` | A scratch migration that adds a column to the flat table only | The column is unexpected |
 | | A scratch migration that defines `board.changed_fields` again without one comparison | That column is missing |
 
-For the last script the scratch migration has to sit in the real migrations folder while the check runs.
-Delete it straight after, and confirm with `git status` that nothing is left.
+For the last script the scratch migration has to sit in the real migrations folder while the check runs,
+because the script reads the migrations beside itself. This is the one time a file is added there. Delete
+it straight after, and confirm with `git status` that nothing is left.
 
 ### 6.3 What you do not do with a skill
 
 Do not carry out a skill for real to "test" it: no new filter, column, option, operation or migration is
-added by this work.
+added by this work. The one exception is entry A9 of `docs/TO-ANSWER.md`, which asks for each skill to be
+followed on a made-up change: only on a disposable database the owner named, and the made-up change is
+discarded afterwards, not kept.
 
 ## 7. Commands
 
-Run these from the repository root after sections 3 to 6. All must pass. If one fails and it also fails on
+Run these from the repository root after sections 3 to 6, with 5a and 6a among them. All must pass. If one fails and it also fails on
 the untouched branch, it is not yours: report it and go on.
 
 - The type check and the metadata check: `npm run typecheck`
@@ -268,9 +273,9 @@ Hand back one report, in this order. An empty section is written as "none", not 
 7. **Every "Reason to confirm with the owner" still open,** by document and section.
 8. **`docs/TO-ANSWER.md`:** each entry closed, with how (the test and its result, or the owner's answer and
    its date) and where the answer was written; each entry still open, with what you tried.
-8. **The check scripts:** for each, that it passes here, and each planted mistake with whether it was caught.
-9. **The output of the commands of section 7.**
-10. **Anything else you noticed** that a reader of these documents should know.
+9. **The check scripts:** for each, that it passes here, and each planted mistake with whether it was caught.
+10. **The output of the commands of section 7.**
+11. **Anything else you noticed** that a reader of these documents should know.
 
 ## 9. What this work does not include
 

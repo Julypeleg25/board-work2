@@ -116,8 +116,9 @@ added.
 - **A new column of the flat row:** `ALTER TABLE board.eagle_row ADD COLUMN ...`, the whole of
   `board.changed_fields`, `board.write_eagle_rows` and the trigger function again, and one line that gives the
   rows that exist their value: `INSERT INTO board.rebuild_request (blocks_source_writes) VALUES (...)`.
-  With `true` the service computes every row right after the migrations of that start, in one transaction
-  with source writes waiting, so no board sees a row without the value. With `false` the rebuild job does
+  With `true` the service computes every row right after the migrations of that start, in a second
+  transaction with source writes waiting, so every row gets the value at one moment. Between the two
+  commits, which is the time of the rebuild, boards read rows without the value. With `false` the rebuild job does
   it in the background, 500 eagles a step: no write waits, and rows are without the value until it ends
   (`docs/03-board-db.md` 4.6 and section 5). The `down.sql` deletes nothing from the request table.
 - **A change that reads a new source column or table:** the first line of the `up.sql` reads it, for
@@ -145,7 +146,7 @@ others applied:
 | Reverted alone | Result |
 |---|---|
 | `board_finish_build` (the last one) | Works. The flat table has no indexes until it is applied again, so board queries scan it. |
-| `board_maintenance` | Works. Until it is applied again, the change-log cleanup of the service fails every run. |
+| `board_maintenance` | Works. Until it is applied again, the change-log cleanup and the rebuild job of the service fail every run, and nothing is restored at a start. |
 | `board_row_sync` | Works, and no change is lost: a source write still succeeds, and its eagle waits in the sync queue with the reason `sync_failed`. After the migration is applied again the drain writes it. |
 | `board_entity_trigger_functions` | **Fails**, and nothing changes: `cannot drop function board.on_badger_change() because other objects depend on it`. The triggers use the functions, so `board_source_triggers` must be `down` too. |
 | `board_tables` | **Fails**, and nothing changes: `cannot drop table board.eagle_row because other objects depend on it`. |
@@ -246,7 +247,7 @@ could apply or revert without the file, so the file and the database could disag
 | Check | When it runs | What it finds | What it does not find |
 |---|---|---|---|
 | `npm run typecheck` (its part `check:query-metadata`) | By hand, and in the build | The columns of `board.eagle_row` differing between the table, the insert list, the `SET` list, `board.changed_fields` and `EAGLE_BOARD_ROW_COLUMN`; an eagle column the sync reads and `board.on_eagle_change` does not watch | It reads the SQL as text and never runs it. It does not check the values computed for a column, or the trigger of any table but the eagle's. |
-| The unit tests (`npx vitest run`) | By hand, and in the build | A `sql/migrations.json` that is not valid | Anything in the SQL |
+| The unit tests (`npx vitest run`) | By hand | A `sql/migrations.json` that is not valid | Anything in the SQL |
 | The service at its start (`loadMigrationsConfig`) | Every start | A `sql/migrations.json` that does not list every folder once, in order | |
 | The service at its start (`setMigrationStates`) | Every start | SQL that fails; a folder missing for an applied migration | SQL that runs and does the wrong thing |
 | The integration tests | By hand, against a disposable database | The SQL really running: all migrations apply in order, the flat table is built, the 57 triggers exist, a second start applies nothing, the jobs work | Only what the fixture's five eagles show |
@@ -265,7 +266,9 @@ could apply or revert without the file, so the file and the database could disag
 |---|---|
 | `packages/board-db/test/database/migrations/board-migrations.spec.ts` | The committed `sql/migrations.json` is valid and lists 14 migrations, all `up`. |
 | `packages/board-db/test/database/migrations/board-migrations.integration.spec.ts` | On a database with only the source tables: the 14 migrations apply in order, every eagle gets a flat row, 57 triggers exist, a second run applies nothing. |
-| `packages/board-db/test/database/jobs/board-jobs.integration.spec.ts` | The drain and the cleanup work against the installed SQL. |
+| `packages/board-db/test/database/migrations/board-migrations.integration.spec.ts`, the restore tests | A replaced source table gets its triggers back and the rows are computed again; a request that blocks source writes is served at the next start; a failed restore leaves the triggers missing; nothing is restored while a migration is `down`; every migration reverts after a replacement. |
+| `packages/board-db/test/database/jobs/board-jobs.integration.spec.ts` | The drain, the cleanup and the rebuild in the background work against the installed SQL. |
+| `packages/board-db/test/database/source-tables/source-tables-report.integration.spec.ts` | The report counts missing triggers and missing source indexes into its two metrics, and counts its own failure. |
 | `packages/sql-migrations/test` | The library alone, with small migrations of its own: apply, revert, one transaction, the error messages. |
 | `packages/service/test/**/*.integration.spec.ts` | The API service's queries against the installed Board. Their fixture runs the `up.sql` files of the migrations that are `up`, without the service, and sets the build chunk size itself. So does `npm run db:install` (`scripts/database.mjs`). |
 
@@ -298,8 +301,11 @@ change over.
 
 ## 12. When a start fails
 
-A failed start changes nothing in that reality: the transaction is rolled back, reverts included. The
-process ends with exit code 1, and the platform starts it again. The error names the reality.
+A start is two transactions for each reality: the migrations, then the restore on the source tables
+(`docs/03-board-db.md` 4.6). A failed migration changes nothing in that reality: the transaction is rolled
+back, reverts included. A failed restore rolls back only itself: the migrations of that start stay
+applied. Either way the process ends with exit code 1, and the platform starts it again. The error names
+the reality.
 
 | Message | Cause | What to do |
 |---|---|---|
@@ -307,8 +313,9 @@ process ends with exit code 1, and the platform starts it again. The error names
 | `Migration <name> failed (up.sql): <the database error>` | The SQL failed in that reality | Read the database error. A `lock timeout` means a table was in use for longer than `HERD_BOARD_DB_MIGRATION_LOCK_TIMEOUT_MS`: the restart tries again. |
 | `Migration <name> failed (down.sql): cannot drop ... because other objects depend on it` | A migration from the middle was reverted while a later one still uses it | Revert the later ones too (section 6). |
 | `The migration directory is corrupt, the following files are missing: <name>` | A migration that is applied in that reality has no folder | Put the folder back, revert the migration, then remove it (section 7). |
+| `Board restore on the source tables failed for reality <reality>: <the database error>` | The restore after the migrations failed: a source table held for longer than the lock timeout, a release that reads a column the tables no longer have, or a database user that may not create triggers there | Read the database error. The triggers are still missing; the next start tries again. |
 
-All four were **tried**, except the lock timeout.
+All five were **tried**, except the lock timeout of a migration and the database user without rights.
 
 ## 13. Looking at a database
 
