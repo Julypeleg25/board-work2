@@ -1,7 +1,7 @@
 // What does it cost to keep many boards open while the data changes?
 //
-// Each client opens one socket and BOARDS_PER_USER boards, and keeps them open to the end. The writer changes
-// CHURN_PER_S eagles a second meanwhile. DISTINCT_BOARDS=1 puts every client on one shared query;
+// Each client opens one socket, BOARDS_PER_USER boards and the counts of COUNTS_PER_USER closed boards, and keeps
+// them open to the end. The writer changes CHURN_PER_S eagles a second meanwhile. DISTINCT_BOARDS=1 puts every client on one shared query;
 // DISTINCT_BOARDS above 8 times the pods exceeds the read pools and shows the wait for a connection.
 // A long DURATION_S makes it the soak: the runner records the service's memory before and after.
 //
@@ -9,10 +9,16 @@
 import http from 'k6/http';
 import { setTimeout } from 'k6/timers';
 import { boardQuery } from '../lib/boards.js';
-import { CORRECTNESS_THRESHOLDS, openSocket, subscribeToBoard } from '../lib/client.js';
+import {
+  CORRECTNESS_THRESHOLDS,
+  openSocket,
+  subscribeToBoard,
+  subscribeToBoardCount,
+} from '../lib/client.js';
 import { settings } from '../lib/settings.js';
 
 const churnPerSecond = Number(__ENV.CHURN_PER_S || 0);
+const countsPerUser = Number(__ENV.COUNTS_PER_USER || 2);
 const holdMs = (settings.rampSeconds + settings.durationSeconds) * 1000;
 
 export const options = {
@@ -48,6 +54,10 @@ export default function () {
       for (let boardNumber = 0; boardNumber < settings.boardsPerUser; boardNumber++) {
         const boardIndex = __VU * settings.boardsPerUser + boardNumber;
         subscribeToBoard(socket, 'board-' + boardIndex, boardQuery(boardIndex));
+      }
+      for (let countNumber = 0; countNumber < countsPerUser; countNumber++) {
+        const boardIndex = (__VU + 1) * settings.boardsPerUser + countNumber;
+        subscribeToBoardCount(socket, 'count-' + boardIndex, boardQuery(boardIndex));
       }
       setTimeout(() => socket.close(), holdMs - startDelayMs);
     });

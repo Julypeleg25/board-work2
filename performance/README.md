@@ -25,12 +25,22 @@ like production.
 |---|---|---|---|
 | `open-board` | How long does a board take to open? | `board_first_result_ms`, `board_first_result_bytes` | A1 to A3, B6, B7, B9 |
 | `change-latency` | How long does a change take from the source table to a client? | `source_write_ms`, `change_to_client_ms` | B1, then B2 to B9 |
-| `hold-boards` | What does it cost to keep many boards open while data changes? With a long duration it is the soak. | `board_updates`, `board_update_bytes`, memory before and after | B5 to B9 |
+| `hold-boards` | What does it cost to keep many boards open, and the counts of closed boards, while data changes? With a long duration it is the soak. | `board_updates`, `board_update_bytes`, `count_first_result_ms`, `count_updates`, memory before and after | B5 to B9 |
 | `large-statement` | What happens to an open board when one statement changes many eagles? | `bulk_statement_ms`, `bulk_first_update_ms`, `bulk_settled_ms`, `bulk_updates` | B1, the queue |
 | `reconnect-storm` | What happens when every client reconnects at once? | `reconnect_first_result_ms` | A1 to A3, B6, B7 |
+| `change-query` | What does a user cost who keeps changing the grouping, sort and filters, with the filter panel open? One change in three is replaced before its result is used. | `board_first_result_ms`, `filter_options_first_result_ms`, `query_changes`, `query_changes_abandoned` | A1 to A3, B6, B7, B9 |
+| `scroll-eagles` | What does it cost to show the rows of a board (watch each eagle's version, fetch it, search), and how fast does a changed eagle reach the screen? | `eagle_watch_ms`, `eagle_fetch_ms`, `search_first_result_ms`, `version_change_to_client_ms`, `eagle_refetch_ms` | B1, then B2 to B9, for one eagle |
 
-Every scenario fails when a board returned an error, when a first result did not arrive in time, or when a
-socket failed. A run with such a failure is not a measurement.
+Every scenario fails when an operation returned an error, when a first result did not arrive in time, or when
+a socket failed. A run with such a failure is not a measurement.
+
+**The boards have filters.** The catalog (`k6/lib/boards.js`) gives the boards its filters in turn, one for
+each kind of condition the board SQL has: a list of values with a missing value, a both-values list, a text
+search, a range of times, an area, the time-critical gate, a condition on the moose, and conditions on tables
+beside the flat row. `BOARD_FILTERS=none` removes them, to measure the unfiltered board alone.
+
+**Every operation of the API is used by a scenario,** except the two plain lookups `bankEagleIds`
+and `eaglePlanningNames`.
 
 **Not covered:** the client's own work after a result arrives (stage B10), the delay of a replica (B3) unless
 the environment has one, and an outage of change polling itself; `reconnect-storm` measures only what follows
@@ -39,10 +49,10 @@ one.
 ## 3. What a run needs
 
 1. **A database that may be written to,** with the source tables, the generated data and the board schema.
-   The writer refuses a database whose comment is not the marker (section 6).
+   The writer refuses a database whose comment is not the marker (section 7).
 2. **The API service** reading that database, or its replica.
 3. **The database service,** for `large-statement`: it drains the queue.
-4. **The writer,** for every scenario except `open-board` and `reconnect-storm`.
+4. **The writer,** for every scenario except `open-board`, `reconnect-storm` and `change-query`.
 5. **k6,** as a program on the machine or as its Docker image.
 
 ## 4. Settings
@@ -57,9 +67,13 @@ All are environment variables. The scenarios read the first group; `run.mjs` rea
 | `USERS`, `DURATION_S`, `RAMP_S` | 10, 60, 10 | Clients, how long they stay, and over how long they arrive. |
 | `BOARD_SIZE` | `mixed` | `small` (about 50 eagles), `medium` (`EAGLES` / 200), `large` (`EAGLES` / 20, up to the result limit) or `mixed`. |
 | `DISTINCT_BOARDS` | 50 | How many different boards the clients choose from. 1 puts every client on one shared query. |
+| `BOARD_FILTERS` | `mixed` | `mixed`: the boards take the catalog's filters in turn. `none`: no board has a filter. |
 | `BOARDS_PER_USER` | 1 | Boards each client holds open. |
+| `COUNTS_PER_USER` | 2 | `hold-boards`: closed boards each client holds the count of. |
+| `THINK_MS`, `ABANDON_AFTER_MS` | 2000, 10 | `change-query`: the time between two changes, and the time after which every third change is replaced. A query that answers sooner is not abandoned; `query_changes_abandoned` says how many were. |
+| `VIEWPORT_ROWS`, `SCROLL_EVERY_S` | 30, 2 | `scroll-eagles`: the rows on the screen, and how often the client moves on to the next rows. |
 | `CHURN_PER_S` | 0 | Single-eagle changes a second that the writer makes in the background. |
-| `PROBES`, `PROBE_EVERY_S` | 5, 2 | `change-latency`: the clients that time changes, at most 24, and how often each changes an eagle. |
+| `PROBES`, `PROBE_EVERY_S` | 5, 2 | `change-latency`: the clients that time changes, at most 24, and how often each changes an eagle. In `scroll-eagles` every client changes its first eagle every `PROBE_EVERY_S` seconds (default 5; 0 turns it off, and the writer is then not needed). |
 | `BULK_EAGLES`, `QUIET_S` | 5000, 15 | `large-statement`: eagles in the one statement, and how long without a result counts as settled. |
 
 | Variable | Default | Meaning |
@@ -87,7 +101,23 @@ the database.
 each time beside its baseline and fails when one got worse by more than the tolerance. Run each side more than
 once: one run is not a measurement, and two runs of unchanged code differ.
 
-## 6. Preparing a database on a developer's machine
+## 6. Adding to the suite
+
+- **A filter, grouping or sort:** add it to `FILTERS`, `GROUPINGS` or `SORTS` in `k6/lib/boards.js`. Every
+  scenario that takes boards from the catalog then uses it. Check that the filter keeps eagles of the generated
+  data.
+- **An operation:** add its text to `k6/lib/documents.js`, equal to what the client sends
+  (`packages/client/src/transport/herd-api.ts`). For a subscription add its measurements and one function to
+  `k6/lib/client.js`, like `subscribeToBoardCount`: the shared `subscribe` records the first result, counts the
+  updates and the errors. Send a query or a mutation with `socket.request`, as `scroll-eagles` does.
+- **A scenario:** one file in `k6/scenarios/`. `run.mjs` finds it by its name. Start it with the question it
+  answers and its measurements, spread `CORRECTNESS_THRESHOLDS` into its thresholds, and add it to the table
+  of section 2. Name a time `..._ms`: only those are compared with the baseline.
+- **A setting:** read it in the scenario, and add its name to `scenarioSettingNames` in `run.mjs`, or the
+  runner does not pass it on.
+- **A change to the data:** `data/generate-source-data.sql`. Every saved baseline is then void.
+
+## 7. Preparing a database on a developer's machine
 
 **Never use the ports or the container names of a database you care about.** `npm run cluster:up` removes
 containers named `herd-standalone-cluster-primary` and `herd-standalone-cluster-standby` before it creates
@@ -105,7 +135,7 @@ HERD_TEST_DB_CONTAINER=herd-performance-db HERD_TEST_DB_PORT=55440 node scripts/
 ```
 
 The generator ends with `VACUUM ANALYZE`. Data loaded any other way needs one before the board is installed:
-without it the initial build takes many times longer (section 7).
+without it the initial build takes many times longer (section 8).
 
 Then the service, built from the committed code, and the writer:
 
@@ -121,7 +151,7 @@ PERFORMANCE_PRIMARY_URL=postgres://postgres@127.0.0.1:55440/postgres node perfor
 it. In another environment, mark the database that may be written to with `COMMENT ON DATABASE` and give the
 same text in `PERFORMANCE_DATABASE_MARKER`. **Never mark a database that holds real data.**
 
-## 7. What the first runs found
+## 8. What the first runs found
 
 Measured on a developer's machine on 2026-12-30, with one API pod, no replica and no limit on its CPU. They
 show that the suite works and where to look; they are not figures for production.
@@ -137,7 +167,7 @@ show that the suite works and where to look; they are not figures for production
 | `reconnect-storm`, 30 clients with 2 boards | all boards back: median 495 ms, 95th percentile 659 ms |
 
 The initial build measured on INT took 88 seconds for 213,609 eagles. **A build far slower than that for the
-same number of eagles means the database was not prepared as section 6 says.** The first runs of this suite
+same number of eagles means the database was not prepared as section 7 says.** The first runs of this suite
 loaded the data without a vacuum and built at once: 2,434 seconds for 200,000 eagles. Question 53 of the open
 production questions has the cause.
 
@@ -148,7 +178,7 @@ service draining the queue.
 **Not explained yet:** opening a board got ten times slower under 20 changes a second. The suite shows it;
 which stage of the map it is in was not looked into.
 
-## 8. To fill in the actual repo
+## 9. To fill in the actual repo
 
 - The environment the suite runs in: its database, how its data is produced, and whether it has a replica.
 - The shape of the real data: how many wolves there are and how many eagles one holds, and the same for

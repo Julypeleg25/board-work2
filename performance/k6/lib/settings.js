@@ -15,6 +15,8 @@ export const settings = {
   rampSeconds: readNumber('RAMP_S', 10),
   // small: about 50 eagles. medium: about 1,000. large: the result limit. mixed: all three in turn.
   boardSize: read('BOARD_SIZE', 'mixed'),
+  // mixed: the boards of the catalog take its filters in turn. none: no board has a filter.
+  boardFilters: read('BOARD_FILTERS', 'mixed'),
   // How many different boards the clients choose from. 1 makes every client share one query.
   distinctBoards: readNumber('DISTINCT_BOARDS', 50),
   boardsPerUser: readNumber('BOARDS_PER_USER', 1),
