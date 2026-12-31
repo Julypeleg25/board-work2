@@ -30,7 +30,7 @@ A migration can add a column and teach the sync to compute it. Nothing then comp
 already exist: a row gets the new value only when its eagle next changes.
 
 **Today:** this cannot happen yet. No database outside the tests has applied the migrations, so a column is
-added in the template and the first build computes it for every row. The skill `add-flat-row-column` covers
+added in the migration that creates the table and the first build computes it for every row. The skill `add-flat-row-column` covers
 only that case, and stops when a database has applied them. A way through the sync queue was discussed (a
 queue reason of its own, real changes drained first, a separate measurement) and is not built or decided.
 

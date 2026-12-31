@@ -77,8 +77,8 @@ Add the field to `FILTER_FIELDS` with the column or columns its SQL condition re
 key. The value must be **every** column the condition of step 4 reads: a query fetches again only when one of
 these columns changes.
 
-If the filter is a boolean where only "yes" filters, also add its case to `isFilterActive` in
-`query-dependencies.utils.ts`, as `onlyExistingSites` has.
+A boolean where only "yes" filters needs nothing more here. Its `false` already became `undefined` in step 2,
+as `onlyExistingSites` shows, and a filter that is `undefined` adds no columns.
 
 ## Step 4. The SQL condition: `packages/service/src/board/sql/board-filters.sql.ts`
 
@@ -115,11 +115,11 @@ only the columns declared in step 3.
 
 | File | What to add |
 |---|---|
-| `packages/models/test/board-filters/board-filters.schemas.spec.ts` | Only if you wrote a new transform or rule in step 1. A shared schema you reused (`searchTextSchema`, `singleBooleanOptionSchema`) is already tested: add nothing. |
+| `packages/models/test/board-filters/board-filters.schemas.spec.ts` | Only if you wrote a new transform or rule in step 1. A shared schema you reused (`searchTextListSchema`, `singleBooleanOptionSchema`) is already tested: add nothing. |
 | `packages/utils/test/board-filters/board-filters.utils.spec.ts` | The filter in the test that fits its kind (sorted lists, kept booleans). If it activates the time-critical filter: in the list `activatingFilters` only. If it does not: in the list `otherFilters`. |
 | `packages/service/test/board/sql/board-filters.sql.spec.ts` | A test of its condition and bindings, in a new `it`. Do not add to an existing `it` whose name lists its filters: that would need a rename. **And** the filter in the test `produces exactly one binding per placeholder when every filter is set`, and the number in its `toHaveLength(...)` raised by one. |
 | `packages/service/test/standalone-schema.integration.spec.ts` | A case for the filter in the list that runs every filter against a real database. Its data is in `db/seed/herd-fixture.sql`; read it to know which eagles the case must return. An integration test: add the case, say in the report that it was not run, and run it only if asked. |
-| `packages/service/test/board/query-dependencies/query-dependencies.utils.spec.ts` | Only if you changed `isFilterActive`. |
+| `packages/service/test/board/query-dependencies/query-dependencies.utils.spec.ts` | Nothing for a filter. Its columns come from `FILTER_FIELDS`, which the compiler checks. |
 
 Write test names as the existing ones: a sentence that says what the code does.
 

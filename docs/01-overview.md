@@ -55,14 +55,14 @@ flowchart LR
 2. **The trigger finds the affected eagles.** A change to an eagle affects that eagle. A change to another
    table, for example `herd.moose`, affects every eagle that refers to the changed rows. An update that
    changed no column the Board uses affects no eagle.
-3. **The flat rows are recomputed.** `board.sync_or_queue_eagles` calls `board.sync_eagle_rows` for the
+3. **The flat rows are recomputed.** `board.sync_or_queue_eagles` calls `board.write_eagle_rows` for the
    affected eagles, inside the transaction that made the change. The flat row and the source data therefore
    commit together.
 4. **Or the eagles are queued.** Three cases go to `board.eagle_sync_queue` instead: a statement that affected
-   more than 200 eagles (`board.inline_limit()`), a sync that failed, and a detail-data change that could not
-   be logged. A failed sync never fails the
+   more than 200 eagles (`board.inline_limit()`), an eagle that another transaction is syncing at that
+   moment, and a sync that failed. A failed sync never fails the
    writer's transaction.
-5. **The change is logged.** `board.sync_eagle_rows` writes a row to `board.change_log` for each flat row it
+5. **The change is logged.** `board.write_eagle_rows` writes a row to `board.change_log` for each flat row it
    inserted, changed or deleted. The row says which eagle, which fields changed, and a list of *keys* that
    tell the API service which queries the change can affect.
 

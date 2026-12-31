@@ -194,7 +194,7 @@ It exports two functions:
 | Function | What it does |
 |---|---|
 | `loadMigrationsConfig(location)` | Reads the configuration file and fails when it does not list every migration folder once, in order (4.2). |
-| `setMigrationStates(database, location, migrationsConfig)` | Puts every migration in the state the configuration gives it: does the three steps of 4.3 in one transaction and returns the names it reverted and applied. |
+| `setMigrationStates(database, location, migrationsConfig, transactionSettings)` | Puts every migration in the state the configuration gives it: in one transaction it sets each of the given database settings, does the three steps of 4.3, and returns the names it reverted and applied. |
 
 How to use the package in another service is in its own `README.md`.
 

@@ -72,7 +72,8 @@ board go stale without any error.
   the same file, uses the first column of `GROUP_FIELDS`.
 - **Group, a value that is not text:** add a `case` that casts it, as `GROVE_RANK_FILTER` has (`::text`).
   Every group key is text. **No command of step 6 finds a missing cast:** the statement is built and never
-  run. Look up the column's type in `0001-board-tables.sql` (or the migration that added it); do not judge it
+  run. Look up the column's type in
+  `packages/board-db/sql/migrations/1796256000001_board_tables/up.sql` (or the migration that added it); do not judge it
   from the name.
 - **Group, a list of names:** add a `case` that returns `buildGroupNameSql(...)` of the names column, as
   `HORNET` has.
@@ -88,7 +89,7 @@ API refuses every request that uses the new option. The check of step 6 finds it
 
 | File | What to add |
 |---|---|
-| `packages/service/test/board/sql/board-grouping.sql.spec.ts` | Only if you added a `case` in step 3: the new option in the `it` that covers its kind. |
+| `packages/service/test/board/sql/board-query.sql.spec.ts` | Only if you added a `case` in step 3: the new option in the `it` that covers its kind. |
 | `packages/service/test/board/query-dependencies/query-dependencies.utils.spec.ts` | Only if the option reads more than one column. |
 
 An option that needed no SQL needs no new test: the metadata check of step 6 builds a query for every group

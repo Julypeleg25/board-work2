@@ -35,11 +35,12 @@ Opening a board shares its last four stages with the other chain.
 - **What happens.** The replicator writes a source table. The trigger finds the affected eagles. For up to
   200 of them it recomputes their flat rows inside the same statement; for more it only puts them in the
   queue (`docs/02-board-database.md` 5.4).
-- **What limits it.** The cost of `board.sync_eagle_rows` for the affected eagles, and the per-eagle lock:
-  two statements that touch the same eagle wait for each other.
+- **What limits it.** The cost of `board.write_eagle_rows` for the affected eagles. The per-eagle lock never
+  makes a statement wait: when another transaction is syncing one of its eagles, the statement's eagles go
+  to the queue (`eagle_locked`).
 - **If the eagles were queued:** the drain runs every second and takes 500 at a time, so a statement of
-  10,000 eagles needs at least twenty runs. A row that failed waits 10 seconds for each failed attempt, at
-  most 5 minutes.
+  10,000 eagles needs at least twenty runs. A row that failed waits 2 seconds, doubled for each further failed
+  attempt, at most 5 minutes.
 - **How to measure.** The trigger's share of a statement: `EXPLAIN (ANALYZE)` of the writing statement on a
   disposable database shows the time of each trigger by name. The queue: `board_db_sync_queue_oldest_waiting_seconds`,
   `board_db_sync_queue_rows` and `board_db_sync_queue_failed_rows`, set after each run of the drain.
@@ -54,7 +55,8 @@ Opening a board shares its last four stages with the other chain.
 - **What happens.** The change-log row becomes visible to others only when the writer's transaction commits.
 - **What limits it.** How long the replicator keeps its transaction open after the statement. A page of
   many statements that commits at the end delays every change in it until that end.
-- **How to measure.** In `board.change_log`, `changed_at` is the transaction's start. Compare it with the
+- **How to measure.** In `board.change_log`, `changed_at` is the moment the row was written, inside the transaction and before
+  its commit. Compare it with the
   time the row was first read. `pg_stat_activity` on the primary shows open transactions and their age.
 - **Slow looks like:** changes arrive in bursts, all at once, with a regular gap between bursts.
 
@@ -144,7 +146,7 @@ Two waits can come before the SQL runs.
 ### A1. Connect
 
 A WebSocket connection and the `graphql-ws` handshake. `eagles_bff_websocket_connections_opened_total` counts
-them. A pod that is not ready closes sockets with code 1013 (`docs/04-board-api-service.md` 3.4).
+them. A pod that could not poll for 10 seconds closes its sockets with code 1013 (`docs/04-board-api-service.md` 3.4).
 
 ### A2. Subscribe
 

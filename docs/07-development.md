@@ -14,7 +14,9 @@ This document says how to build, run and test the code, and what to run before h
 - A PostgreSQL database, only for running a service or the integration tests. Building, type checking and
   the unit tests need none. The unit tests do need `packages/models` and `packages/utils` built, because the
   other packages import them as built packages: `npm test` builds the two first. `npx vitest run` alone does
-  not, and then runs against the last build.
+  not, and then runs against the last build. The unit test of the database service's migrations also imports
+  `packages/sql-migrations` as a built package, which `npm test` does not build: run `npm run build:board-db`
+  once before it.
 
 ## 2. The packages and their build order
 
@@ -138,7 +140,7 @@ database you are not allowed to change. See `docs/03-board-db.md`.
 ### 6.1 Unit tests
 
 `npx vitest run` runs every `*.spec.ts` under `packages/*/test` except the integration tests. They need no
-database. They need `packages/models` and `packages/utils` built, which `npm test` does first. Most tests live at the same path under `test` as their source has under `src`; see `06-conventions.md` section 2 for the shared specs.
+database. They need `packages/models` and `packages/utils` built, which `npm test` does first, and `packages/sql-migrations` built, which `npm run build:board-db` does. Most tests live at the same path under `test` as their source has under `src`; see `06-conventions.md` section 2 for the shared specs.
 
 `npx vitest run packages/service/test/board` runs one folder; `npx vitest` watches.
 

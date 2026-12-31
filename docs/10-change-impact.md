@@ -18,16 +18,16 @@ by the compiler.**
 
 | What | Database side | API service side | If they differ |
 |---|---|---|---|
-| Columns of `board.eagle_row` | `0001-board-tables.sql`, and later migrations | `EAGLE_BOARD_ROW_COLUMN` | `npm run typecheck` fails (the metadata check). A removed column that a deployed service still selects fails every board query of that service. |
+| Columns of `board.eagle_row` | The migration `board_tables`, and later migrations | `EAGLE_BOARD_ROW_COLUMN` | `npm run typecheck` fails (the metadata check). A removed column that a deployed service still selects fails every board query of that service. |
 | Names in `changed_fields` | `board.changed_fields` writes column names as text | Compared with `EAGLE_BOARD_ROW_COLUMN` values | A column missing from `board.changed_fields`: a change to it alone is never logged, and boards that use it stay old with no error. The metadata check catches a missing comparison. |
-| Columns of `board.change_log` | `0001-board-tables.sql` | `fetch-change-log.ts` selects `sequence`, `kind`, `eagle_id`, `keys`, `impact`, `changed_fields`, and filters on `transaction_id` | Every poll fails. `/readiness` turns 503 and no board is updated. |
+| Columns of `board.change_log` | The migration `board_tables` | `fetch-change-log.ts` selects `sequence`, `kind`, `eagle_id`, `keys`, `impact`, `changed_fields`, and filters on `transaction_id` | Every poll fails. `/readiness` turns 503 and no board is updated. |
 | `kind` values `0`, `1`, `2` | Written as numbers in the triggers and the sync | `CHANGE_KIND` | A kind the service does not know is matched to no query: the change is dropped silently. |
 | `impact` bits `1`, `2`, `4` | Written as numbers | `QUERY_IMPACT` | A change reaches the wrong listeners, or none. Silent. |
 | Key prefixes `fox:`, `owl:`, `boar:`, `wolf:`, `hawk:`, `elephant:`, `eagle:`, `preset:` | `board.selection_keys`, and the trigger functions | `EAGLE_SELECTION_KEY_PREFIX` | A query that selected by that kind never hears of a change to it. Silent. The database also writes `otter:` keys; the service ignores them today. |
-| The keys `entities:*` and `options:*` | Written by `board.rebuild`, the initial build, and `board.on_otter_change` | `ALL_ENTITIES_KEY`, `ALL_FILTER_OPTIONS_KEY` | After a rebuild, clients are not told to fetch their watched eagles again; filter options are not refreshed. Silent. |
+| The keys `entities:*` and `options:*` | `entities:*` is written by `board.rebuild` only; the initial build writes nothing to the change log. `options:*` is written by `board.on_otter_change` | `ALL_ENTITIES_KEY`, `ALL_FILTER_OPTIONS_KEY` | After a rebuild, clients are not told to fetch their watched eagles again; filter options are not refreshed. Silent. |
 | Functions the database service calls | `board.sync_queued_eagles(integer)`, `board.delete_expired_change_log_rows(integer, interval)` | The two statements in `createBoardJobs` | A changed signature: the job fails every run. It is logged, and `board_db_job_failures_total` rises. |
 | The trigger count | `board.expected_source_triggers()` in the migration `board_source_triggers`, three triggers each | Only the test `board-migrations.integration.spec.ts`, which expects 57 | The test fails. The service does not read the count. |
-| The allowed values of `queue_reason` | A `CHECK` on `board.eagle_sync_queue` | Not read by the service | A new reason without changing the `CHECK` fails the insert. In a trigger that fails the writer's statement (see 4). |
+| The values of `queue_reason` | Plain text with no `CHECK`. The three in use are written in `board.sync_or_queue_eagles` and listed in the column's comment in `board_tables` | Not read by the service | Nothing fails. A new reason is a new text value; add it to the comment. |
 
 **Order of deployment.** Adding is safe in either order: a new column, key or kind that the other side does
 not know is ignored. Removing or renaming is not: deploy the side that stops reading first, then the side
@@ -48,8 +48,6 @@ that stops writing.
 | Connections for each reality, 2 | `MAX_CONNECTIONS` | More connections taken from the primary. | Below 2, the two jobs wait for each other. |
 | Migration lock timeout, 30 seconds | `HERD_BOARD_DB_MIGRATION_LOCK_TIMEOUT_MS` of the database service, in milliseconds. The service sets it as `lock_timeout` on the migration transaction; no SQL file sets it. | A migration waits longer behind a source transaction that holds a table, and every new write to that table waits behind the migration for as long. | A migration fails sooner on a busy table. The process ends and the pod's restart is the retry. |
 | Build chunk, 500 eagles | `HERD_BOARD_DB_EAGLES_PER_BUILD_CHUNK` of the database service. The service sets it as `board.eagles_per_build_chunk` on the migration transaction, and `board_initial_build` reads it. Every size gives the same flat rows (compared at eight sizes from 100 to 200,000). | Fewer, larger statements. Measured through the service at 200,000 generated eagles on a developer machine (2026-12-31): the whole install took 57 to 64 seconds at 5,000 and 61 to 73 at 500, which is no more than equal runs differ from each other. With few wolves (400, at 20,000 eagles) a chunk of 1,000 or more was seven times faster in a hand-run copy of the build, because the planner then used the index on the wolf's list. | More statements for the same work. At 100 the build was about half again slower in a hand-run copy. |
-| Lock timeout of a migration, 5 s | The first lines of each migration | A migration waits longer for a busy table, and the writers queue behind it for that long. | A migration fails more often on a busy database, and the pod restarts to retry. |
-
 **How short can the retention be?** The boards depend on it. After a gap in polling shorter than 10 seconds the API service does
 **not** fetch everything again: it keeps its cursor and reads the change log from where it stopped, and only
 the queries those rows affect are fetched (`docs/04-board-api-service.md` 3.4). A change-log row that the
@@ -58,7 +56,7 @@ with no error, until something else changes them.
 
 So the retention must be longer than the sum of three things: the longest gap in polling that a pod bridges
 from the log, the delay of the replica, and the longest transaction the replicator holds open (a
-row's age is counted from the start of its transaction, not from its commit). None of the three was
+row's age is counted from the moment it was written, which is before its transaction commits). None of the three was
 measured; they are in `docs/TO-ANSWER.md`. The owner set three hours on 2026-12-29 as a value "for now",
 with the setting so that it can be changed without a code change. A pod that restarts is not affected: it starts with no result and
 fetches everything.
@@ -95,7 +93,7 @@ numbers are not known.
 
 | Change | What happens |
 |---|---|
-| A trigger on a new source table | A new trigger function, an installation, and the trigger count in every place (section 1). The initial build locks every table that has a Board trigger, so the new table joins that lock. Use the skill `change-board-sql`. |
+| A trigger on a new source table | A new trigger function, an installation, and the trigger count in every place (section 1). The initial build locks the 11 tables the flat row is computed from, not all 15 that have a Board trigger: add the new table to that lock only if the flat row reads it. Use the skill `change-board-sql`. |
 | A source column is renamed or dropped by its owner | The trigger function that reads it fails. That is **not** caught: the comparison runs outside the guarded part, so the replicator's statement fails. See `docs/02-board-database.md` 5.4. |
 | A source table is dropped and created again | Its triggers go with it. No change to it reaches the flat table from then on. Nothing reports it, and nothing puts the triggers back (`docs/08-not-built.md` 1.1). |
 | A trigger function no longer compares a column | A statement that changes only that column syncs nothing. The flat row stays old until something else changes the eagle. No error. The metadata check covers this for columns of `herd.eagle` only. |
@@ -104,7 +102,7 @@ numbers are not known.
 | A writer under a stricter isolation level than `READ COMMITTED` | The sync refuses to run; the trigger catches that and queues the eagles. They are synced by the drain about a second later. No write fails. |
 | Row-level triggers in place of statement-level ones | A statement that changes many rows would sync once for each row. The inline limit, which counts the eagles of one statement, would no longer protect a large statement. |
 | Not catching a failed sync | A fault in the Board's own code would fail the replicator's statement. |
-| A flat-row column is renamed or dropped, and one SQL place is missed | The migration succeeds. Every sync then fails on the missing column; the trigger catches that, so writers are not failed, and every changed eagle goes to the queue as `sync_failed` and stays there. Boards stop changing. You see it as a queue that only grows and warnings in the database log, not as an error. The places: the table, `board.changed_fields`, `board.sync_eagle_rows`, the indexes of `0006` that name the column, and the views. There is no skill for this change. |
+| A flat-row column is renamed or dropped, and one SQL place is missed | The migration succeeds. Every sync then fails on the missing column; the trigger catches that, so writers are not failed, and every changed eagle goes to the queue as `sync_failed` and stays there. Boards stop changing. You see it as a queue that only grows and warnings in the database log, not as an error. The places: the table, `board.changed_fields`, `board.write_eagle_rows`, and the indexes of `board_finish_build` that name the column. There is no skill for this change. |
 | The API service meets a name in `changed_fields` it does not know | It matches no query, so nothing is fetched for that column. This is what makes adding a column safe before the service knows it, and what makes a renamed column silent. |
 | The text of a change-log key, or a `kind` or `impact` number, is changed | Rows in the old form stay in the log for the retention, and a service that polls reads them. Both forms must be understood until the old rows are gone. |
 | An existing migration file is edited | A database that already applied it never gets the change, and a new database gets a different schema from the old ones. Nothing finds it: `docs/03-board-db.md` 4.1. |

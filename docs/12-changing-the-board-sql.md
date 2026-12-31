@@ -255,7 +255,7 @@ could apply or revert without the file, so the file and the database could disag
 | `packages/board-db/test/database/migrations/board-migrations.integration.spec.ts` | On a database with only the source tables: the 14 migrations apply in order, every eagle gets a flat row, 57 triggers exist, a second run applies nothing. |
 | `packages/board-db/test/database/jobs/board-jobs.integration.spec.ts` | The drain and the cleanup work against the installed SQL. |
 | `packages/sql-migrations/test` | The library alone, with small migrations of its own: apply, revert, one transaction, the error messages. |
-| `packages/service/test/*.integration.spec.ts` | The API service's queries against the installed Board. Their fixture runs the `up.sql` files of the migrations that are `up`, without the service, and sets the build chunk size itself. So does `npm run db:install` (`scripts/database.mjs`). |
+| `packages/service/test/**/*.integration.spec.ts` | The API service's queries against the installed Board. Their fixture runs the `up.sql` files of the migrations that are `up`, without the service, and sets the build chunk size itself. So does `npm run db:install` (`scripts/database.mjs`). |
 
 **The numbers that change with the SQL:** `14` in the two `board-migrations` tests when a migration is added
 or removed, and `57` in the integration test when a trigger is added or removed.
