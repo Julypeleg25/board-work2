@@ -7,31 +7,26 @@ database, every operation there is, what checks each one, and what to do when on
 The design behind it is in `docs/03-board-db.md` section 4. What the SQL does is in
 `docs/02-board-database.md`.
 
-Everything marked **tried** was run on a disposable test database on 2026-12-30. Everything marked **not
-tried** was not.
+Everything marked **tried** was run on a disposable test database on 2026-12-30 or 2026-12-31. Everything
+marked **not tried** was not.
 
 ## 1. The whole way in one picture
 
 ```
- the board kit                           the database service                   each reality's database
- migrations-opencode/board-kit           packages/board-db
+ packages/board-db                                              each reality's database
 
- templates/<name>/up.sql    ──render──▶  sql/migrations/<version>_<name>/
-           <name>/down.sql                  up.sql, down.sql
- names.herd.json                                    │
- render.mjs                              sql/migrations.json                    public.board_db_migrations
-                                           one line for each folder:   ──at──▶    one row for each applied
-                                           "up" or "down"              start      migration
+ sql/migrations/<number>_<name>/up.sql      applies it
+                                down.sql    reverts it
+                                                      at start
+ sql/migrations.json                                ───────────▶   public.board_db_migrations
+   one line for each folder: "up" or "down"                          one row for each applied migration
 ```
 
-1. **A person writes SQL in a template** of the kit. In a template the source tables and columns are
-   placeholders, such as `{{eagle.clan}}`.
-2. **The kit renders** the templates into folders, with the names of this repository's database
-   (`names.herd.json`). The folders are copied into `packages/board-db/sql/migrations`.
-3. **`sql/migrations.json` says which state each folder must be in:** `up` (applied) or `down` (not applied).
-4. **At its start the service makes each reality match the file.** It reverts what is applied and must be
+1. **A person writes SQL in a migration folder:** `up.sql` applies the migration, `down.sql` reverts it.
+2. **`sql/migrations.json` says which state each folder must be in:** `up` (applied) or `down` (not applied).
+3. **At its start the service makes each reality match the file.** It reverts what is applied and must be
    `down`, and applies what is missing and must be `up`. All of it is one transaction for each reality.
-5. **The database remembers what is applied** in the table `public.board_db_migrations`, by folder name.
+4. **The database remembers what is applied** in the table `public.board_db_migrations`, by folder name.
 
 There is no other way in. The service has no command, no endpoint and no switch that applies a migration.
 
@@ -39,16 +34,22 @@ There is no other way in. The service has no command, no endpoint and no switch 
 
 | Part | Where | Who changes it |
 |---|---|---|
-| Templates | `migrations-opencode/board-kit/templates/<name>/up.sql`, `down.sql` | A developer. This is the only place SQL is written. |
-| The list of migrations, in order | `MIGRATIONS` in `migrations-opencode/board-kit/render.mjs` | A developer, when a migration is added or removed. |
-| The names of the source tables and columns | `migrations-opencode/board-kit/names.herd.json` (format: `NAMES.md`) | A developer, when the SQL reads a new source column. |
-| Rendered migrations | `packages/board-db/sql/migrations/<version>_<name>/` | Nobody by hand. They are the output of the render. |
+| The migrations | `packages/board-db/sql/migrations/<number>_<name>/up.sql`, `down.sql` | A developer. This is the only place board SQL is written. |
 | The state of each migration | `packages/board-db/sql/migrations.json` | A developer. Reviewed and deployed like code. One file for every reality. |
 | What is applied | `public.board_db_migrations` in each reality's primary database | The service. A person only in the case of section 9. |
+| Two settings of the migration transaction | The service's configuration (below) | Whoever deploys the service. |
 | The code that applies | `packages/sql-migrations`, and `packages/board-db/src/database/migrations` | Rarely. |
 
-The version in a folder's name is `firstMigrationVersion` of the names file plus the migration's place in
-`MIGRATIONS`. The folders are applied in the order of their names.
+The folders are applied in the order of their names, so each name begins with a number. A new folder gets a
+number higher than every existing one.
+
+**The SQL files do not set everything they need.** The service sets two values for the transaction in which
+it runs the migrations, and the files rely on them:
+
+| Setting in the transaction | From the variable | Default | Who needs it |
+|---|---|---|---|
+| `lock_timeout` | `HERD_BOARD_DB_MIGRATION_LOCK_TIMEOUT_MS` | 30 seconds | Every migration that locks a source table or a board table: it fails after this wait instead of waiting without end. |
+| `board.eagles_per_build_chunk` | `HERD_BOARD_DB_EAGLES_PER_BUILD_CHUNK` | 500 | `board_initial_build`: the eagles it computes in one statement. Without the setting the migration fails. |
 
 ## 3. The rule that decides how a change is made
 
@@ -60,41 +61,30 @@ two cases:
 
 | Has a database outside the tests applied the migration? | How its SQL is changed |
 |---|---|
-| **No.** This is the state on 2026-12-30: no database has. | Change the template, render, copy (section 4). |
+| **No.** This is the state on 2026-12-31: no database has. | Change the files of the migration (section 4). |
 | **Yes** | The applied migration is not changed again. The change is a new migration (section 5). |
 
 Ask the owner which case you are in if you do not know. The repository cannot tell you.
 
 ## 4. Change SQL that no database has applied yet
 
-**Tried**, many times. This is how every change was made so far.
+**Tried**, many times.
 
-1. **Find the template.** Each object is created in exactly one:
+1. **Find the migration.** Each object is created in exactly one:
 
    ```
-   git grep -n "board.<name>" -- migrations-opencode/board-kit/templates
+   git grep -n "board.<name>" -- packages/board-db/sql/migrations
    ```
 
 2. **Change `up.sql`, and `down.sql` so that it still removes exactly what `up.sql` creates.**
-3. **Render**, from `migrations-opencode/board-kit`, into a folder outside the repository:
-
-   ```
-   node render.mjs names.herd.json <output folder>
-   ```
-
-   A wrong placeholder or name stops it with `RENDER FAILED`, and nothing is written.
-
-4. **Copy** the folders of `<output folder>/migrations/` over those of `packages/board-db/sql/migrations/`.
-   Copy nothing else.
-5. **Read `git diff -- packages/board-db/sql/migrations`.** It must show your change and nothing else.
-6. **Run the checks** of section 10.
+3. **Run the checks** of section 10.
 
 The exact steps for each kind of change, with every place that must agree, are the two skills:
 
 | Change | Skill |
 |---|---|
 | A function, a trigger function, a trigger, an index, a table change | `.opencode/skills/change-board-sql` |
-| A new column of `board.eagle_row` (six places must agree) | `.opencode/skills/add-flat-row-column` |
+| A new column of `board.eagle_row` (five places must agree) | `.opencode/skills/add-flat-row-column` |
 
 A person follows them the same way an agent does.
 
@@ -103,18 +93,16 @@ A person follows them the same way an agent does.
 Needed in two cases: something new that fits no existing migration, or any change after a database has
 applied the migrations.
 
-1. Create `migrations-opencode/board-kit/templates/<name>/` with `up.sql` and `down.sql`.
-2. Add `<name>` at the end of `MIGRATIONS` in `render.mjs`. The render stops if the list and the template
-   folders differ.
-3. Render and copy (section 4, steps 3 to 5). The new folder gets the next version.
-4. Add its line at the end of `packages/board-db/sql/migrations.json`:
+1. Create the folder `packages/board-db/sql/migrations/<number>_<name>/` with `up.sql` and `down.sql`. The
+   number is one higher than the last folder's.
+2. Add its line at the end of `packages/board-db/sql/migrations.json`:
 
    ```json
-   { "name": "<version>_<name>", "state": "up" }
+   { "name": "<number>_<name>", "state": "up" }
    ```
 
-5. Change the number of migrations in the two tests that count them (section 11).
-6. Deploy the service. Each reality applies the new migration at its start.
+3. Change the number of migrations in the two tests that count them (section 11).
+4. Deploy the service. Each reality applies the new migration at its start.
 
 **Tried:** the service applying a migration that is missing from a database, and a start with a file that
 does not list every folder (it fails, section 12). **Not tried:** a fifteenth migration itself; none was ever
@@ -123,7 +111,7 @@ added.
 **What a new migration must hold when it changes something that is applied:**
 
 - **A changed function:** the whole `CREATE OR REPLACE FUNCTION` again. Its `down.sql` holds the whole old
-  function. The function then exists in two templates, and the last one is in force. The metadata check
+  function. The function then exists in two migrations, and the last one is in force. The metadata check
   already reads it that way.
 - **A new column of the flat row:** `ALTER TABLE board.eagle_row ADD COLUMN ...`, the whole of
   `board.changed_fields`, `board.write_eagle_rows` and the trigger function again, and a way to give the
@@ -167,8 +155,8 @@ has to be computed again (`CALL board.rebuild()`). This was **not tried** here.
 **Tried.** It takes two deployments, in this order:
 
 1. **First deployment:** the line says `"state": "down"`. Every reality reverts the migration.
-2. **Second deployment, after every reality has started with the first:** delete the template folder, its
-   name in `MIGRATIONS`, the rendered folder, and the line in `sql/migrations.json`.
+2. **Second deployment, after every reality has started with the first:** delete the folder and its line in
+   `sql/migrations.json`.
 
 **Never delete the folder of a migration that is still applied somewhere.** The service then fails its start
 in that reality with:
@@ -177,9 +165,7 @@ in that reality with:
 The migration directory is corrupt, the following files are missing: <name>
 ```
 
-Removing a migration from the middle changes the versions of the ones after it, because a version is the
-place in `MIGRATIONS`. Their folder names change, and a database that applied them under the old names fails
-the same way. So after a database has applied the migrations, only the last migration can be removed.
+A migration from the middle of the list can be removed only if its revert works alone (section 6).
 
 ## 8. Remove the whole Board from a database
 
@@ -207,17 +193,17 @@ migration is applied.
 
 ```
 psql "<address of the reality's primary database>" -X -v ON_ERROR_STOP=1 -1 \
-  -f packages/board-db/sql/migrations/<version>_<name>/down.sql \
-  -c "DELETE FROM public.board_db_migrations WHERE name = '<version>_<name>'"
+  -f packages/board-db/sql/migrations/<number>_<name>/down.sql \
+  -c "DELETE FROM public.board_db_migrations WHERE name = '<number>_<name>'"
 ```
 
 **Apply one migration by hand:**
 
 ```
 psql "<address of the reality's primary database>" -X -v ON_ERROR_STOP=1 -1 \
-  -f packages/board-db/sql/migrations/<version>_<name>/up.sql \
+  -f packages/board-db/sql/migrations/<number>_<name>/up.sql \
   -c "INSERT INTO public.board_db_migrations (name, batch, migration_time)
-      SELECT '<version>_<name>', max(batch) + 1, now() FROM public.board_db_migrations"
+      SELECT '<number>_<name>', max(batch) + 1, now() FROM public.board_db_migrations"
 ```
 
 `-1` makes the file and the row one transaction: if the file fails, the row is not written.
@@ -236,6 +222,10 @@ psql "<address of the reality's primary database>" -X -v ON_ERROR_STOP=1 -1 \
 - **The service may be running.** A revert under a running service makes its jobs fail until the objects are
   back, depending on what was reverted (section 6).
 - **Use the file of the commit that is deployed,** not of your working folder.
+- **Set what the service sets.** A file run by hand gets neither of the two settings of section 2. Begin
+  the command with `-c "SET lock_timeout = '30s'"`, so the file does not wait without end for a table in
+  use. `board_initial_build` also needs
+  `-c "SET board.eagles_per_build_chunk = '500'"`, or it fails.
 
 There was a Knex command line in this repository (`npm run knex:board-db`). It was removed on purpose: it
 could apply or revert without the file, so the file and the database could disagree.
@@ -244,13 +234,11 @@ could apply or revert without the file, so the file and the database could disag
 
 | Check | When it runs | What it finds | What it does not find |
 |---|---|---|---|
-| The render (`render.mjs`) | When you render | An unknown placeholder, a name missing from the names file, template folders that differ from `MIGRATIONS` | Wrong SQL |
 | `npm run typecheck` (its part `check:query-metadata`) | By hand, and in the build | The columns of `board.eagle_row` differing between the table, the insert list, the `SET` list, `board.changed_fields` and `EAGLE_BOARD_ROW_COLUMN`; an eagle column the sync reads and `board.on_eagle_change` does not watch | It reads the SQL as text and never runs it. It does not check the values computed for a column, or the trigger of any table but the eagle's. |
 | The unit tests (`npx vitest run`) | By hand, and in the build | A `sql/migrations.json` that is not valid | Anything in the SQL |
 | The service at its start (`loadMigrationsConfig`) | Every start | A `sql/migrations.json` that does not list every folder once, in order | |
 | The service at its start (`setMigrationStates`) | Every start | SQL that fails; a folder missing for an applied migration | SQL that runs and does the wrong thing |
 | The integration tests | By hand, against a disposable database | The SQL really running: all migrations apply in order, the flat table is built, the 57 triggers exist, a second start applies nothing, the jobs work | Only what the fixture's five eagles show |
-| The kit's own test (`migrations-opencode/board-kit-test`) | By hand, with Docker | After each kind of source write, the flat table equals what `CALL board.rebuild()` computes | It was not run on 2026-12-30: whether it passes with today's templates is not known. |
 
 **Nothing checks these. A person has to.**
 
@@ -267,7 +255,7 @@ could apply or revert without the file, so the file and the database could disag
 | `packages/board-db/test/database/migrations/board-migrations.integration.spec.ts` | On a database with only the source tables: the 14 migrations apply in order, every eagle gets a flat row, 57 triggers exist, a second run applies nothing. |
 | `packages/board-db/test/database/jobs/board-jobs.integration.spec.ts` | The drain and the cleanup work against the installed SQL. |
 | `packages/sql-migrations/test` | The library alone, with small migrations of its own: apply, revert, one transaction, the error messages. |
-| `packages/service/test/*.integration.spec.ts` | The API service's queries against the installed Board. Their fixture runs the `up.sql` files of the migrations that are `up`. |
+| `packages/service/test/*.integration.spec.ts` | The API service's queries against the installed Board. Their fixture runs the `up.sql` files of the migrations that are `up`, without the service, and sets the build chunk size itself. So does `npm run db:install` (`scripts/database.mjs`). |
 
 **The numbers that change with the SQL:** `14` in the two `board-migrations` tests when a migration is added
 or removed, and `57` in the integration test when a trigger is added or removed.
@@ -304,7 +292,7 @@ process ends with exit code 1, and the platform starts it again. The error names
 | Message | Cause | What to do |
 |---|---|---|
 | `<file>: Invalid migrations configuration: it must list every migration once, in order.` followed by the configured and the existing names | `sql/migrations.json` and the folders of `sql/migrations/` differ | Make them equal. This fails before any database is touched. |
-| `Migration <name> failed (up.sql): <the database error>` | The SQL failed in that reality | Read the database error. A `lock timeout` means a source table was busy for 30 seconds: the restart tries again. |
+| `Migration <name> failed (up.sql): <the database error>` | The SQL failed in that reality | Read the database error. A `lock timeout` means a table was in use for longer than `HERD_BOARD_DB_MIGRATION_LOCK_TIMEOUT_MS`: the restart tries again. |
 | `Migration <name> failed (down.sql): cannot drop ... because other objects depend on it` | A migration from the middle was reverted while a later one still uses it | Revert the later ones too (section 6). |
 | `The migration directory is corrupt, the following files are missing: <name>` | A migration that is applied in that reality has no folder | Put the folder back, revert the migration, then remove it (section 7). |
 
@@ -336,4 +324,6 @@ More such queries are in `docs/09-operations.md`.
   source tables are lost with the old tables. `OPEN_PRODUCTION_QUESTIONS.md` question 54.
 - **Two pods that start at the same moment** on a first install or a revert. Read from Knex's code and not
   tried: `docs/03-board-db.md` 4.3.
-- **One command for render and copy.** Today they are two steps by hand (section 4).
+- **A test that compares the flat table with a full rebuild after each kind of source write.** The board
+  kit had one. The kit was temporary and was removed on 2026-12-31; its test went with it and is in the git
+  history (`migrations-opencode/board-kit-test`, before the removal).

@@ -95,20 +95,18 @@ ignored.
 
 **Code:** `packages/sql-migrations`, `src/database/migrations/`, `sql/migrations/`, `sql/migrations.json`.
 
-### 4.1 The SQL is the rendered board kit
+### 4.1 Where the SQL is written
 
-`sql/migrations/` holds one folder for each migration, with an `up.sql` and a `down.sql`. The folders are the
-output of the board kit (`migrations-opencode/board-kit`, `render.mjs` with `names.herd.json`). The kit holds
-the SQL once, as templates in which every source table and column is a placeholder, and the names file gives
-the name each one has in this repository's database.
+`sql/migrations/` holds one folder for each migration, with an `up.sql` that applies it and a `down.sql`
+that reverts it. This is the only place the board SQL is written.
 
 **How the SQL is changed.** The service applies a migration once for each database, by its name. It does not
 look at the SQL of a migration it has applied. This gives two cases:
 
 | Has a database outside the tests applied the migration? | How it is changed |
 |---|---|
-| No. This is the state today. | The template is changed and rendered again, and the rendered folders replace those of `sql/migrations/`. A rendered folder is never edited by hand. |
-| Yes | The applied migration is never changed again: a changed folder would change nothing in that database, and nothing would report it. The change is a new migration: a new template folder, its name at the end of `MIGRATIONS` in `render.mjs`, and a new line in `sql/migrations.json` (4.2). |
+| No. This is the state today. | The files of the migration are changed. |
+| Yes | The applied migration is never changed again: a changed folder would change nothing in that database, and nothing would report it. The change is a new migration: a new folder and a new line in `sql/migrations.json` (4.2). |
 
 Every operation, with its steps, checks and tests, is in `docs/12-changing-the-board-sql.md`. The exact
 steps of the first case are the skills `change-board-sql` and `add-flat-row-column` (`.opencode/skills`).
@@ -228,10 +226,6 @@ that share one migrations state table would each see the other's migrations as m
   interval.
 - **Each job and each reality runs by itself.** A slow or failing cleanup does not hold the drain, and one
   reality does not hold another.
-
-The board kit has the same two jobs for the replicator (`replicator/board-maintenance.ts`). Two things differ:
-the drain runs every second here and every five seconds in the kit, and the retention is passed here and is
-the SQL function's default, one day, in the kit.
 
 ## 6. Health and metrics
 

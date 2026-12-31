@@ -303,8 +303,8 @@ const readEagleColumns = new Set([
   ),
 ]);
 readEagleColumns.delete('id'); // an id change is an insert plus a delete for the trigger
-// The entity data reads herd.eagle."updatedAt", and the kit's on_eagle_change does not watch it: a statement that
-// changes only that column logs no entity-data change. Known difference from the previous SQL, left to the kit.
+// The entity data reads herd.eagle."updatedAt", and on_eagle_change does not watch it: a statement that
+// changes only that column logs no entity-data change. Known difference from the previous SQL.
 readEagleColumns.delete('updatedAt');
 for (const column of readEagleColumns) {
   if (!watchedEagleColumns.has(column))

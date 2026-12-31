@@ -53,9 +53,8 @@ change.
 
 ### 1.5 Checks that are not part of the build
 
-Nothing in the build checks the migration folders: that a folder is the unedited output of the board kit,
-that a folder was not changed after it was applied somewhere, or that the number of triggers is the expected
-one. A changed folder is the costly one: a database that already applied it never gets the change.
+Nothing in the build checks the migration folders: that a folder was not changed after it was applied
+somewhere, or that the number of triggers is the expected one. A changed folder is the costly one: a database that already applied it never gets the change.
 
 What exists:
 

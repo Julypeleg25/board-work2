@@ -55,9 +55,8 @@ On shutdown the jobs stop, then the pools close.
 
 ### The SQL
 
-`sql/migrations/` holds one folder per migration, each with `up.sql` and `down.sql`. The folders are the output of
-the board kit (`migrations-opencode/board-kit`, `render.mjs` with `names.herd.json`) and are not edited by hand.
-A change to the SQL is made in the kit and rendered again.
+`sql/migrations/` holds one folder per migration, each with `up.sql` and `down.sql`. The folders are the
+only place the board SQL is written (`docs/12-changing-the-board-sql.md`).
 
 Knex runs them through a custom migration source (`knex-migrator-config.ts` of `packages/sql-migrations`), which reads the two files of a
 folder. Knex keeps its history in `public.board_db_migrations` and its lock in
@@ -127,12 +126,11 @@ Locally, `npm run knex:board-db -- migrate:list --env opr` runs the same with `.
 
 ## 4. Jobs
 
-`BoardJobs` runs the two jobs of the board kit's timer (`replicator/board-maintenance.ts`) for each served
-reality. It is written as one class of this repository, not as a copy of the kit's file.
+`BoardJobs` runs two jobs for each served reality.
 
 | Job                | Statement                              | Interval                  | Rows a run  |
 | ------------------ | -------------------------------------- | ------------------------- | ----------- |
-| Queue drain        | `board.sync_queued_eagles`             | 1 second (the kit uses 5) | 500 rows    |
+| Queue drain        | `board.sync_queued_eagles`             | 1 second                  | 500 rows    |
 | Change-log cleanup | `board.delete_expired_change_log_rows` | 1 hour                    | 10,000 rows |
 
 - Each job runs once at start, then on its interval. A run that handled at least that many rows means more is waiting, so the job repeats at
@@ -169,7 +167,7 @@ covers that case.
 | Knex runs the migrations                                      | It is the tool this project already uses; no migration runner of our own.                                                                                           |
 | One process for the three realities                           | Owner decision.                                                                                                                                                     |
 | Duplicate shared parts of `packages/service`                  | Owner decision. The migrating is the exception: the owner decided on 2026-12-30 to make it a package, `@herd/sql-migrations`, so that it is not only for the Board. |
-| The SQL is the rendered board kit, unedited                   | It is the SQL that was tested and run in production.                                                                                                                |
+| The SQL began as the rendered board kit                       | It is the SQL that was tested and run in production.                                                                                                                |
 | One transaction for the reverts and applies of a start        | A failed start changes nothing.                                                                                                                                     |
 | Knex's own command line for manual commands                   | No command code of our own.                                                                                                                                         |
 | Readiness stays "migrated and listening"                      | A slow queue is an alert on the metrics, not a reason to take the pod out.                                                                                          |
@@ -177,6 +175,6 @@ covers that case.
 
 ## 7. Not built
 
-- Counters of rows synced and deleted, and a job label on the failure counter: the kit's timer reports neither.
+- Counters of rows synced and deleted, and a job label on the failure counter.
 - The service test fixture (`packages/service/test/fixtures/herd-fixture.ts`) and `scripts/database.mjs` do not go
   through `board-db`: they run the `up.sql` of every migration that `sql/migrations.json` marks `up`, directly.

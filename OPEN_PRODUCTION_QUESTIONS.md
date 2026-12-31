@@ -862,6 +862,14 @@ instance and handles the three realities itself, named `opr`, `drl` and `sim`
 `replicator/board-maintenance.ts` is superseded. The whole kit (`migrations-opencode/board-kit`, its test and
 its documents) was removed from this repository the same day.
 
+**Removed again (owner, 2026-12-31: "the kit was temp, we will use only the new service and library from now on").**
+The whole folder `migrations-opencode` is deleted: the kit, its Word files and zip, the timer document and the
+kit test. The board SQL is now written only in `packages/board-db/sql/migrations`
+(`docs/12-changing-the-board-sql.md`). The small tool that writes Word files was kept as
+`tools/docx/docx-writer.mjs`. Everything else is in the git history before this date. Later entries that name
+the kit describe the state before the removal. Open after it: a Word file that tells the agent in the actual
+repo how to use the service and the library, and how the SQL gets the actual names without the kit's render.
+
 **Corrected (owner, 2026-12-29, later the same day): the kit is back.** The owner asked for the last kit to be
 restored, with its maintenance timer, as the record of what was implemented in the actual repository, and for
 everything else in `migrations-opencode` to be deleted (commits `c95500c` and `b09e7f1`). The folder now holds

@@ -126,8 +126,7 @@ overwrite a newer flat row with older data without any error.
 This relies on the replicator writing the source tables under `READ COMMITTED`, the PostgreSQL default. A
 writer under a stricter level is not failed. The sync refuses to run (error `25001`),
 `board.sync_or_queue_eagles` catches that, and the eagles go to the queue with the reason `sync_failed`. The drain, which runs under
-`READ COMMITTED`, syncs them about a second later. The kit's own test covers this path
-(`migrations-opencode/board-kit-test/kit.spec.mjs`); no test of this repository's packages does.
+`READ COMMITTED`, syncs them about a second later. No test of this repository covers this path.
 
 The initial build is the one caller that takes no lock for each eagle: it locks the source tables against
 writes for its whole transaction (`1796256000012_board_initial_build`); see
@@ -316,20 +315,16 @@ functions that call it, then the triggers, then the functions of the jobs, then 
 
 ## 10. Changing this code
 
-The migration folders are the output of the board kit (`migrations-opencode/board-kit`, `render.mjs` with
-`names.herd.json`) and are not edited by hand. A change to the SQL is made in the kit's template and rendered
-again. A new migration is a new folder and a new line in `sql/migrations.json`.
+The SQL is written in the migration folders of `packages/board-db/sql/migrations`. How one is changed,
+added, reverted or removed, and what checks it: `docs/12-changing-the-board-sql.md`.
 
 The database service applies a migration once. A folder whose SQL changed after it was applied is not applied
-again by itself. The kit's guide `repo-docs/03-change-a-migration.md` lists, for each migration, which
-migrations have to be undone and applied again for a change to it, and what does not work in between. How that
-is done through the database service is open: `03-board-db.md` section 4.
+again by itself.
 
 - **A new column in the flat row** touches: the table, the whole of `board.write_eagle_rows` with the column
   in its select, insert and update lists, `board.changed_fields`, and the trigger function of the source table
-  the value comes from, with the column added to its comparison. The kit's guide treats a change to the
-  columns of the flat table as a full removal and a new install, which computes every flat row again. In the
-  API service, add the column to `EAGLE_BOARD_ROW_COLUMN`.
+  the value comes from, with the column added to its comparison. In the
+  API service, add the column to `EAGLE_BOARD_ROW_COLUMN`. The steps are the skill `add-flat-row-column`.
 - **A new source table** needs a trigger function with the three steps of 5.1, a row in
   `board.expected_source_triggers()`, a row in `board.required_source_indexes()` for each lookup it makes in a
   source table, and the new trigger count in `board-migrations.integration.spec.ts`. A table the flat row

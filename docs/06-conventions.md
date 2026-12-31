@@ -184,9 +184,8 @@ A class is used where NestJS injects it, or where an object holds state over tim
 
 ### 5.2 SQL the database service installs
 
-- **The migration folders are the output of the board kit** (`migrations-opencode/board-kit`) and are never
-  edited by hand. A change is made in the kit's template and rendered again. See `docs/03-board-db.md`
-  section 4.
+- **The migration folders are the only place board SQL is written.** How one is changed, added, reverted
+  or removed: `docs/12-changing-the-board-sql.md`.
 - **A folder is named** with a number, an underscore, and lower-case words with underscores:
   `1796256000011_board_maintenance`. It holds `up.sql` and `down.sql`, and it has a line in
   `sql/migrations.json`.

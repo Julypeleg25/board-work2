@@ -124,7 +124,7 @@ not yet confirmed.
 ### A11. How are lost triggers put back with the migrations as they are?
 
 - **Today:** `09-operations.md` section 5 and `08-not-built.md` 1.1 say that no way is written down or tried.
-  The kit's guide (`migrations-opencode/board-kit/repo-docs/06-problems.md`) says: undo and apply
+  The guide of the board kit, which was removed on 2026-12-31, said: undo and apply
   `board_source_triggers` again, then `CALL board.rebuild()`.
 - **Missing:** whether that works when the triggers are already gone. Read as text, the `down.sql` of
   `1796256000010_board_source_triggers` drops each of the 57 triggers by name, without `IF EXISTS`. Also
