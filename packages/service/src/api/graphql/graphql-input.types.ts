@@ -1,11 +1,13 @@
 import type { z } from 'zod';
+import type { CharacterType, EagleSelection, eagleSelectionQuerySchema } from '@herd/models';
 import type {
   boardCountQueryInputSchema,
   boardQueryInputSchema,
-  filterOptionsQueryInputSchema,
+  eagleCodeSearchInputSchema,
 } from './graphql-input.schemas';
 
-/** Transport shapes before validation and source-name preprocessing. */
 export type BoardQueryInput = z.input<typeof boardQueryInputSchema>;
 export type BoardCountQueryInput = z.input<typeof boardCountQueryInputSchema>;
-export type FilterOptionsQueryInput = z.input<typeof filterOptionsQueryInputSchema>;
+export type FilterOptionsQueryInput = z.input<typeof eagleSelectionQuerySchema>;
+export type EagleBankInput = EagleSelection & { characterType: CharacterType };
+export type EagleCodeSearchInput = z.input<typeof eagleCodeSearchInputSchema>;

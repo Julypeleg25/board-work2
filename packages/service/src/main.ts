@@ -4,35 +4,30 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { AppModule } from './app/app.module';
-import { loadServiceConfig } from './config/service-config';
-import { ConfigurationError } from './config/service-config.errors';
-import { formatErrorSummary } from './common/error-log.utils';
+import { getErrorInfo } from './common/logging/error-info.utils';
+import { SERVICE_CONFIG } from './config/config.tokens';
+import { LISTEN_HOST, MAX_REQUEST_SIZE_BYTES } from './config/service-config.constants';
+import type { ServiceConfig } from './config/service-config.types';
 
 const logger = new Logger('ServiceStartup');
 
 const bootstrap = async (): Promise<void> => {
-  const config = loadServiceConfig();
-
   const app = await NestFactory.create<NestFastifyApplication>(
-    AppModule.forRoot(config),
-    new FastifyAdapter({
-      bodyLimit: config.transport.maxRequestSizeBytes,
-    }),
+    AppModule,
+    new FastifyAdapter({ bodyLimit: MAX_REQUEST_SIZE_BYTES }),
     { abortOnError: false },
   );
 
   try {
+    const { port } = app.get<ServiceConfig>(SERVICE_CONFIG);
+
     app.enableShutdownHooks();
 
-    await app.listen(config.port, config.host);
+    await app.listen(port, LISTEN_HOST);
 
-    logger.log(`Eagles server listening on ${config.host}:${config.port}`);
+    logger.log({ message: 'Service is listening', host: LISTEN_HOST, port });
   } catch (error) {
-    try {
-      await app.close();
-    } catch (cleanupError) {
-      logger.error(`Startup cleanup failed: ${formatErrorSummary(cleanupError)}`);
-    }
+    await app.close().catch(() => undefined);
 
     throw error;
   }
@@ -41,12 +36,5 @@ const bootstrap = async (): Promise<void> => {
 void bootstrap().catch((error) => {
   process.exitCode = 1;
 
-  if (error instanceof ConfigurationError) {
-    logger.error({
-      operation: 'startup',
-      problems: error.problems,
-    });
-  } else {
-    logger.error(`Startup failed: ${formatErrorSummary(error)}`);
-  }
+  logger.error({ message: 'Service startup failed', error: getErrorInfo(error) });
 });

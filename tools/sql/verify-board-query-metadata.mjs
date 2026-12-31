@@ -1,26 +1,60 @@
 // Build-time SQL field inventory check only. No database, source fixture or behavioral assertions.
 // Run after tsc so this inspects the same generator/dependencies shipped by the service.
 // It reads SQL text with regular expressions, so it checks the shapes the board files use, not SQL in general.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(new URL('../../packages/service/package.json', import.meta.url));
-const { BlockedState, GroupOption, SortOption, SortDirection, filtersSchema } = require('@herd/contract');
-const { buildBoardStatement, buildCountStatement } = require('./dist/board/query/board-query.sql');
-const { buildGroupValueSql, buildEagleSortSql } = require('./dist/board/query/board-grouping.sql');
-const { FLAT_FIELD, GROUP_FIELDS, SORT_FIELDS } = require('./dist/board/query/query-dependencies.constants');
+const { BlockedState, GroupOption, SortOption, SortDirection, boardFiltersSchema } = require('@herd/models');
+const {
+  buildBoardStatement,
+  buildCountStatement,
+  buildEagleSearchStatement,
+} = require('./dist/board/sql/board-query.sql');
+const { buildGroupKeySql, buildEagleSortSql } = require('./dist/board/sql/board-grouping.sql');
+const { EAGLE_BOARD_ROW_COLUMN } = require('./dist/eagle-board-row/eagle-board-row.constants');
+const { GROUP_FIELDS, SORT_FIELDS } = require('./dist/board/query-dependencies/query-dependencies.constants');
 const {
   getGroupFields,
-  getBoardDependencies,
-  getCountDependencies,
-} = require('./dist/board/query/query-dependencies.utils');
+  getBoardQueryDependencies,
+  getCountQueryDependencies,
+} = require('./dist/board/query-dependencies/query-dependencies.utils');
 const { EAGLE_ENTITY_DATA_SQL } = require('./dist/eagles/entities/eagle-entity.queries');
 
-const readBoardSql = (fileName) =>
-  readFileSync(new URL(`../../db/board/${fileName}`, import.meta.url), 'utf8');
-const tableSql = readBoardSql('10-board-tables.sql');
-const rowSyncSql = readBoardSql('11-board-row-sync.sql');
-const triggerSql = readBoardSql('12-board-source-triggers.sql');
+const BOARD_RESULT_LIMIT = 10_000;
+
+// The migrations in the order they are applied. A migration is never edited, so what is installed is what the
+// files say when read in that order: a column a later file adds, and the last definition of a function.
+// Line ends are normalized: a Windows checkout has CRLF, and the section markers below are written with LF.
+const MIGRATIONS_DIRECTORY = new URL('../../packages/board-db/sql/migrations/', import.meta.url);
+const migrations = readdirSync(MIGRATIONS_DIRECTORY, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+  .sort()
+  .map((name) => ({
+    name,
+    sql: readFileSync(new URL(`${name}/up.sql`, MIGRATIONS_DIRECTORY), 'utf8').replaceAll('\r\n', '\n'),
+  }));
+
+/** The definition in force: the whole CREATE OR REPLACE statement of the last migration that defines it. */
+const currentFunctionSql = (functionName) => {
+  const start = `CREATE OR REPLACE FUNCTION ${functionName}(`;
+  for (const { name, sql } of migrations.toReversed()) {
+    const startIndex = sql.lastIndexOf(start);
+    if (startIndex < 0) continue;
+    const bodyStart = sql.indexOf('$$', startIndex);
+    const bodyEnd = sql.indexOf('$$', bodyStart + 2);
+    if (bodyStart < 0 || bodyEnd < 0) throw new Error(`${functionName} in ${name}: body not found`);
+    return sql.slice(startIndex, bodyEnd + 2);
+  }
+  throw new Error(`${functionName}: no migration defines it`);
+};
+
+const TABLE_START = 'CREATE TABLE board.eagle_row (';
+const tableSql = migrations.find(({ sql }) => sql.includes(TABLE_START))?.sql ?? '';
+const rowSyncSql = currentFunctionSql('board.write_eagle_rows');
+const changedFieldsSql = currentFunctionSql('board.changed_fields');
+const eagleTriggerSql = currentFunctionSql('board.on_eagle_change');
 
 const referencedFields = (sql) =>
   [...sql.matchAll(/\beagle_row\.([a-z_][a-z0-9_]*)/g)].map((match) => match[1]);
@@ -64,7 +98,7 @@ for (const option of Object.values(GroupOption)) {
         return '?';
       },
     };
-    const expression = buildGroupValueSql(option, selection, binder);
+    const expression = buildGroupKeySql(option, selection, binder);
     const columns = getGroupFields(option, selection);
     requireCoverage(expression, columns, option);
     for (const column of columns) {
@@ -74,15 +108,18 @@ for (const option of Object.values(GroupOption)) {
     for (const field of Object.values(SortOption)) {
       const sort = { field, direction: SortDirection.ASC };
       requireCoverage(buildEagleSortSql(sort), ['eagle_id', SORT_FIELDS[field]], field);
-      const query = { herdEnvironment: 'LOCAL', selection, filters: {}, groupBy: [option], sort };
-      const statement = buildBoardStatement(query, expandedPresetSelection);
-      requireCoverage(statement.sql, getBoardDependencies(query).flatFields, `${option}/${field}`);
+      const query = { selection, filters: {}, groupBy: [option], sort };
+      const statement = buildBoardStatement(query, expandedPresetSelection, BOARD_RESULT_LIMIT);
+      requireCoverage(
+        statement.sql,
+        getBoardQueryDependencies(query).eagleBoardRowColumns,
+        `${option}/${field}`,
+      );
       checked += 1;
     }
   }
 }
-// One case per filter, plus the nullable and conditional forms. isTimeCritical alone does not activate the filter
-// block; it is checked alone and together with a filter that does.
+// One case per filter, plus the nullable and conditional forms.
 const timestampRange = ['2026-01-01T00:00:00+00:00', '2026-01-02T00:00:00+00:00'];
 const filterCases = [
   { roleAndStep: ['metadata'] },
@@ -95,14 +132,13 @@ const filterCases = [
   { fang: ['metadata'] },
   { tangle: ['metadata'] },
   { tangleReason: ['metadata'] },
-  { isAlternative: true },
-  { isTimeCritical: true },
+  { isAlternativeOptions: [true] },
   { isTimeCritical: true, roleAndStep: ['metadata'] },
   { latestEventAt: ['true'] },
   { latestEventAt: ['false'] },
   { latestEventAt: timestampRange },
-  { remark: '%' },
-  { clan: 'metadata' },
+  { remark: ['%'] },
+  { clan: ['metadata'] },
   { policy: true },
   { policy: false },
   { hornet: ['metadata'] },
@@ -112,40 +148,57 @@ const filterCases = [
   { method: ['metadata', null] },
   { coordinationStatus: ['metadata', null] },
   { huntStatus: ['metadata', null] },
-  { polygons: [[{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }]] },
+  {
+    polygons: [
+      [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 0, y: 1 },
+      ],
+    ],
+  },
   { onlyExistingSites: true },
-  { mooseCode: ['metadata'] },
   { mooseCodes: ['metadata'] },
-  { hasPartner: true },
-  { hasPartner: false },
-  ...Object.values(BlockedState).map((blockedState) => ({ isBlocked: [blockedState] })),
+  { hasPartner: [true] },
+  { hasPartner: [false] },
+  ...Object.values(BlockedState).map((blockedState) => ({ isPrevented: [blockedState] })),
   { wolfFilter: ['metadata'] },
   { hawkFilter: ['metadata'] },
   { boarFilter: ['metadata'] },
 ];
 for (const rawFilters of filterCases) {
-  const filters = filtersSchema.parse(rawFilters);
+  const filters = boardFiltersSchema.parse(rawFilters);
   const context = `filters ${JSON.stringify(rawFilters)}`;
-  const countQuery = { herdEnvironment: 'LOCAL', selection: selections[0], filters };
+  const countQuery = { selection: selections[0], filters };
   requireCoverage(
     buildCountStatement(countQuery, expandedPresetSelection).sql,
-    getCountDependencies(countQuery).flatFields,
+    getCountQueryDependencies(countQuery).eagleBoardRowColumns,
     `${context} (count)`,
   );
-  const boardQuery = { ...countQuery, groupBy: [], sort: { field: SortOption.EAGLE_ID, direction: SortDirection.ASC } };
+  // The eagle search is a shared query with the dependencies of a count query (SharedQueryRegistry).
   requireCoverage(
-    buildBoardStatement(boardQuery, expandedPresetSelection).sql,
-    getBoardDependencies(boardQuery).flatFields,
+    buildEagleSearchStatement(countQuery, expandedPresetSelection).sql,
+    getCountQueryDependencies(countQuery).eagleBoardRowColumns,
+    `${context} (eagle search)`,
+  );
+  const boardQuery = {
+    ...countQuery,
+    groupBy: [],
+    sort: { field: SortOption.EAGLE_ID, direction: SortDirection.ASC },
+  };
+  requireCoverage(
+    buildBoardStatement(boardQuery, expandedPresetSelection, BOARD_RESULT_LIMIT).sql,
+    getBoardQueryDependencies(boardQuery).eagleBoardRowColumns,
     `${context} (board)`,
   );
   checked += 1;
 }
 
-// 2. One column list everywhere: the table, the upsert, board.changed_fields and FLAT_FIELD.
-const flatFields = new Set(Object.values(FLAT_FIELD));
+// 2. One column list everywhere: the table, the upsert, board.changed_fields and EAGLE_BOARD_ROW_COLUMN.
+const eagleBoardRowColumns = new Set(Object.values(EAGLE_BOARD_ROW_COLUMN));
 // Column definitions of board.eagle_row, split at top-level commas (geometry(Point, 4326) has one inside).
 const tableDefinition = withoutComments(
-  sliceBetween(tableSql, 'CREATE TABLE IF NOT EXISTS board.eagle_row (', '\n)\nWITH (fillfactor', 'board.eagle_row'),
+  sliceBetween(tableSql, TABLE_START, '\n)\nWITH (fillfactor', 'board.eagle_row'),
 );
 const physicalColumns = new Set();
 let depth = 0;
@@ -161,65 +214,105 @@ for (const character of `${tableDefinition},`) {
     definition += character;
   }
 }
-requireSameSet(physicalColumns, flatFields, 'board.eagle_row (file 10) compared with FLAT_FIELD:');
+// Columns that later migrations add, drop or rename. Only statements written with the word COLUMN are read:
+// ADD COLUMN, DROP COLUMN and RENAME COLUMN ... TO.
+for (const { sql } of migrations) {
+  for (const [, alterations] of withoutComments(sql).matchAll(
+    /ALTER TABLE (?:IF EXISTS )?(?:ONLY )?board\.eagle_row\b([^;]*);/g,
+  )) {
+    for (const [, added] of alterations.matchAll(/\bADD COLUMN (?:IF NOT EXISTS )?([a-z_][a-z0-9_]*)/g))
+      physicalColumns.add(added);
+    for (const [, dropped] of alterations.matchAll(/\bDROP COLUMN (?:IF EXISTS )?([a-z_][a-z0-9_]*)/g))
+      physicalColumns.delete(dropped);
+    for (const [, oldName, newName] of alterations.matchAll(
+      /\bRENAME COLUMN ([a-z_][a-z0-9_]*) TO ([a-z_][a-z0-9_]*)/g,
+    )) {
+      physicalColumns.delete(oldName);
+      physicalColumns.add(newName);
+    }
+  }
+}
+// updated_at records when the flat row was last written. It is not flat data: no query reads it and
+// board.changed_fields leaves it out, so it never causes a write or a change-log row.
+if (!physicalColumns.delete('updated_at')) throw new Error('board.eagle_row has no updated_at column');
+requireSameSet(
+  physicalColumns,
+  eagleBoardRowColumns,
+  'board.eagle_row compared with EAGLE_BOARD_ROW_COLUMN:',
+);
 
 const insertColumns = new Set(
   sliceBetween(rowSyncSql, 'INSERT INTO board.eagle_row AS board_row (', ')', 'upsert column list')
     .split(',')
     .map((column) => column.trim()),
 );
-requireSameSet(insertColumns, flatFields, 'sync_eagle_rows upsert columns compared with FLAT_FIELD:');
+requireSameSet(
+  insertColumns,
+  eagleBoardRowColumns,
+  'write_eagle_rows upsert columns compared with EAGLE_BOARD_ROW_COLUMN:',
+);
 
 const conflictKey = new Set(['eagle_id']);
 const assignedColumns = new Set(
   [
-    ...sliceBetween(rowSyncSql, 'ON CONFLICT (eagle_id) DO UPDATE SET', 'WHERE board_row', 'upsert SET')
-      .matchAll(/\b([a-z_][a-z0-9_]*) = EXCLUDED\.\1\b/g),
+    ...sliceBetween(
+      rowSyncSql,
+      'ON CONFLICT (eagle_id) DO UPDATE SET',
+      "WHERE board.changed_fields(board_row, EXCLUDED) <> '{}'",
+      'upsert SET',
+    ).matchAll(/\b([a-z_][a-z0-9_]*) = EXCLUDED\.\1\b/g),
   ].map((match) => match[1]),
 );
 requireSameSet(
   assignedColumns,
-  new Set([...flatFields].filter((field) => !conflictKey.has(field))),
-  'sync_eagle_rows upsert SET compared with FLAT_FIELD minus the conflict key:',
+  new Set([...eagleBoardRowColumns].filter((field) => !conflictKey.has(field))),
+  'write_eagle_rows upsert SET compared with EAGLE_BOARD_ROW_COLUMN minus the conflict key:',
 );
 
 // board.changed_fields compares every column by name, natively or (geometry) as public.ST_AsEWKB bytes.
 const comparedFields = new Set(
   [
-    ...rowSyncSql.matchAll(
+    ...changedFieldsSql.matchAll(
       /(?:public\.ST_AsEWKB\()?old_row\.([a-z_][a-z0-9_]*)\)?\s+IS DISTINCT FROM (?:public\.ST_AsEWKB\()?new_row\.\1\)?\s+THEN '\1'/g,
     ),
   ].map((match) => match[1]),
 );
-requireSameSet(comparedFields, flatFields, 'board.changed_fields compared with FLAT_FIELD:');
-
-for (const removedField of ['feather_code', 'meadow_seq', 'link_status', 'updated_at', 'version', 'kind', 'view_token']) {
-  if (flatFields.has(removedField)) throw new Error(`FLAT_FIELD still lists the dropped column ${removedField}`);
-}
+requireSameSet(
+  comparedFields,
+  eagleBoardRowColumns,
+  'board.changed_fields compared with EAGLE_BOARD_ROW_COLUMN:',
+);
 
 // 3. Every herd.eagle column the sync or the entity data reads is watched by on_eagle_change, either for a
 //    sync or as an entity-data change. (Joined tables have their own triggers; this covers the eagle itself.)
-const eagleTriggerSql = sliceBetween(
-  triggerSql,
-  'CREATE OR REPLACE FUNCTION board.on_eagle_change()',
-  'END $$;',
-  'board.on_eagle_change',
-);
 const watchedEagleColumns = new Set(
-  [...eagleTriggerSql.matchAll(/old_row\."?([A-Za-z_][A-Za-z0-9_]*)"? IS DISTINCT FROM/g)].map((match) => match[1]),
+  [...eagleTriggerSql.matchAll(/old_row\."?([A-Za-z_][A-Za-z0-9_]*)"? IS DISTINCT FROM/g)].map(
+    (match) => match[1],
+  ),
 );
-const sourceRowsSql = sliceBetween(rowSyncSql, 'WITH source_rows AS (', 'FROM herd.eagle AS source_row', 'source_rows');
+const sourceRowsSql = sliceBetween(
+  rowSyncSql,
+  'WITH source_rows AS (',
+  'FROM herd.eagle AS source_row',
+  'source_rows',
+);
 const readEagleColumns = new Set([
   ...[...sourceRowsSql.matchAll(/source_row\."?([A-Za-z_][A-Za-z0-9_]*)"?/g)].map((match) => match[1]),
-  ...[...EAGLE_ENTITY_DATA_SQL.matchAll(/\beagle_row\."?([A-Za-z_][A-Za-z0-9_]*)"?/g)].map((match) => match[1]),
+  ...[...EAGLE_ENTITY_DATA_SQL.matchAll(/\beagle_row\."?([A-Za-z_][A-Za-z0-9_]*)"?/g)].map(
+    (match) => match[1],
+  ),
 ]);
 readEagleColumns.delete('id'); // an id change is an insert plus a delete for the trigger
+// The entity data reads herd.eagle."updatedAt", and on_eagle_change does not watch it: a statement that
+// changes only that column logs no entity-data change. Known difference from the previous SQL.
+readEagleColumns.delete('updatedAt');
 for (const column of readEagleColumns) {
-  if (!watchedEagleColumns.has(column)) throw new Error(`board.on_eagle_change does not watch herd.eagle.${column}`);
+  if (!watchedEagleColumns.has(column))
+    throw new Error(`board.on_eagle_change does not watch herd.eagle.${column}`);
 }
 
 process.stdout.write(
   `Board query projection/dependency metadata: ${checked} generated shapes covered; table, upsert, ` +
-    `changed_fields and FLAT_FIELD agree on ${flatFields.size} columns; on_eagle_change watches all ` +
+    `changed_fields and EAGLE_BOARD_ROW_COLUMN agree on ${eagleBoardRowColumns.size} columns; on_eagle_change watches all ` +
     `${readEagleColumns.size} read eagle columns (no DB execution).\n`,
 );

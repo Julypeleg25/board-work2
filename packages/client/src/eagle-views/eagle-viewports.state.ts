@@ -4,11 +4,9 @@ import { EagleViewsActions } from './eagle-views.state';
 import { BoardsActions } from '../state/boards.actions';
 import { SavedBoardsActions } from '../state/saved-boards.state';
 
-/** What each consumer (a board list, an open card, the map) currently shows, in one view. */
 export interface EagleViewport {
   view: EagleView;
   eagleIds: string[];
-  /** Explicit ownership; independent card/map consumers leave this unset. */
   boardId?: string;
 }
 
@@ -46,7 +44,6 @@ export const eagleViewportsFeature = createFeature({
 
 export type RequiredEagleViews = ReadonlyMap<EagleView, ReadonlySet<string>>;
 
-/** The union of all viewports: exactly the eagle views this tab must hold and watch. */
 export const selectRequiredEagleViews = createSelector(
   eagleViewportsFeature.selectEagleViewportsState,
   (viewports): RequiredEagleViews => {

@@ -1,50 +1,32 @@
 import { z } from 'zod';
 import {
+  type BoardCountQuery,
   boardQuerySchema,
-  DEFAULT_SORT,
-  filtersSchema,
-  idSchema,
-  LIMITS,
-  selectionQuerySchema,
-  sortSchema,
-} from '@herd/contract';
+  boardFiltersSchema,
+  eagleSelectionQuerySchema,
+  boardSortSchema,
+  characterTypeSchema,
+} from '@herd/models';
+import { convertToHebrewKeyboard } from '../../eagles/lookup/hebrew-keyboard.utils';
+import { DEFAULT_SORT } from './graphql.constants';
 
-/** GraphQL inputs of the board, count and filter-options subscriptions, built from the shared contract schemas. */
-export const boardCountQueryInputSchema = selectionQuerySchema.extend({
-  filters: filtersSchema.nullish().transform((filters) => filters ?? {}),
+export const boardCountQueryInputSchema = eagleSelectionQuerySchema.extend({
+  filters: boardFiltersSchema.nullish().transform((filters) => filters ?? {}),
 });
 
 export const boardQueryInputSchema = boardCountQueryInputSchema.extend({
   groupBy: boardQuerySchema.shape.groupBy,
-  sort: sortSchema.nullish().transform((sort) => sort ?? DEFAULT_SORT),
+  sort: boardSortSchema.nullish().transform((sort) => sort ?? DEFAULT_SORT),
 });
 
-export const filterOptionsQueryInputSchema = selectionQuerySchema;
-
-const VALID_EAGLE_CODE_SEARCH_TEXT = /^[^\u0000\uD800-\uDFFF]*$/u;
-export const eagleCodeSearchInputSchema = z.object({
-  ids: z.array(idSchema),
-  text: z
-    .string()
-    .max(LIMITS.maxTextLength)
-    .regex(VALID_EAGLE_CODE_SEARCH_TEXT, 'Search text must contain valid Unicode without NUL'),
-});
-
-/** Versions are opaque: `null` watches a missing entity, an absent version requests an initial check. */
-export const entitySubscriptionChangesSchema = z.object({
-  entitiesToWatch: z
-    .array(
-      z.object({
-        id: idSchema,
-        version: z.string().nullish(),
-      }),
-    )
-    .nullish()
-    .transform((entities) => entities ?? []),
-  entityIdsToUnwatch: z
-    .array(idSchema)
-    .nullish()
-    .transform((entityIds) => entityIds ?? []),
-});
-
-export const entityIdsSchema = z.array(idSchema);
+export const eagleCodeSearchInputSchema = z
+  .object({
+    characterType: characterTypeSchema,
+    eagleIds: z.array(z.string()).nullish(),
+    text: z.string().nullish(),
+  })
+  .transform(({ characterType, eagleIds, text }): BoardCountQuery => ({
+    characterType,
+    selection: { eagleIds: eagleIds ?? [] },
+    filters: { mooseCodes: text ? [convertToHebrewKeyboard(text)] : [] },
+  }));

@@ -7,8 +7,6 @@ node_modules
 **/*.log
 packages/web
 .angular
-docs
-loadtest/results
 coverage
 *.tsbuildinfo
 **/*.tsbuildinfo

@@ -1,4 +1,25 @@
-import { serviceUrl } from './app.config';
+import { CharacterType } from '@herd/models';
+import { characterType, serviceUrl } from './app.config';
+
+describe('characterType', () => {
+  it('takes each of the five character types from the page address', () => {
+    for (const value of Object.values(CharacterType)) {
+      expect(characterType({ search: `?characterType=${value}` })).toBe(value);
+    }
+  });
+
+  it('does not start without a character type and does not fall back to one', () => {
+    for (const search of [
+      '',
+      '?characterType=',
+      '?characterType=ACTIVE',
+      '?characterType=LOCAL',
+      '?characterType=0',
+    ]) {
+      expect(() => characterType({ search })).toThrow(/characterType/);
+    }
+  });
+});
 
 describe('serviceUrl (WEB-01, WEB-02)', () => {
   const page = (protocol: string, search = '') => ({ protocol, host: 'boards.example:8443', search });

@@ -2,7 +2,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { provideStore, Store } from '@ngrx/store';
-import { BoardQuery } from '@herd/contract';
+import { BoardQueryInput } from '@herd/models';
 import {
   BoardsActions,
   boardsFeature,
@@ -16,8 +16,7 @@ import {
 } from '@herd/client';
 import { BoardComponent } from './board.component';
 
-const query = (groupBy: BoardQuery['groupBy']): BoardQuery => ({
-  herdEnvironment: 'LOCAL',
+const query = (groupBy: BoardQueryInput['groupBy']): BoardQueryInput => ({
   selection: { wolfIds: ['w1'] },
   filters: {},
   groupBy,
@@ -25,7 +24,7 @@ const query = (groupBy: BoardQuery['groupBy']): BoardQuery => ({
   limit: 500,
 });
 
-async function render(groupBy: BoardQuery['groupBy']) {
+async function render(groupBy: BoardQueryInput['groupBy']) {
   TestBed.configureTestingModule({
     imports: [BoardComponent],
     providers: [
@@ -49,7 +48,6 @@ async function render(groupBy: BoardQuery['groupBy']) {
 }
 
 describe('BoardComponent', () => {
-  // jsdom lacks the browser scrollTo API used by CDK; layout itself is a browser acceptance gate.
   beforeEach(() =>
     Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() }),
   );

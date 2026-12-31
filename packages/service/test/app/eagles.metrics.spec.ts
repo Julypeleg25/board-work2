@@ -1,0 +1,75 @@
+import type { Knex } from 'knex';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { registerEaglesMetrics } from '../../src/app/eagles.metrics';
+import type { SharedQueryRegistry } from '../../src/board/shared-queries/shared-query-registry';
+import { metricsRegistry } from '../../src/common/metrics/metrics.registry';
+import type { DatabaseChangeMonitor } from '../../src/database/change-log/database-change-monitor';
+import type { EntityVersionSubscriptions } from '../../src/eagles/entities/entity-version-subscriptions';
+
+const state = {
+  isChangePollingAvailable: false,
+  countQueries: { queryCount: 0, listenerCount: 0 },
+};
+
+const getMetricValues = async (metricName: string) => {
+  const { values } = await metricsRegistry.getSingleMetric(metricName)!.get();
+
+  return values.map(({ labels, value }) => ({ labels, value }));
+};
+
+const getMetricValue = async (metricName: string) => (await getMetricValues(metricName))[0].value;
+
+describe('registerEaglesMetrics', () => {
+  beforeAll(() => {
+    registerEaglesMetrics(
+      {
+        getIsChangePollingAvailable: () => state.isChangePollingAvailable,
+      } as unknown as DatabaseChangeMonitor,
+      {
+        getQueryAndListenerCounts: () => ({
+          board: { queryCount: 1, listenerCount: 4 },
+          count: state.countQueries,
+          filter_options: { queryCount: 0, listenerCount: 0 },
+        }),
+      } as unknown as SharedQueryRegistry,
+      {
+        getOpenStreamCount: () => 2,
+        getEntitySubscriptionCount: () => 9,
+      } as unknown as EntityVersionSubscriptions,
+      { client: { pool: { numUsed: () => 5, numPendingAcquires: () => 1 } } } as unknown as Knex,
+    );
+  });
+
+  it('reports shared queries and their subscriptions by kind, with the current values on every scrape', async () => {
+    state.countQueries = { queryCount: 2, listenerCount: 6 };
+
+    expect(await getMetricValues('eagles_bff_active_shared_queries')).toEqual([
+      { labels: { kind: 'board' }, value: 1 },
+      { labels: { kind: 'count' }, value: 2 },
+      { labels: { kind: 'filter_options' }, value: 0 },
+    ]);
+
+    state.countQueries = { queryCount: 1, listenerCount: 3 };
+
+    expect(await getMetricValues('eagles_bff_shared_query_subscriptions')).toEqual([
+      { labels: { kind: 'board' }, value: 4 },
+      { labels: { kind: 'count' }, value: 3 },
+      { labels: { kind: 'filter_options' }, value: 0 },
+    ]);
+  });
+
+  it('reports change polling availability as 1 or 0', async () => {
+    state.isChangePollingAvailable = false;
+    expect(await getMetricValue('eagles_bff_database_change_polling_available')).toBe(0);
+
+    state.isChangePollingAvailable = true;
+    expect(await getMetricValue('eagles_bff_database_change_polling_available')).toBe(1);
+  });
+
+  it('reports entity streams, entity subscriptions and read connection use', async () => {
+    expect(await getMetricValue('eagles_bff_entity_version_streams')).toBe(2);
+    expect(await getMetricValue('eagles_bff_entity_version_subscriptions')).toBe(9);
+    expect(await getMetricValue('eagles_bff_active_read_connections')).toBe(5);
+    expect(await getMetricValue('eagles_bff_pending_read_acquisitions')).toBe(1);
+  });
+});

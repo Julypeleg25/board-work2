@@ -1,26 +1,42 @@
 import { Module } from '@nestjs/common';
-import { BoardResolver } from '../api/graphql/board.resolver';
-import { EagleLookupResolver } from '../api/graphql/eagle-lookup.resolver';
-import { EagleEntityResolver } from '../api/graphql/eagle-entity.resolver';
-import { FilterOptionsResolver } from '../api/graphql/filter-options.resolver';
+import { WebSocketConnections } from '../api/graphql/web-socket-connections';
+import { BoardResolver } from '../api/graphql/resolvers/board.resolver';
+import { EagleEntityResolver } from '../api/graphql/resolvers/eagle-entity.resolver';
+import { EagleLookupResolver } from '../api/graphql/resolvers/eagle-lookup.resolver';
+import { EagleSearchResolver } from '../api/graphql/resolvers/eagle-search.resolver';
+import { FilterOptionsResolver } from '../api/graphql/resolvers/filter-options.resolver';
 import { HealthController } from '../api/http/health.controller';
 import { MetricsController } from '../api/http/metrics.controller';
-import { EntityDataVersionSubscriptions } from '../eagles/entities/entity-data-version-subscriptions';
+import { BoardQueryFetcher } from '../board/query/board-query-fetcher';
+import { SharedQueryRegistry } from '../board/shared-queries/shared-query-registry';
+import { DatabaseChangeMonitor } from '../database/change-log/database-change-monitor';
+import { DatabaseQueryFetcher } from '../database/database-query-fetcher';
+import { EntityVersionSubscriptions } from '../eagles/entities/entity-version-subscriptions';
 import { DatabaseModule } from './database.module';
 import { EaglesLifecycle } from './eagles.lifecycle';
-import { EAGLES_PROVIDERS } from './eagles.providers';
+import { ShutdownModule } from './shutdown.module';
 
 @Module({
-  imports: [DatabaseModule],
+  imports: [DatabaseModule, ShutdownModule],
   controllers: [HealthController, MetricsController],
   providers: [
-    ...EAGLES_PROVIDERS,
-    EaglesLifecycle,
+    DatabaseChangeMonitor,
+    DatabaseQueryFetcher,
+
+    BoardQueryFetcher,
+    SharedQueryRegistry,
+
+    EntityVersionSubscriptions,
+
     BoardResolver,
     FilterOptionsResolver,
     EagleEntityResolver,
     EagleLookupResolver,
+    EagleSearchResolver,
+
+    WebSocketConnections,
+    EaglesLifecycle,
   ],
-  exports: [EntityDataVersionSubscriptions],
+  exports: [WebSocketConnections],
 })
 export class EaglesModule {}

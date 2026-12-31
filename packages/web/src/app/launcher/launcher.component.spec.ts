@@ -1,13 +1,21 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Action, provideStore, Store } from '@ngrx/store';
-import { BoardsActions } from '@herd/client';
+import { BoardsActions, HERD_BOARD_CONFIG } from '@herd/client';
+import { CharacterType } from '@herd/models';
 import { LauncherComponent } from './launcher.component';
 
 async function render() {
   TestBed.configureTestingModule({
     imports: [LauncherComponent],
-    providers: [provideZonelessChangeDetection(), provideStore()],
+    providers: [
+      provideZonelessChangeDetection(),
+      provideStore(),
+      {
+        provide: HERD_BOARD_CONFIG,
+        useValue: { url: 'ws://test/graphql', characterType: CharacterType.EMPLOYMENT },
+      },
+    ],
   });
   const store = TestBed.inject(Store);
   const dispatched: Action[] = [];
@@ -39,6 +47,7 @@ describe('LauncherComponent', () => {
       typeof BoardsActions.boardOpened
     >;
     expect(opened.query.selection).toEqual({ wolfIds: ['w1', 'w2'] });
+    expect(opened.query.characterType).toBe(CharacterType.EMPLOYMENT);
     expect(opened.query.limit).toBe(10000);
     expect(opened.rootLabel).toBe('Wolves: w1, w2');
     element.querySelector<HTMLButtonElement>('button[type=submit]')!.click();

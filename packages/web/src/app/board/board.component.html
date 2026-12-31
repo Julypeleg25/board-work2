@@ -12,6 +12,9 @@
         ◉
       </button>
       <strong>{{ board.rootLabel }}</strong>
+      @if (board.result; as result) {
+        <span class="total">{{ result.total }} {{ result.total === 1 ? 'eagle' : 'eagles' }}</span>
+      }
       <button type="button" class="close" (click)="close()" [attr.aria-label]="'Close ' + board.rootLabel">
         ×
       </button>
@@ -24,7 +27,7 @@
         Table
       </button>
       <button type="button" (click)="toggleOptions()" [attr.aria-expanded]="filterOpen()">
-        Filter options
+        What's in this board
       </button>
     </div>
     <div class="controls grouping">
@@ -45,7 +48,7 @@
     </div>
     @if (filterOpen()) {
       <div class="options" role="status" [attr.data-state]="options()?.state ?? 'LOADING'">
-        {{ options()?.state ?? 'LOADING' }}
+        {{ optionStateLabels[options()?.state ?? 'LOADING'] }}
         @if (options()?.reason; as reason) {
           · {{ reason }}
         }
@@ -55,7 +58,7 @@
           <details>
             <summary>{{ group.label }} ({{ group.values.length }})</summary>
             @if (group.values.length === 0) {
-              <p>No options</p>
+              <p>None</p>
             } @else {
               <ul>
                 @for (option of group.values; track option.id) {
@@ -69,7 +72,7 @@
           <details>
             <summary>{{ group.label }} ({{ group.values.length }})</summary>
             @if (group.values.length === 0) {
-              <p>No options</p>
+              <p>None</p>
             } @else {
               <ul>
                 @for (option of group.values; track option) {
@@ -151,7 +154,11 @@
           <span aria-hidden="true">{{ row.expanded ? '▾' : '▸' }}</span><span class="label">{{
             row.label ?? '(none)'
           }}</span>
-          <span class="count">{{ row.eagleCount }}/{{ row.fullEagleCount }}</span>
+          <span class="count">{{
+            row.eagleCount === row.fullEagleCount
+              ? row.eagleCount
+              : row.eagleCount + ' of ' + row.fullEagleCount
+          }}</span>
         </button>
       </div>
     } @else if (row.kind === 'eagle') {
@@ -189,12 +196,12 @@
 </cdk-virtual-scroll-viewport>
 @if (board(); as currentBoard) {
   @if (currentBoard.requestPending && !currentBoard.result && !currentBoard.error) {
-    <p class="empty" role="status">Loading board…</p>
+    <p class="empty" role="status">Loading eagles…</p>
   }
   @if (currentBoard.error; as error) {
     <p role="alert">{{ error }}</p>
   }
 }
 @if (board()?.result?.total === 0) {
-  <p class="empty" role="status">No matching eagles.</p>
+  <p class="empty" role="status">No eagles here yet.</p>
 }

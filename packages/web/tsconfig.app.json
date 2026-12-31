@@ -5,6 +5,6 @@
     "types": []
   },
   "files": ["src/main.ts"],
-  "include": ["src/**/*.ts", "../contract/src/**/*.ts", "../client/src/**/*.ts"],
+  "include": ["src/**/*.ts", "../models/src/**/*.ts", "../utils/src/**/*.ts", "../client/src/**/*.ts"],
   "exclude": ["src/**/*.spec.ts"]
 }

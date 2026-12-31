@@ -1,5 +1,9 @@
 import { bootstrapApplication } from '@angular/platform-browser';
 import { AppComponent } from './app/app.component';
-import { appConfig } from './app/app.config';
+import { createAppConfig } from './app/app.config';
 
-bootstrapApplication(AppComponent, appConfig).catch((error) => console.error(error));
+try {
+  bootstrapApplication(AppComponent, createAppConfig()).catch((error) => console.error(error));
+} catch (error) {
+  document.body.textContent = error instanceof Error ? error.message : String(error);
+}

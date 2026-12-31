@@ -5,7 +5,6 @@ import { eagleFolders, resolveMembershipVisibility } from './map-visibility';
 import { MapActions } from './map-visibility.state';
 import type { BoardMembership, MapVisibilityState } from './map-visibility.types';
 
-/** Resolve the union on membership changes; arrival order never outranks user-action sequence. */
 export function newEagleVisibilityActions(
   boards$: Observable<Readonly<Record<string, BoardEntry>>>,
   visibility$: Observable<MapVisibilityState>,

@@ -1,18 +1,20 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Store } from '@ngrx/store';
-import { type GroupOption, HerdEnvironment, SortDirection, SortOption } from '@herd/contract';
+import { type GroupOption, SortDirection, SortOption } from '@herd/models';
 import {
+  type BoardForm,
   boardLabel,
   BoardsActions,
   buildBoardQuery,
+  HERD_BOARD_CONFIG,
   SELECTION_LABELS,
   SELECTION_KINDS,
   SelectionKind,
 } from '@herd/client';
-import { GROUP_OPTION_LABELS, GROUP_OPTIONS, HERD_ENVIRONMENTS, SORT_OPTION_LABELS, SORT_OPTIONS } from '../query-options';
+import { EXAMPLE_BOARDS, type ExampleBoard } from './example-boards';
+import { GROUP_OPTION_LABELS, GROUP_OPTIONS, SORT_OPTION_LABELS, SORT_OPTIONS } from '../query-options';
 
-/** Opens a board from a selection, grouping and sort. */
 @Component({
   selector: 'herd-launcher',
   imports: [ReactiveFormsModule],
@@ -24,15 +26,15 @@ export class LauncherComponent {
   protected readonly groupLabels = GROUP_OPTION_LABELS;
   protected readonly sortLabels = SORT_OPTION_LABELS;
   protected readonly selectionLabels = SELECTION_LABELS;
-  protected readonly herdEnvironments = HERD_ENVIRONMENTS;
   protected readonly kinds = SELECTION_KINDS;
   protected readonly groupOptions = GROUP_OPTIONS;
   protected readonly sortOptions = SORT_OPTIONS;
+  protected readonly examples = EXAMPLE_BOARDS;
   private readonly store = inject(Store);
+  private readonly characterType = inject(HERD_BOARD_CONFIG).characterType;
   private readonly formBuilder = inject(NonNullableFormBuilder);
 
   protected readonly form = this.formBuilder.group({
-    herdEnvironment: this.formBuilder.control<HerdEnvironment>('LOCAL'),
     kind: this.formBuilder.control<SelectionKind>('wolfIds'),
     ids: ['', [Validators.required, Validators.pattern(/\S/)]],
     groupBy: this.formBuilder.control<GroupOption | ''>(''),
@@ -42,13 +44,19 @@ export class LauncherComponent {
 
   protected open(): void {
     const value = this.form.getRawValue();
-    const query = buildBoardQuery(value);
-    if (!query) {
-      this.form.controls.ids.markAsTouched();
-      return;
-    }
-    this.store.dispatch(
-      BoardsActions.boardOpened({ boardId: crypto.randomUUID(), rootLabel: boardLabel(value), query }),
-    );
+    if (!this.openBoard(value, boardLabel(value))) this.form.controls.ids.markAsTouched();
+  }
+
+  protected openExample(example: ExampleBoard): void {
+    this.openBoard(example.form, example.name);
+  }
+
+  private openBoard(form: BoardForm, rootLabel: string): boolean {
+    const query = buildBoardQuery(form, this.characterType);
+    if (!query) return false;
+
+    this.store.dispatch(BoardsActions.boardOpened({ boardId: crypto.randomUUID(), rootLabel, query }));
+
+    return true;
   }
 }

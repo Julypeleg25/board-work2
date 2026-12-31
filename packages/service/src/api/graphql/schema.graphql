@@ -1,23 +1,11 @@
 scalar JSON
 
-enum HerdEnvironment {
-  ACTIVE
-  FLIGHT_PRACTICE
-  GROUND_PRACTICE
-  RANGING
-  LEARNING
-  LIVE
-  PRACTICE
-  SANDBOX
-  LOCAL
-}
-
-enum HerdMode {
-  ACTIVE
-  FLIGHT_PRACTICE
-  GROUND_PRACTICE
-  RANGING
-  LEARNING
+enum CharacterType {
+  OPERATIONAL
+  FLYING_DRILL
+  NOT_FLYING
+  EMPLOYMENT
+  TRAINING
 }
 
 enum GroupOption {
@@ -76,14 +64,21 @@ input SelectionInput {
 }
 
 input EagleBankInput {
-  herdMode: HerdMode!
+  characterType: CharacterType!
   owlIds: [String!]
   foxIds: [String!]
   boarIds: [String!]
   presetIds: [String!]
   hawkIds: [String!]
   wolfIds: [String!]
-  elephantIds: [String!]
+}
+
+"A missing or empty eagleIds matches no eagle."
+input EagleCodeSearchInput {
+  characterType: CharacterType!
+  eagleIds: [String!]
+  "English text is converted to Hebrew before matching. % and _ are ordinary characters."
+  text: String
 }
 
 input PolygonPointInput {
@@ -104,13 +99,14 @@ input FiltersInput {
   fang: [String!]
   tangle: [String!]
   tangleReason: [String!]
-  isAlternative: Boolean
+  "[true] or [false]: only those eagles. Both values, or an empty list: no filter."
+  isAlternativeOptions: [Boolean]
   isTimeCritical: Boolean
   "['true']: has a value; ['false']: has none; [from, to]: between"
   latestEventAt: [String!]
-  "LIKE '%text%', the text as given"
-  remark: String
-  clan: String
+  "The whole remark equals one of the texts."
+  remark: [String!]
+  clan: [String!]
   policy: Boolean
   hornet: [ID!]
   "IN the values; a null in the list also keeps eagles without a value"
@@ -122,11 +118,11 @@ input FiltersInput {
   huntStatus: [String]
   polygons: [[PolygonPointInput!]!]
   onlyExistingSites: Boolean
-  "Moose code contains any of the texts (the board's search box)"
-  mooseCode: [String!]
+  "Moose code contains any of the texts (the board's search box). Empty texts are ignored."
   mooseCodes: [String!]
-  hasPartner: Boolean
-  isBlocked: [BlockedState!]
+  "[true] or [false]: only those eagles. Both values, or an empty list: no filter."
+  hasPartner: [Boolean]
+  isPrevented: [BlockedState!]
   wolfFilter: [ID!]
   hawkFilter: [ID!]
   boarFilter: [ID!]
@@ -138,7 +134,7 @@ input SortInput {
 }
 
 input BoardQueryInput {
-  herdEnvironment: HerdEnvironment!
+  characterType: CharacterType!
   selection: SelectionInput!
   filters: FiltersInput
   groupBy: [GroupOption!]!
@@ -148,29 +144,25 @@ input BoardQueryInput {
 
 "What a closed (saved) board watches: its exact total."
 input BoardCountQueryInput {
-  herdEnvironment: HerdEnvironment!
+  characterType: CharacterType!
   selection: SelectionInput!
   filters: FiltersInput
 }
 
 "One message of a board stream: the complete result (group ids are relative to the board root)."
-type BoardSnapshotEvent {
-  "Always snapshot"
-  kind: String!
+type BoardResultEvent {
   boardId: ID!
   result: JSON!
 }
 
-"A closed board's exact total: sent on subscribe and only when the total changes."
+"A closed board's exact total: sent first after subscribing and then only when the total changes."
 type BoardCountEvent {
-  "Always count"
-  kind: String!
   boardId: ID!
   total: Int!
 }
 
 input FilterOptionsQueryInput {
-  herdEnvironment: HerdEnvironment!
+  characterType: CharacterType!
   selection: SelectionInput!
 }
 
@@ -200,7 +192,7 @@ type EntityVersionChange {
   version: String
 }
 
-type EntityVersionSubscriptionAck {
+type EntityVersionSubscriptionResponse {
   "How many distinct entity IDs this socket subscribes to after the mutation."
   subscribedEntityCount: Int!
 }
@@ -211,13 +203,11 @@ type EaglePlanningNames {
   campaignNames: [String!]!
 }
 type Query {
-  eagleIdsForBank(input: EagleBankInput!): [String!]!
-  "Literal case-sensitive substring search within supplied IDs; keyboard conversion is not established."
-  searchEagleIds(ids: [ID!]!, text: String!): [ID!]!
+  bankEagleIds(input: EagleBankInput!): [String!]!
   "Sorted distinct linked names; missing and unlinked entities both return empty arrays."
   eaglePlanningNames(eagleId: ID!): EaglePlanningNames!
   "Missing entities are omitted."
-  eaglesByIds(ids: [ID!]!): [EagleEntity!]!
+  eaglesByIds(characterType: CharacterType!, ids: [ID!]!): [EagleEntity!]!
 }
 
 type Mutation {
@@ -225,15 +215,18 @@ type Mutation {
   updateEntityVersionSubscriptions(
     entitiesToWatch: [EntityVersionSubscriptionInput!]
     entityIdsToUnwatch: [ID!]
-  ): EntityVersionSubscriptionAck!
+  ): EntityVersionSubscriptionResponse!
 }
 
 type Subscription {
-  board(boardId: ID!, query: BoardQueryInput!): BoardSnapshotEvent!
-  "A closed board's exact total: a count event on subscribe and whenever the total changes."
+  "An open board's complete result: a snapshot after subscribing and whenever the result changes. Equal queries share one query."
+  board(boardId: ID!, query: BoardQueryInput!): BoardResultEvent!
+  "A closed board's exact total: a count event after subscribing and whenever the total changes."
   boardCount(boardId: ID!, query: BoardCountQueryInput!): BoardCountEvent!
-  "An open filter panel's complete options: on subscribe and whenever they change. Equal selections share one query."
+  "An open filter panel's complete options: after subscribing and whenever they change. Equal selections share one query."
   boardFilterOptions(query: FilterOptionsQueryInput!): JSON!
-  "One stream per socket: content versions of entities subscribed through updateEntityVersionSubscriptions."
-  entityVersionChanges: [EntityVersionChange!]!
+  "The ids, of the given eagles, whose moose code contains the text: after subscribing and whenever the ids change, sorted by id."
+  searchEagleIds(input: EagleCodeSearchInput!): [String!]!
+  "One stream per socket, opened for one character type: content versions of entities subscribed through updateEntityVersionSubscriptions."
+  entityVersionChanges(characterType: CharacterType!): [EntityVersionChange!]!
 }

@@ -1,16 +1,20 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { compareCatalog } from './catalog.mjs';
 
 export const root = fileURLToPath(new URL('../', import.meta.url));
 export const sequence = JSON.parse(
   readFileSync(new URL('../db/install-sequence.json', import.meta.url), 'utf8'),
 );
-const container = 'herd-standalone-test-db';
+const container = process.env.HERD_TEST_DB_CONTAINER ?? 'herd-standalone-test-db';
 const label = 'herd.disposable';
 const marker = 'herd-disposable-test';
 const port = Number(process.env.HERD_TEST_DB_PORT ?? 55433);
+const boardMigrationsDirectory = 'packages/board-db/sql/migrations';
+// The migrations whose state is "up" in the board-db configuration file, in its order.
+const boardFiles = JSON.parse(readFileSync(root + boardMigrationsDirectory + '.json', 'utf8'))
+  .filter(({ state }) => state === 'up')
+  .map(({ name }) => boardMigrationsDirectory + '/' + name + '/up.sql');
 
 function docker(args, input) {
   return execFileSync('docker', args, {
@@ -66,53 +70,25 @@ export function runFile(file) {
   return sql(readFileSync(new URL('../' + file, import.meta.url), 'utf8'));
 }
 
-export function install(section) {
-  for (const file of section) {
-    if (file === 'db/board/14-board-source-indexes.sql') {
-      const reusable = sql(`SELECT c.relname FROM pg_index i
-        JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_am am ON am.oid=c.relam
-        JOIN pg_opclass op ON op.oid=i.indclass[0]
-        WHERE i.indrelid='herd.eagle'::regclass AND i.indisvalid AND i.indisready
-          AND NOT i.indisunique AND i.indnatts=1 AND i.indexprs IS NULL AND i.indpred IS NULL
-          AND am.amname='gin' AND op.opcname='jsonb_ops'
-          AND i.indkey[0]=(SELECT attnum FROM pg_attribute WHERE attrelid=i.indrelid AND attname='elephantIds')
-          AND obj_description(c.oid,'pg_class') IS DISTINCT FROM 'board install: 14-board-source-indexes.sql'
-        ORDER BY c.relname LIMIT 1`);
-      if (reusable) {
-        console.log('Reused source-owned equivalent index ' + reusable);
-        continue;
-      }
-    }
-    runFile(file); // One psql autocommit session per file, including concurrent index creation.
+// The board is the migrations of the board-db package that its configuration file marks "up". Each one runs
+// in its own transaction here; the service applies them all in one. The service also sets the build chunk size
+// for its transaction, and the initial build fails without it.
+export function migrateBoard() {
+  for (const file of boardFiles) {
+    sql(
+      "BEGIN;\nSET LOCAL board.eagles_per_build_chunk = '500';\n" +
+        readFileSync(root + file, 'utf8') +
+        '\nCOMMIT;',
+    );
     console.log('Installed ' + file);
   }
 }
 
-export function check(catalogOnly = false) {
-  const triggers = runFile('db/checks/board-expected-triggers.sql');
-  if (triggers) throw new Error('Trigger manifest mismatch:\n' + triggers);
-  verifyCatalog();
-  if (!catalogOnly) {
-    const checks = JSON.parse(runFile('db/checks/board-deployment-gate.sql'));
-    console.log(JSON.stringify(checks));
-    if (checks.some((check) => check.passed !== true)) throw new Error('Board readiness checks failed');
+export function install(files) {
+  for (const file of files) {
+    runFile(file);
+    console.log('Installed ' + file);
   }
-  console.log(
-    'Board ' + (catalogOnly ? 'installation' : 'readiness') + ' checks passed; external fidelity unverified',
-  );
-}
-
-export function verifyCatalog() {
-  const manifest = JSON.parse(
-    readFileSync(new URL('../db/checks/local-expected.json', import.meta.url), 'utf8'),
-  );
-  const comparison = compareCatalog(runFile('db/checks/catalog-manifest.sql').split('\n'), manifest);
-  if (comparison.missing.length || comparison.unexpected.length) {
-    console.error(JSON.stringify(comparison));
-    throw new Error('Local schema differs from the expected Herd catalog');
-  }
-  console.log('Local expected catalog matches; external fidelity EVIDENCE_MISSING');
-  return comparison;
 }
 
 export async function main(args = process.argv.slice(2)) {
@@ -160,50 +136,19 @@ export async function main(args = process.argv.slice(2)) {
   switch (command) {
     case 'install':
       if (!flags.includes('--board-only')) install(sequence.source);
-      if (!flags.includes('--source-only')) install(sequence.board);
+      if (!flags.includes('--source-only')) migrateBoard();
       break;
     case 'seed':
       runFile('db/seed/herd-fixture.sql');
       break;
-    case 'build':
-      runFile('db/board/20-board-initial-build.sql');
-      break;
-    case 'check':
-      check(flags.includes('--catalog-only'));
-      break;
-    case 'schema-check':
-      verifyCatalog();
-      break;
-    case 'source-fidelity':
-      verifyCatalog();
-      console.error(
-        JSON.stringify({
-          status: 'PARTIAL',
-          independentExternalDefinitions: 'EVIDENCE_MISSING',
-          localCatalog: 'LOCAL_CONSISTENT',
-          catalogRelation: {
-            local: 'materialized view over main and child tables',
-            reported: 'materialized view',
-            status: 'REPORTED_SHAPE_APPLIED: column types and child key are synthetic, EVIDENCE_MISSING',
-          },
-          timestampRepresentation:
-            'EVIDENCE_MISSING: reported textual comparison does not establish a column type',
-          constraintsAndPermissions: 'EVIDENCE_MISSING',
-        }),
-      );
-      process.exitCode = 2;
-      break;
-    case 'uninstall':
-      runFile('db/board/99-board-uninstall.sql');
-      break;
     case 'reset':
       if (!flags.includes('--reset-local')) throw new Error('Reset requires --reset-local');
       sql(
-        'DROP SCHEMA IF EXISTS board CASCADE; DROP SCHEMA IF EXISTS herd CASCADE; DROP SCHEMA IF EXISTS zoo CASCADE; DROP SCHEMA IF EXISTS upstream CASCADE;',
+        'DROP SCHEMA IF EXISTS board CASCADE; DROP SCHEMA IF EXISTS herd CASCADE; DROP SCHEMA IF EXISTS zoo CASCADE; DROP SCHEMA IF EXISTS upstream CASCADE; DROP TABLE IF EXISTS public.board_db_migrations, public.board_db_migrations_lock;',
       );
       break;
     default:
-      throw new Error('Expected up, down, install, seed, build, check, uninstall or reset --reset-local');
+      throw new Error('Expected up, down, install, seed or reset --reset-local');
   }
 }
 

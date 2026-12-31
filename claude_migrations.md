@@ -131,7 +131,6 @@ The following inventory is generated from the latest local expected catalog. Col
 | Relation | Kind | Columns | PK | Constraints | Indexes | Triggers | Historical rows | Historical total |
 |---|---|---:|---|---:|---:|---:|---:|---:|
 | `board.change_log` | table | 10 | `sequence` | 1 | 3 | 0 | Unknown | Unknown |
-| `board.change_log_cleanup` | table | 2 | `only_row` | 2 | 1 | 0 | Unknown | Unknown |
 | `board.eagle_row` | table | 49 | `eagle_id` | 1 | 11 | 0 | Unknown | Unknown |
 | `board.eagle_sync_queue` | table | 4 | `id` | 1 | 1 | 0 | Unknown | Unknown |
 

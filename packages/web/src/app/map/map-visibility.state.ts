@@ -7,7 +7,7 @@ import {
   on,
   props,
 } from '@ngrx/store';
-import { type BoardResult, ROOT_GROUP_ID } from '@herd/contract';
+import { type BoardResult, TOP_LEVEL_GROUP_PARENT_ID } from '@herd/models';
 import {
   selectBoards,
   type BoardEntry,
@@ -30,20 +30,14 @@ import type {
   FolderContents,
 } from './map-visibility.types';
 
-/**
- * Map state: the global eye per eagle with sequenced explicit actions (see `map-visibility.ts`), and the map's own
- * saved eagle ids (D14: kept independently of boards; closing a board never drops them).
- */
 export const MapActions = createActionGroup({
   source: 'Map',
   events: {
     'Eagles Toggled': props<EagleVisibilityChange>(),
     'Folder Toggled': props<FolderVisibilityChange>(),
     'All Shown': props<EagleIdsSelection>(),
-    /** Hiding all is the newest explicit action: it also clears every folder policy and eagle action. */
     'All Hidden': emptyProps(),
     'New Eagles Resolved': props<ResolvedVisibilityChange>(),
-    /** The map saves eagles on its own (map save / import); saved eagles are shown. */
     'Eagles Saved': props<EagleIdsSelection>(),
     'Eagles Unsaved': props<EagleIdsSelection>(),
   },
@@ -76,8 +70,6 @@ export const mapVisibilityFeature = createFeature({
         setMapRecordValue(showChildren, folderId, show);
         setMapRecordValue(folderSeq, folderId, seq);
       }
-      // Each eagle under the folder gets this eye as its own latest action, so an older policy of another folder it
-      // later enters (e.g. on a reopened board) cannot override it.
       const eagleActions = withEagleActions(state.eagleActions, eagleIds, { show, seq });
       return applyVisibility(
         { ...state, seq, showChildren, folderSeq, eagleActions },
@@ -113,7 +105,6 @@ export const mapVisibilityFeature = createFeature({
         known.add(id);
         return true;
       });
-      // Saving shows the eagles: an explicit action, newer than any folder policy they sit under.
       const seq = state.seq + 1;
       const eagleActions = withEagleActions(state.eagleActions, eagleIds, { show: true, seq });
       const shown = applyVisibility({ ...state, seq, eagleActions }, changesFor(eagleIds, true));
@@ -142,9 +133,8 @@ function changesFor(eagleIds: readonly string[], show: boolean): VisibilityChang
   return show ? { show: [...eagleIds], hide: [] } : { show: [], hide: [...eagleIds] };
 }
 
-/** `<boardId>` for a board root, `<boardId>/<groupId>` for a group: the folder ids of the visibility state. */
 export function folderIdOf(boardId: string, groupId: string): string {
-  return groupId === ROOT_GROUP_ID ? boardId : `${boardId}/${groupId}`;
+  return groupId === TOP_LEVEL_GROUP_PARENT_ID ? boardId : `${boardId}/${groupId}`;
 }
 
 export function folderContents(boardId: string, result: BoardResult, groupId: string): FolderContents {
@@ -171,7 +161,7 @@ export function folderContents(boardId: string, result: BoardResult, groupId: st
       for (let index = group.childIds.length - 1; index >= 0; index -= 1) pending.push(group.childIds[index]);
     }
   };
-  if (groupId === ROOT_GROUP_ID) {
+  if (groupId === TOP_LEVEL_GROUP_PARENT_ID) {
     for (const eagleId of result.eagleIds) eagleIds.add(eagleId);
     visit(result.rootGroupIds);
   } else {
@@ -182,10 +172,6 @@ export function folderContents(boardId: string, result: BoardResult, groupId: st
   return { eagleIds: [...eagleIds], folderIds };
 }
 
-/**
- * Folder eyes of one board, keyed by group id (`''` for the root): open when an eagle under the folder is shown,
- * or when an empty folder's policy shows its children (folder visibility rules).
- */
 export const selectFolderEyes = selectorPerKey((boardId: string) =>
   createSelector(selectBoards, mapVisibilityFeature.selectMapVisibilityState, (boards, visibility) => {
     const eyes: Record<string, boolean> = {};
@@ -207,12 +193,11 @@ export const selectFolderEyes = selectorPerKey((boardId: string) =>
       eyes[groupId] = open;
       return open;
     };
-    visit(ROOT_GROUP_ID, result.rootGroupIds, result.eagleIds);
+    visit(TOP_LEVEL_GROUP_PARENT_ID, result.rootGroupIds, result.eagleIds);
     return eyes;
   }),
 );
 
-/** Every displayed eagle in board traversal order, without a second cap at the map boundary. */
 export function displayedEagleIds(result: BoardResult): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
@@ -247,17 +232,12 @@ export function displayedEagleIds(result: BoardResult): string[] {
   return out;
 }
 
-/** The current result of every open board; unchanged unless one of them changes. */
 const selectBoardResults = createEqualSelector(shallowArrayEqual)(
   selectBoards,
   (boards: Record<string, BoardEntry>): readonly (BoardResult | undefined)[] =>
     Object.values(boards).map((board) => board.result),
 );
 
-/**
- * The map's candidates: every open board's displayed eagles in display order and then the saved ids,
- * de-duplicated. Closing a board removes only what no other board shows and the map did not save.
- */
 export const selectMapCandidates = createEqualSelector(shallowArrayEqual)(
   selectBoardResults,
   mapVisibilityFeature.selectSaved,
@@ -272,7 +252,6 @@ export const selectMapCandidates = createEqualSelector(shallowArrayEqual)(
   },
 );
 
-/** Eagles on the map: candidates whose eye is open, in candidate order. */
 export const selectMapEagleIds = createEqualSelector(shallowArrayEqual)(
   selectMapCandidates,
   mapVisibilityFeature.selectShownOnMap,
@@ -280,17 +259,14 @@ export const selectMapEagleIds = createEqualSelector(shallowArrayEqual)(
     candidates.filter((eagleId) => shown[eagleId] === true),
 );
 
-/** Shared derived cache ownership prevents repeated population scans on version-only updates. */
 let readCachedMapFeatures = createCachedMapFeaturesReader();
 
-/** Stable points until displayed content or membership changes; an eagle is drawn once its data is available. */
 export const selectMapFeatures = createSelector(
   selectMapEagleIds,
   eagleViewsFeature.selectMAP,
   (mapEagleIds, cachedMapViews) => readCachedMapFeatures(mapEagleIds, cachedMapViews),
 );
 
-/** The singleton map consumer releases render memoization when unmounted, including cached document inputs. */
 export const releaseCachedMapData = (): void => {
   readCachedMapFeatures = createCachedMapFeaturesReader();
   selectMapFeatures.release();

@@ -8,5 +8,3 @@ coverage/
 .env.*
 !.env.example
 !.env.local.example
-loadtest/results/*
-!loadtest/results/.gitignore

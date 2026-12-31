@@ -1,14 +1,53 @@
-.launcher {
+:host {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.examples {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
 }
-input {
-  min-width: 160px;
-  flex: 1;
+.examples-title {
+  color: var(--muted);
+  margin-right: 4px;
 }
-
+.example {
+  border-radius: 999px;
+  padding: 5px 14px;
+  background: var(--chip);
+  border-color: transparent;
+}
+.example:hover {
+  background: var(--selected);
+  border-color: var(--accent);
+}
+.custom summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+  width: fit-content;
+}
+.launcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  padding-top: 10px;
+}
+label {
+  display: grid;
+  gap: 3px;
+}
+label span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ids {
+  flex: 1;
+  min-width: 180px;
+}
 .error {
   color: var(--warn);
   font-size: 12px;

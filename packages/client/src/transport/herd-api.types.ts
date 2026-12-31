@@ -1,6 +1,10 @@
-import type { EagleEntity } from '@herd/contract';
+import type { EagleEntity } from '@herd/models';
 
-/** One settled eaglesByIds request. IDs invalidated while it ran are absent from `currentEagleIds`. */
+export interface EagleCodeSearch {
+  readonly eagleIds: readonly string[];
+  readonly text: string;
+}
+
 export interface EagleEntitiesFetch {
   readonly entitiesById: ReadonlyMap<string, EagleEntity>;
   readonly currentEagleIds: ReadonlySet<string>;

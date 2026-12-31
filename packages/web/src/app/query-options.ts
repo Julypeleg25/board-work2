@@ -1,8 +1,7 @@
-import { GroupOption, HerdEnvironment, SortOption } from '@herd/contract';
+import { GroupOption, SortOption } from '@herd/models';
 
 export const GROUP_OPTIONS: readonly GroupOption[] = Object.values(GroupOption);
 export const SORT_OPTIONS: readonly SortOption[] = Object.values(SortOption);
-export const HERD_ENVIRONMENTS: readonly HerdEnvironment[] = Object.values(HerdEnvironment);
 
 export const GROUP_OPTION_LABELS: Readonly<Record<GroupOption, string>> = {
   TRAIL_STEP: 'Trail step',

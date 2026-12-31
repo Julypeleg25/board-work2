@@ -1,21 +1,38 @@
 import { Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
 import type { Knex } from 'knex';
-import { DATABASE_PROVIDERS } from './database.providers';
+import { SERVICE_CONFIG } from '../config/config.tokens';
+import { loadServiceConfig } from '../config/service-config';
+import type { ServiceConfig } from '../config/service-config.types';
 import {
-  DATABASE_READ_POOL,
-  DATABASE_CHANGE_MONITOR_POOL,
-  DATABASE_WRITE_POOL,
-  DATABASE_WRITE_SHUTDOWN_CONTROLLER,
-} from './database.tokens';
+  CHANGE_MONITOR_STATEMENT_TIMEOUT_MS,
+  DATABASE_POOL_NAMES,
+  MAX_CHANGE_MONITOR_CONNECTIONS,
+} from '../database/database-pool.constants';
+import { createDatabasePool } from '../database/database-pool.factory';
+import { DATABASE_CHANGE_MONITOR_POOL, DATABASE_READ_POOL } from '../database/database.tokens';
 
 @Module({
-  providers: DATABASE_PROVIDERS,
-  exports: [
-    DATABASE_READ_POOL,
-    DATABASE_CHANGE_MONITOR_POOL,
-    DATABASE_WRITE_POOL,
-    DATABASE_WRITE_SHUTDOWN_CONTROLLER,
+  providers: [
+    { provide: SERVICE_CONFIG, useFactory: loadServiceConfig },
+    {
+      provide: DATABASE_READ_POOL,
+      inject: [SERVICE_CONFIG],
+      useFactory: ({ database }: ServiceConfig) =>
+        createDatabasePool({ ...database, applicationName: DATABASE_POOL_NAMES.READ }),
+    },
+    {
+      provide: DATABASE_CHANGE_MONITOR_POOL,
+      inject: [SERVICE_CONFIG],
+      useFactory: ({ database }: ServiceConfig) =>
+        createDatabasePool({
+          ...database,
+          maxConnections: MAX_CHANGE_MONITOR_CONNECTIONS,
+          statementTimeoutMs: CHANGE_MONITOR_STATEMENT_TIMEOUT_MS,
+          applicationName: DATABASE_POOL_NAMES.CHANGE_MONITOR,
+        }),
+    },
   ],
+  exports: [SERVICE_CONFIG, DATABASE_READ_POOL, DATABASE_CHANGE_MONITOR_POOL],
 })
 export class DatabaseModule implements OnApplicationShutdown {
   constructor(
@@ -24,23 +41,9 @@ export class DatabaseModule implements OnApplicationShutdown {
 
     @Inject(DATABASE_CHANGE_MONITOR_POOL)
     private readonly changeMonitorDatabasePool: Knex,
-
-    @Inject(DATABASE_WRITE_POOL)
-    private readonly writeDatabasePool: Knex,
   ) {}
 
-  /** Destroy the database pools after the service lifecycle has stopped their consumers. */
   async onApplicationShutdown(): Promise<void> {
-    const poolShutdownResults = await Promise.allSettled([
-      this.readDatabasePool.destroy(),
-      this.changeMonitorDatabasePool.destroy(),
-      this.writeDatabasePool.destroy(),
-    ]);
-
-    const failedPoolShutdown = poolShutdownResults.find((result) => result.status === 'rejected');
-
-    if (failedPoolShutdown) {
-      throw failedPoolShutdown.reason;
-    }
+    await Promise.all([this.readDatabasePool.destroy(), this.changeMonitorDatabasePool.destroy()]);
   }
 }

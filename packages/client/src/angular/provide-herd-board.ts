@@ -35,16 +35,13 @@ import { connectionFeature } from '../connection/connection.state';
 import { missingEagleViewsFeature } from '../eagle-views/missing-eagle-views.state';
 import { createHerdSocket, type HerdSocket } from '../transport/herd-socket';
 import { HerdApi } from '../transport/herd-api';
-import { createClientFailureLogger } from '../diagnostics/client-diagnostics';
+import { logClientFailureToConsole } from '../diagnostics/client-diagnostics';
 import type { HerdBoardConfig } from './provide-herd-board.types';
 export type { HerdBoardConfig } from './provide-herd-board.types';
 
 export const HERD_BOARD_CONFIG = new InjectionToken<HerdBoardConfig>('HERD_BOARD_CONFIG');
 export const HERD_SOCKET = new InjectionToken<HerdSocket>('HERD_SOCKET');
-export const HERD_SAVED_BOARDS_STORAGE = new InjectionToken<SavedBoardsStorage>('HERD_SAVED_BOARDS_STORAGE', {
-  providedIn: 'root',
-  factory: () => localSavedBoardsStorage(),
-});
+export const HERD_SAVED_BOARDS_STORAGE = new InjectionToken<SavedBoardsStorage>('HERD_SAVED_BOARDS_STORAGE');
 
 export const herdBoardEffects = {
   boardEvents: createEffect(
@@ -80,25 +77,23 @@ export const herdBoardEffects = {
   connection: createEffect((api = inject(HerdApi)) => connectionActions(api), { functional: true }),
 };
 
-/**
- * Everything a herd board app needs: the store features, one socket per injector, and the effects that keep
- * subscriptions and caches in line with the open boards and visible eagles.
- * Requires `provideStore()` and `provideEffects()` at the root.
- */
 export function provideHerdBoard(config: HerdBoardConfig): EnvironmentProviders {
   return makeEnvironmentProviders([
     { provide: HERD_BOARD_CONFIG, useValue: config },
     {
       provide: HERD_SAVED_BOARDS_STORAGE,
-      useFactory: () =>
-        localSavedBoardsStorage(undefined, createClientFailureLogger(inject(HERD_BOARD_CONFIG).diagnostics)),
+      useFactory: () => {
+        const config = inject(HERD_BOARD_CONFIG);
+
+        return localSavedBoardsStorage(config.characterType, config.logClientFailure);
+      },
     },
     {
       provide: HERD_SOCKET,
       useFactory: () => {
         const config = inject(HERD_BOARD_CONFIG);
         const socket = createHerdSocket(config.url);
-        const logClientFailure = createClientFailureLogger(config.diagnostics);
+        const logClientFailure = config.logClientFailure ?? logClientFailureToConsole;
         inject(DestroyRef).onDestroy(() => {
           void socket.dispose().catch(() => logClientFailure('socket_disposal_failed'));
         });
@@ -108,7 +103,7 @@ export function provideHerdBoard(config: HerdBoardConfig): EnvironmentProviders 
     {
       provide: HerdApi,
       useFactory: () => {
-        const api = new HerdApi(inject(HERD_SOCKET));
+        const api = new HerdApi(inject(HERD_SOCKET), inject(HERD_BOARD_CONFIG).characterType);
         inject(DestroyRef).onDestroy(() => api.dispose());
         return api;
       },

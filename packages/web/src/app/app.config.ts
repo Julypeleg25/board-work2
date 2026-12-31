@@ -8,6 +8,7 @@ import {
 import { createEffect, provideEffects } from '@ngrx/effects';
 import { provideState, provideStore, Store } from '@ngrx/store';
 import { boardsFeature, provideHerdBoard } from '@herd/client';
+import { CharacterType, characterTypeSchema } from '@herd/models';
 import { mapVisibilityFeature } from './map/map-visibility.state';
 import { newEagleVisibilityActions } from './map/map-streams';
 
@@ -22,11 +23,6 @@ const mapEffects = {
   ),
 };
 
-/**
- * The service endpoint: `/graphql` on the page's own origin (`wss` under HTTPS), which the deployment's reverse
- * proxy and the dev server's proxy route to the service. A `?service=` override is honoured in development only,
- * so a link can never point a production page at another server.
- */
 export function serviceUrl(
   page: Pick<Location, 'protocol' | 'host' | 'search'> = location,
   dev = isDevMode(),
@@ -38,14 +34,24 @@ export function serviceUrl(
   return `${page.protocol === 'https:' ? 'wss' : 'ws'}://${page.host}/graphql`;
 }
 
-export const appConfig: ApplicationConfig = {
+export function characterType(page: Pick<Location, 'search'> = location): CharacterType {
+  const parsed = characterTypeSchema.safeParse(new URLSearchParams(page.search).get('characterType'));
+  if (!parsed.success) {
+    throw new Error(
+      `Open the page with ?characterType= set to one of: ${Object.values(CharacterType).join(', ')}`,
+    );
+  }
+  return parsed.data;
+}
+
+export const createAppConfig = (): ApplicationConfig => ({
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideZonelessChangeDetection(),
     provideStore(),
     provideEffects(),
-    provideHerdBoard({ url: serviceUrl() }),
+    provideHerdBoard({ url: serviceUrl(), characterType: characterType() }),
     provideState(mapVisibilityFeature),
     provideEffects(mapEffects),
   ],
-};
+});

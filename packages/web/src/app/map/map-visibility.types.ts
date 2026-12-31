@@ -1,10 +1,8 @@
-import type { BoardResult } from '@herd/contract';
+import type { BoardResult } from '@herd/models';
 
 export interface MapVisibilityState {
   shownOnMap: Readonly<Record<string, boolean>>;
-  /** Keyed by folder id: `<boardId>` for a board root, `<boardId>/<groupId>` for a group. */
   showChildren: Readonly<Record<string, boolean>>;
-  /** Sequence number of the latest explicit action. */
   seq: number;
   eagleActions: Readonly<Record<string, ExplicitAction>>;
   folderSeq: Readonly<Record<string, number>>;
@@ -44,7 +42,6 @@ export interface ResolvedVisibilityChange {
 }
 
 export interface MapState extends MapVisibilityState {
-  /** Saved map eagle ids, in the order they were saved. */
   saved: readonly string[];
 }
 

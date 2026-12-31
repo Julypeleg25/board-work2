@@ -6,7 +6,6 @@
 } from '@herd/client';
 import type { MapFeature, MapLocationData } from './map-data.types';
 
-/** Local source is Point,4326. Production CRS remains an integration gate. */
 const hasValidMapLocation = (data: Record<string, unknown> | undefined): data is MapLocationData => {
   return (
     typeof data?.['longitude'] === 'number' &&
@@ -37,7 +36,6 @@ const hasSameMapPointData = (left: MapFeature | undefined, right: MapFeature | u
     left.latitude === right.latitude &&
     left.huntStatus === right.huntStatus);
 
-/** Cache-only changes inspect touched buckets; membership changes rebuild points in display order. */
 export const createCachedMapFeaturesReader = () => {
   let previousCache = createEagleViewCache();
   let previousIds: readonly string[] | undefined;

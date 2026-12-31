@@ -18,7 +18,7 @@ import {
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
 import { map, switchMap } from 'rxjs';
-import { GroupOption } from '@herd/contract';
+import { GroupOption } from '@herd/models';
 import {
   type BoardRow,
   BoardsActions,
@@ -71,6 +71,12 @@ export class BoardComponent {
   readonly selectionChanged = output<string[]>();
   readonly detailRequested = output<string>();
   protected readonly mode = signal<'cards' | 'table'>('cards');
+  protected readonly optionStateLabels: Readonly<Record<string, string>> = {
+    LOADING: 'Loading…',
+    READY: 'Up to date',
+    STALE: 'Refreshing…',
+    FAILED: 'Could not load',
+  };
   protected readonly contextId = signal<string | null>(null);
   protected readonly filterOpen = signal(false);
   protected readonly groupLabels = GROUP_OPTION_LABELS;
@@ -163,7 +169,6 @@ export class BoardComponent {
   );
   protected readonly selected = computed(() => new Set(this.selectedIds()));
   constructor() {
-    // Only board identity owns teardown. Scroll, layout and mode update the same mounted consumer.
     effect((onCleanup) => {
       const consumerId = this.consumerId(this.boardId());
       untracked(() => {
@@ -379,7 +384,6 @@ export class BoardComponent {
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
       event.preventDefault();
-      // Selection covers expanded logical entities, including unmounted rows; collapsed descendants stay excluded.
       this.selectionChanged.emit(
         this.logicalRows().flatMap((row) => (row.kind === 'eagle' ? [row.eagleId] : [])),
       );
@@ -450,7 +454,6 @@ export class BoardComponent {
   }
 
   private consumerId(boardId: string): string {
-    // Instances can coexist in docked/popup hosts without releasing each other's viewport.
     return `board:${boardId}:viewport:${this.viewportInstance}`;
   }
   private resetWheel(): void {

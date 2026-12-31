@@ -1,0 +1,14 @@
+{
+  "name": "@herd/models",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Models of the herd app: types, fixed values and validation schemas.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "zod": "4.6.6"
+  }
+}

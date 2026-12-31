@@ -1,6 +1,13 @@
 import type WebSocket from 'ws';
 
+export interface GraphQLWebSocketConnection {
+  readonly socket: WebSocket;
+}
+
+export interface GraphQLRequestOrConnection {
+  readonly extra?: GraphQLWebSocketConnection;
+}
+
 export interface GraphQLContext {
-  readonly socket?: WebSocket;
-  readonly queryAbortSignal?: AbortSignal;
+  readonly webSocket: WebSocket | undefined;
 }

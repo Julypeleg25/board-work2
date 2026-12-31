@@ -1,15 +1,21 @@
+import type { EagleSelection, EagleSelectionQuery } from '@herd/models';
+import type { BoardQueryFetchResult } from '../query/board-query.types';
+import type { ExpandedPresetSelection } from '../../eagle-selection/preset-selection.types';
 import type { SharedQueryOptions } from './shared-query.types';
 
-/** Live board results, closed-board counts and open filter panels' options. */
-export type SharedQueryKind = 'board' | 'count' | 'filter_options';
-
 export interface SharedQueryCounts {
-  queries: number;
-  listeners: number;
+  queryCount: number;
+  listenerCount: number;
 }
 
-/** What the registry needs to create a new shared query; built only when no equal query exists. */
-export type SharedQueryRequest<QueryResult> = Pick<
-  SharedQueryOptions<QueryResult>,
-  'queryDependencies' | 'fetchQueryResult'
->;
+export interface SharedQueryDefinition<TQueryResult> extends Pick<
+  SharedQueryOptions<TQueryResult>,
+  'queryKind' | 'queryDependencies' | 'countResultItems'
+> {
+  readonly normalizedQuery: EagleSelectionQuery;
+  getDependencyKeys(
+    selection: EagleSelection,
+    expandedPresetSelection?: ExpandedPresetSelection,
+  ): readonly string[];
+  fetchResultWithPresets(cancellationSignal: AbortSignal): Promise<BoardQueryFetchResult<TQueryResult>>;
+}
